@@ -1,0 +1,546 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import CharacterPreview from "./CharacterPreview";
+import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
+import { MAPS, getMap, mapPreviewURL, type MapDef } from "../game/maps";
+import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "../game/skins";
+import {
+  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, updateSave, updateSettings, useSave,
+  type Difficulty, type Quality,
+} from "../game/storage";
+import { sfx } from "../game/audio";
+
+export type Screen = "menu" | "play" | "maps" | "characters" | "shop" | "settings" | "game";
+
+/* ------------------------------------------------------------------ */
+/* helpers                                                             */
+/* ------------------------------------------------------------------ */
+function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => { sfx.click(); onChange(!on); }}
+      className={`relative h-7 w-12 rounded-full border-2 transition-colors ${on ? "bg-[#22c55e] border-[#15803d]" : "bg-[#2b3556] border-[#0b1020]"}`}
+      style={{ touchAction: "manipulation" }}
+    >
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex gap-1 rounded-lg bg-black/40 p-1">
+      {options.map((o) => (
+        <button
+          key={String(o.v)}
+          type="button"
+          onClick={() => { sfx.click(); onChange(o.v); }}
+          className={`rounded-md px-2.5 py-1 text-xs font-extrabold uppercase transition-colors ${value === o.v ? "bg-[#ffb12e] text-[#3a1d00]" : "text-white/70 active:bg-white/10"}`}
+          style={{ touchAction: "manipulation" }}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2 border border-white/10">
+      <div className="min-w-0">
+        <div className="text-sm font-extrabold leading-tight">{label}</div>
+        {hint && <div className="text-[11px] text-white/50 leading-tight">{hint}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Slider({ value, min, max, step, onChange, w = 150 }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; w?: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(parseFloat(e.target.value))} style={{ width: w }} />
+      <span className="w-9 text-right text-xs font-extrabold tabular-nums text-white/80">{Number.isInteger(step) ? value : value.toFixed(1)}</span>
+    </div>
+  );
+}
+
+export function sanitizeName(s: string) {
+  return s.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16);
+}
+
+/* ------------------------------------------------------------------ */
+/* settings                                                            */
+/* ------------------------------------------------------------------ */
+export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean; onVolume?: (v: number) => void }) {
+  const save = useSave();
+  const s = save.settings;
+  const [name, setName] = useState(save.name);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      {!compact && (
+        <Row label="Username" hint="Shown above your head (3-16 letters/numbers)">
+          <input
+            value={name}
+            maxLength={16}
+            onChange={(e) => {
+              const v = sanitizeName(e.target.value);
+              setName(v);
+              if (v.length >= 3) updateSave({ name: v, nameSet: true });
+            }}
+            className="w-36 rounded-lg border-2 border-white/20 bg-black/50 px-2 py-1 text-sm font-extrabold text-white outline-none focus:border-[#ffb12e]"
+          />
+        </Row>
+      )}
+      <Row label="Look sensitivity" hint="Swipe speed on the right side">
+        <Slider value={s.sensitivity} min={0.3} max={2.5} step={0.1} onChange={(v) => updateSettings({ sensitivity: v })} />
+      </Row>
+      <Row label="Master volume">
+        <Slider value={s.volume} min={0} max={1} step={0.1} onChange={(v) => { updateSettings({ volume: v }); sfx.setVolume(v); onVolume?.(v); }} />
+      </Row>
+      {!compact && (
+        <>
+          <Row label="Invert vertical look">
+            <Toggle on={s.invertY} onChange={(v) => updateSettings({ invertY: v })} />
+          </Row>
+          <Row label="Aim assist" hint="Slows the camera slightly over enemies">
+            <Toggle on={s.aimAssist} onChange={(v) => updateSettings({ aimAssist: v })} />
+          </Row>
+          <Row label="Control size" hint="Joystick & button scale">
+            <Slider value={s.controlScale} min={0.8} max={1.3} step={0.1} onChange={(v) => updateSettings({ controlScale: v })} />
+          </Row>
+          <Row label="Ambient sound">
+            <Toggle on={s.ambient} onChange={(v) => { updateSettings({ ambient: v }); sfx.ambientEnabled = v; }} />
+          </Row>
+          <Row label="Graphics quality" hint="Lower for older phones">
+            <Seg<Quality>
+              value={s.quality}
+              options={[{ v: "low", label: "Low" }, { v: "medium", label: "Med" }, { v: "high", label: "High" }]}
+              onChange={(v) => updateSettings({ quality: v })}
+            />
+          </Row>
+          <Row label="Show FPS">
+            <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
+          </Row>
+          <Row label="Reset all progress" hint="Coins, skins and stats">
+            {confirm ? (
+              <div className="flex gap-1">
+                <Btn variant="red" className="px-3 py-1 text-sm" onClick={() => { localStorage.removeItem("blockstrike.save.v1"); location.reload(); }}>SURE?</Btn>
+                <Btn variant="dark" className="px-3 py-1 text-sm" onClick={() => setConfirm(false)}>NO</Btn>
+              </div>
+            ) : (
+              <Btn variant="gray" className="px-3 py-1 text-sm" onClick={() => setConfirm(true)}>RESET</Btn>
+            )}
+          </Row>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SettingsScreen({ back }: { back: () => void }) {
+  return (
+    <ScreenFrame title="SETTINGS" onBack={back}>
+      <div className="scroll-y h-full pr-1">
+        <div className="mx-auto max-w-[640px] pb-4">
+          <SettingsPanel />
+        </div>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* map cards                                                           */
+/* ------------------------------------------------------------------ */
+function MapCard({ m, selected, onSelect, width = 168 }: { m: MapDef; selected: boolean; onSelect: () => void; width?: number }) {
+  const url = useMemo(() => mapPreviewURL(m), [m]);
+  return (
+    <button
+      type="button"
+      onClick={() => { sfx.click(); onSelect(); }}
+      className="btn-3d shrink-0 rounded-2xl border-[3px] bg-[#111936] p-1.5 text-left transition-all"
+      style={{ width, borderColor: selected ? m.accent : "rgba(255,255,255,0.12)", boxShadow: selected ? `0 0 22px ${m.accent}66` : "none", touchAction: "manipulation" }}
+    >
+      <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: `linear-gradient(135deg, ${m.sky[0]}, ${m.sky[1]})` }}>
+        <img src={url} alt="" className="pixel absolute inset-0 h-full w-full object-contain p-1" draggable={false} />
+        <span className="absolute left-1 top-0.5 text-xl drop-shadow">{m.emoji}</span>
+        {selected && (
+          <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-white" style={{ background: m.accent }}>
+            <IconCheck size={15} />
+          </span>
+        )}
+      </div>
+      <div className="mt-1 px-0.5">
+        <div className="font-display truncate text-[15px] leading-tight">{m.name}</div>
+        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-white/55">
+          <span className="truncate">{m.tagline}</span>
+          <span className="ml-1 shrink-0 rounded px-1" style={{ background: m.accent + "33", color: m.accent }}>{m.difficulty}</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+export function MapSelectScreen({ back }: { back: () => void }) {
+  const save = useSave();
+  const sel = getMap(save.map);
+  return (
+    <ScreenFrame title="MAP SELECTION" onBack={back}>
+      <div className="flex h-full flex-col gap-2">
+        <div className="scroll-x flex shrink-0 gap-3 pb-2 pt-1">
+          {MAPS.map((m) => (
+            <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={200} />
+          ))}
+        </div>
+        <div className="flex min-h-0 flex-1 items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3">
+          <div className="text-5xl">{sel.emoji}</div>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-outline" style={{ fontSize: "clamp(20px,6vh,30px)", color: sel.accent }}>{sel.name}</div>
+            <div className="text-sm leading-snug text-white/75">{sel.desc}</div>
+          </div>
+          <Btn variant="green" className="px-5 py-2 text-lg" onClick={back}>
+            <span className="flex items-center gap-1"><IconCheck size={20} /> SELECT</span>
+          </Btn>
+        </div>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* play setup                                                          */
+/* ------------------------------------------------------------------ */
+const DURATIONS = [
+  { s: 60, label: "1 MIN", sub: "Blitz" },
+  { s: 120, label: "2 MIN", sub: "Classic" },
+  { s: 240, label: "4 MIN", sub: "Marathon" },
+];
+
+export function PlaySetupScreen({ back, start }: { back: () => void; start: () => void }) {
+  const save = useSave();
+  const sel = getMap(save.map);
+  const skin = getSkin(save.skin);
+  return (
+    <ScreenFrame title="MATCH SETUP" onBack={back}>
+      <div className="flex h-full gap-3">
+        <div className="flex min-w-0 flex-[1.25] flex-col gap-2">
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">Choose map</div>
+          <div className="scroll-x flex shrink-0 gap-2.5 pb-1">
+            {MAPS.map((m) => (
+              <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={150} />
+            ))}
+          </div>
+          <div className="flex min-h-0 flex-1 items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+            <Avatar skinId={skin.id} size={44} ring={RARITY_COLOR[skin.rarity]} />
+            <div className="min-w-0 text-sm leading-snug">
+              <div className="font-display text-base" style={{ color: sel.accent }}>{sel.emoji} {sel.name}</div>
+              <div className="line-clamp-2 text-[12px] text-white/65">{sel.desc}</div>
+            </div>
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">Match length</div>
+          <div className="grid grid-cols-3 gap-2">
+            {DURATIONS.map((d) => {
+              const on = save.duration === d.s;
+              return (
+                <button
+                  key={d.s}
+                  type="button"
+                  onClick={() => { sfx.click(); updateSave({ duration: d.s }); }}
+                  className={`btn-3d rounded-xl border-[3px] py-2 text-center transition-all ${on ? "border-[#ffb12e] bg-[#ffb12e]/20 shadow-[0_0_18px_#ffb12e66]" : "border-white/15 bg-white/5"}`}
+                  style={{ touchAction: "manipulation" }}
+                >
+                  <div className="font-display text-xl leading-none">{d.label}</div>
+                  <div className="mt-0.5 text-[10px] font-bold uppercase text-white/55">{d.sub}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">Bot difficulty</div>
+          <Seg<Difficulty>
+            value={save.difficulty}
+            options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }]}
+            onChange={(v) => updateSave({ difficulty: v })}
+          />
+          <div className="mt-auto flex flex-col gap-1.5">
+            <div className="text-center text-[11px] font-bold text-white/55">Hold FIRE to zoom · release to shoot · {save.botCount} AI opponents</div>
+            <Btn variant="green" onClick={start} className="w-full animate-[pulsePlay_1.6s_ease-in-out_infinite]" style={{ height: "clamp(46px,14vh,70px)", fontSize: "clamp(20px,6.5vh,32px)" }}>
+              <span className="flex items-center justify-center gap-2"><IconPlay size={26} /> START MATCH</span>
+            </Btn>
+          </div>
+        </div>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* characters / shop                                                   */
+/* ------------------------------------------------------------------ */
+function DailyGift() {
+  const save = useSave();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((x) => x + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
+  const ready = dailyReady();
+  const left = Math.max(0, DAILY_COOLDOWN - (Date.now() - save.lastDaily));
+  const hrs = Math.ceil(left / 3600000);
+  return (
+    <Btn
+      variant={ready ? "orange" : "dark"}
+      disabled={!ready}
+      silent
+      onClick={() => { if (claimDaily()) sfx.buy(); }}
+      className={`flex items-center gap-1.5 px-3 py-1 text-sm ${ready ? "animate-[pulsePlay_1.6s_ease-in-out_infinite]" : ""}`}
+    >
+      <IconGift size={18} />
+      {ready ? <span>FREE GIFT +{DAILY_AMOUNT}</span> : <span>Gift in {hrs}h</span>}
+    </Btn>
+  );
+}
+
+function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selected: boolean; owned: boolean; equipped: boolean; onClick: () => void }) {
+  const url = useMemo(() => bodyURL(s), [s]);
+  const c = RARITY_COLOR[s.rarity];
+  return (
+    <button
+      type="button"
+      onClick={() => { sfx.click(); onClick(); }}
+      className="btn-3d relative flex flex-col items-center rounded-2xl border-[3px] bg-[#111936] p-1.5 transition-all"
+      style={{ borderColor: selected ? c : "rgba(255,255,255,0.1)", boxShadow: selected ? `0 0 18px ${c}77` : "none", touchAction: "manipulation" }}
+    >
+      <div className="relative flex h-[84px] w-full items-center justify-center rounded-xl" style={{ background: `radial-gradient(circle at 50% 70%, ${c}44, transparent 70%)` }}>
+        <img src={url} alt={s.name} draggable={false} className="pixel h-[78px] w-auto" style={{ filter: owned ? "none" : "brightness(0.35) saturate(0.6)" }} />
+        {!owned && (
+          <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
+        )}
+        {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
+      </div>
+      <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{s.name}</div>
+      <div className="flex h-5 items-center justify-center text-[12px] font-extrabold">
+        {owned ? <span className="text-[#86efac]">{equipped ? "EQUIPPED" : "OWNED"}</span> : (
+          <span className="flex items-center gap-1 text-[#fde68a]"><Coin size={14} />{s.price.toLocaleString()}</span>
+        )}
+      </div>
+    </button>
+  );
+}
+
+export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: () => void }) {
+  const save = useSave();
+  const [sel, setSel] = useState(save.skin);
+  const [msg, setMsg] = useState("");
+  const skin = getSkin(sel);
+  const owned = save.unlocked.includes(sel);
+  const equipped = save.skin === sel;
+  const list = useMemo(() => {
+    const l = [...SKINS];
+    if (mode === "characters") l.sort((a, b) => Number(save.unlocked.includes(b.id)) - Number(save.unlocked.includes(a.id)) || a.price - b.price);
+    else l.sort((a, b) => Number(save.unlocked.includes(a.id)) - Number(save.unlocked.includes(b.id)) || a.price - b.price);
+    return l;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, save.unlocked.length]);
+
+  const buy = () => {
+    if (save.coins < skin.price) {
+      sfx.error();
+      setMsg(`Need ${(skin.price - save.coins).toLocaleString()} more coins — win matches to earn them!`);
+      return;
+    }
+    if (unlockSkin(skin.id, skin.price)) {
+      sfx.buy();
+      updateSave({ skin: skin.id });
+      setMsg(`${skin.name} unlocked & equipped!`);
+    }
+  };
+
+  return (
+    <ScreenFrame title={mode === "shop" ? "SHOP" : "CHARACTERS"} onBack={back} right={mode === "shop" ? <DailyGift /> : undefined}>
+      <div className="flex h-full gap-3">
+        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/0">
+          <CharacterPreview skin={skin} accent={RARITY_COLOR[skin.rarity]} className="min-h-0 flex-1" />
+          <div className="px-2 pb-2 text-center">
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="font-display text-lg leading-tight">{skin.name}</span>
+              <RarityTag rarity={skin.rarity} />
+            </div>
+            <div className="mt-1.5">
+              {owned ? (
+                equipped ? (
+                  <div className="rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">✓ EQUIPPED</div>
+                ) : (
+                  <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { updateSave({ skin: skin.id }); setMsg(`${skin.name} equipped`); }}>EQUIP</Btn>
+                )
+              ) : (
+                <Btn variant={save.coins >= skin.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
+                  <IconBag size={18} /> UNLOCK <Coin size={18} /> {skin.price.toLocaleString()}
+                </Btn>
+              )}
+            </div>
+            <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
+          </div>
+        </div>
+        <div className="scroll-y min-w-0 flex-1 pr-1">
+          <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
+            {list.map((s) => (
+              <SkinCard
+                key={s.id}
+                s={s}
+                selected={s.id === sel}
+                owned={save.unlocked.includes(s.id)}
+                equipped={save.skin === s.id}
+                onClick={() => { setSel(s.id); setMsg(""); }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* main menu                                                           */
+/* ------------------------------------------------------------------ */
+function NameModal({ onDone }: { onDone: () => void }) {
+  const save = useSave();
+  const [v, setV] = useState(save.name);
+  const ok = v.length >= 3;
+  return (
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 backdrop-blur-sm anim-fade">
+      <div className="anim-pop w-[min(420px,90vw)] rounded-2xl border-2 border-[#ffb12e] bg-[#12193a] p-4 text-center shadow-2xl">
+        <div className="font-display text-2xl text-[#ffb12e]">WELCOME, RECRUIT!</div>
+        <div className="mb-2 text-sm text-white/70">Choose your username. It appears above your head in every match.</div>
+        <input
+          autoFocus
+          value={v}
+          maxLength={16}
+          onChange={(e) => setV(sanitizeName(e.target.value))}
+          className="w-full rounded-xl border-2 border-white/20 bg-black/50 px-3 py-2 text-center text-xl font-extrabold outline-none focus:border-[#ffb12e]"
+        />
+        <Btn variant="green" disabled={!ok} className="mt-3 w-full py-2 text-xl" onClick={() => { updateSave({ name: v, nameSet: true }); onDone(); }}>
+          LET'S GO
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+export function MainMenu({ go }: { go: (s: Screen) => void }) {
+  const save = useSave();
+  const [askName, setAskName] = useState(!save.nameSet);
+  const lv = levelInfo(save.xp);
+  const skin = getSkin(save.skin);
+  const map = getMap(save.map);
+  const st = save.stats;
+  const nav = (s: Screen) => () => go(s);
+  const small = (icon: ReactNode, label: string, s: Screen, variant: string) => (
+    <Btn variant={variant} onClick={nav(s)} className="flex items-center justify-center gap-1.5 px-1" style={{ height: "clamp(36px,10.5vh,54px)", fontSize: "clamp(12px,3.6vh,17px)" }}>
+      {icon}
+      <span className="truncate">{label}</span>
+    </Btn>
+  );
+  return (
+    <div className="absolute inset-0 overflow-hidden anim-fade" style={{ background: "radial-gradient(ellipse at 72% 42%, #24408f 0%, #101a3d 45%, #070b16 100%)" }}>
+      {/* decorative floating blocks */}
+      {Array.from({ length: 14 }).map((_, i) => (
+        <span
+          key={i}
+          className="absolute rounded-sm opacity-30"
+          style={{
+            left: `${(i * 37) % 100}%`, top: `${(i * 53) % 100}%`, width: 10 + (i % 4) * 8, height: 10 + (i % 4) * 8,
+            background: ["#38bdf8", "#f472b6", "#fbbf24", "#34d399"][i % 4],
+            animation: `floaty ${3 + (i % 5)}s ease-in-out ${i * 0.3}s infinite`, transform: `rotate(${i * 20}deg)`,
+          }}
+        />
+      ))}
+      <div className="absolute inset-x-0 bottom-0 h-[30%] opacity-40" style={{ background: "linear-gradient(to top, #38bdf833, transparent)" }} />
+
+      {/* top bar */}
+      <div className="safe-pad absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => { sfx.click(); setAskName(true); }}
+          className="btn-3d flex items-center gap-2 rounded-xl border-2 border-white/15 bg-black/45 py-1 pl-1 pr-3 text-left"
+          style={{ touchAction: "manipulation" }}
+        >
+          <Avatar skinId={skin.id} size={40} ring={RARITY_COLOR[skin.rarity]} />
+          <div className="min-w-0">
+            <div className="max-w-[28vw] truncate text-sm font-extrabold leading-tight">{save.name}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-[#ffb12e] px-1 text-[10px] font-black text-[#3a1d00]">LV {lv.level}</span>
+              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-white/15">
+                <span className="absolute inset-y-0 left-0 rounded-full bg-[#38bdf8]" style={{ width: `${(lv.cur / lv.need) * 100}%` }} />
+              </span>
+            </div>
+          </div>
+        </button>
+        <div className="flex items-center gap-2">
+          {dailyReady() && (
+            <Btn variant="orange" onClick={() => go("shop")} className="flex items-center gap-1 px-2.5 py-1 text-sm animate-[pulsePlay_1.6s_ease-in-out_infinite]">
+              <IconGift size={16} /> FREE
+            </Btn>
+          )}
+          <CoinChip />
+        </div>
+      </div>
+
+      {/* content */}
+      <div className="safe-pad absolute inset-0 flex" style={{ paddingTop: "clamp(48px,15vh,70px)" }}>
+        <div className="z-10 flex w-[48%] min-w-[260px] max-w-[420px] flex-col justify-center gap-[1.8vh]">
+          <div className="anim-slide-right leading-none">
+            <div className="font-display text-outline text-[#ffb12e]" style={{ fontSize: "clamp(30px,10vh,58px)", textShadow: "0 4px 0 #9a3d00, 0 0 24px rgba(255,150,30,.6)" }}>BLOCK STRIKE</div>
+            <div className="font-display tracking-[0.35em] text-[#7dd3fc]" style={{ fontSize: "clamp(10px,3vh,15px)" }}>3D SNIPER ARENA</div>
+          </div>
+          <Btn
+            variant="green"
+            onClick={nav("play")}
+            className="flex w-full items-center justify-center gap-2 animate-[pulsePlay_1.8s_ease-in-out_infinite]"
+            style={{ height: "clamp(48px,15vh,76px)", fontSize: "clamp(24px,8vh,40px)" }}
+          >
+            <IconPlay size={30} /> PLAY
+          </Btn>
+          <div className="grid grid-cols-2 gap-[1.6vh]">
+            {small(<IconMap size={20} />, "MAP SELECTION", "maps", "blue")}
+            {small(<IconUser size={20} />, "CHARACTERS", "characters", "purple")}
+            {small(<IconBag size={20} />, "SHOP", "shop", "orange")}
+            {small(<IconGear size={20} />, "SETTINGS", "settings", "dark")}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-bold text-white/60">
+            <span className="rounded-md bg-black/40 px-2 py-1">{map.emoji} {map.name}</span>
+            <span className="rounded-md bg-black/40 px-2 py-1">⏱ {save.duration / 60} min</span>
+          </div>
+        </div>
+
+        <div className="relative min-w-0 flex-1">
+          <CharacterPreview skin={skin} accent={map.accent} className="absolute inset-0" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 text-center">
+            <div className="font-display text-outline" style={{ fontSize: "clamp(16px,5vh,26px)" }}>{skin.name}</div>
+            <RarityTag rarity={skin.rarity} />
+          </div>
+          <div className="pointer-events-none absolute bottom-0 right-0 flex gap-1.5 text-center">
+            {[
+              ["KILLS", st.kills],
+              ["K/D", st.deaths ? (st.kills / st.deaths).toFixed(2) : st.kills.toFixed(2)],
+              ["WINS", st.wins],
+              ["BEST", st.bestStreak],
+            ].map(([l, v]) => (
+              <div key={String(l)} className="rounded-lg bg-black/45 px-2 py-0.5">
+                <div className="text-[9px] font-extrabold tracking-widest text-white/50">{l}</div>
+                <div className="font-display text-sm leading-tight">{v}</div>
+              </div>
+            ))}
+            <div className="flex items-center rounded-lg bg-black/45 px-1.5 text-[#fbbf24]"><IconTrophy size={16} /></div>
+          </div>
+        </div>
+      </div>
+      {askName && <NameModal onDone={() => setAskName(false)} />}
+    </div>
+  );
+}

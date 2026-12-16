@@ -1,0 +1,483 @@
+import * as THREE from "three";
+import { drawFace, shade, type SkinDef } from "./skins";
+
+/* ---------- shared caches ---------- */
+let noiseTex: THREE.CanvasTexture | null = null;
+function getNoise() {
+  if (noiseTex) return noiseTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 16;
+  const ctx = c.getContext("2d")!;
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 16; j++) {
+      const v = 222 + Math.floor(rnd() * 33);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(i, j, 1, 1);
+    }
+  noiseTex = new THREE.CanvasTexture(c);
+  noiseTex.magFilter = THREE.NearestFilter;
+  noiseTex.minFilter = THREE.NearestFilter;
+  noiseTex.colorSpace = THREE.SRGBColorSpace;
+  return noiseTex;
+}
+
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
+function std(color: string, o: { rough?: number; metal?: number; emissive?: string; ei?: number; opacity?: number; noise?: boolean } = {}) {
+  const key = [color, o.rough, o.metal, o.emissive, o.ei, o.opacity, o.noise].join("|");
+  let m = matCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({
+      color,
+      roughness: o.rough ?? 0.85,
+      metalness: o.metal ?? 0,
+      emissive: o.emissive ?? "#000000",
+      emissiveIntensity: o.ei ?? 1,
+      map: o.noise === false ? null : getNoise(),
+      transparent: o.opacity !== undefined,
+      opacity: o.opacity ?? 1,
+      depthWrite: o.opacity === undefined,
+    });
+    matCache.set(key, m);
+  }
+  return m;
+}
+
+const geoCache = new Map<string, THREE.BoxGeometry>();
+function geo(w: number, h: number, d: number) {
+  const k = w + "," + h + "," + d;
+  let g = geoCache.get(k);
+  if (!g) {
+    g = new THREE.BoxGeometry(w, h, d);
+    geoCache.set(k, g);
+  }
+  return g;
+}
+
+const faceTexCache = new Map<string, THREE.CanvasTexture>();
+function faceTexture(s: SkinDef) {
+  let t = faceTexCache.get(s.id);
+  if (!t) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    drawFace(ctx, 64, s, false);
+    t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.colorSpace = THREE.SRGBColorSpace;
+    faceTexCache.set(s.id, t);
+  }
+  return t;
+}
+
+let flashTex: THREE.CanvasTexture | null = null;
+export function getFlashTexture() {
+  if (flashTex) return flashTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d")!;
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.25, "rgba(255,220,130,0.95)");
+  g.addColorStop(0.6, "rgba(255,140,40,0.35)");
+  g.addColorStop(1, "rgba(255,100,0,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  x.fillStyle = "rgba(255,240,200,0.9)";
+  x.fillRect(30, 2, 4, 60);
+  x.fillRect(2, 30, 60, 4);
+  flashTex = new THREE.CanvasTexture(c);
+  flashTex.colorSpace = THREE.SRGBColorSpace;
+  return flashTex;
+}
+
+function mesh(parent: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, shadow = true) {
+  const m = new THREE.Mesh(geo(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+
+/* ---------- sniper rifle ---------- */
+export function buildGun(): { group: THREE.Group; muzzle: THREE.Object3D } {
+  const g = new THREE.Group();
+  const dark = std("#23272e", { rough: 0.4, metal: 0.7, noise: false });
+  const mid = std("#3a414d", { rough: 0.45, metal: 0.6, noise: false });
+  const wood = std("#5b3d24", { rough: 0.8, noise: true });
+  const lens = std("#6ad0ff", { rough: 0.05, metal: 0.2, emissive: "#2a90ff", ei: 0.7, noise: false });
+  mesh(g, 0.07, 0.1, 0.5, 0, 0, 0, dark);
+  mesh(g, 0.035, 0.035, 0.75, 0, 0.012, -0.6, mid);
+  mesh(g, 0.055, 0.055, 0.09, 0, 0.012, -0.98, dark);
+  mesh(g, 0.06, 0.13, 0.34, 0, -0.025, 0.42, wood);
+  mesh(g, 0.06, 0.06, 0.34, 0, 0.1, -0.05, dark);
+  mesh(g, 0.075, 0.075, 0.05, 0, 0.1, -0.24, dark);
+  mesh(g, 0.06, 0.06, 0.012, 0, 0.1, -0.268, lens, false);
+  mesh(g, 0.04, 0.04, 0.05, 0, 0.055, -0.15, dark);
+  mesh(g, 0.04, 0.04, 0.05, 0, 0.055, 0.08, dark);
+  mesh(g, 0.05, 0.1, 0.08, 0, -0.09, 0.08, mid);
+  mesh(g, 0.05, 0.12, 0.06, 0, -0.1, 0.24, dark);
+  mesh(g, 0.012, 0.1, 0.012, 0.035, -0.07, -0.6, dark);
+  mesh(g, 0.012, 0.1, 0.012, -0.035, -0.07, -0.6, dark);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.012, -1.05);
+  g.add(muzzle);
+  return { group: g, muzzle };
+}
+
+function makeFlash(size: number) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map: getFlashTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
+  );
+  m.visible = false;
+  const m2 = m.clone();
+  m2.rotation.y = Math.PI / 2;
+  m.add(m2);
+  return m;
+}
+
+export interface AnimState {
+  speed: number;
+  onGround: boolean;
+  pitch: number;
+  dir: number;
+  dead: boolean;
+  time: number;
+}
+
+/* ---------- character ---------- */
+export class Character {
+  root = new THREE.Group();
+  body = new THREE.Group();
+  upper = new THREE.Group();
+  head = new THREE.Group();
+  armL = new THREE.Group();
+  armR = new THREE.Group();
+  legL = new THREE.Group();
+  legR = new THREE.Group();
+  gunPivot = new THREE.Group();
+  muzzle: THREE.Object3D;
+  flash: THREE.Mesh;
+  tag: THREE.Sprite;
+  tagMat: THREE.SpriteMaterial;
+  tagTex: THREE.CanvasTexture;
+  phase = Math.random() * 6;
+  recoil = 0;
+  flashT = 0;
+  deadT = 0;
+  skin: SkinDef;
+
+  constructor(skin: SkinDef, name: string, shadows = true) {
+    this.skin = skin;
+    const s = skin;
+    const sh = shadows;
+    this.root.add(this.body);
+
+    // legs
+    for (const side of [-1, 1]) {
+      const leg = side < 0 ? this.legL : this.legR;
+      leg.position.set(side * 0.125, 0.7, 0);
+      mesh(leg, 0.25, 0.5, 0.25, 0, -0.25, 0, std(side < 0 ? s.pants : shade(s.pants, -0.08)), sh);
+      mesh(leg, 0.26, 0.2, 0.3, 0, -0.6, -0.025, std(s.shoes, { rough: 0.6 }), sh);
+      this.body.add(leg);
+    }
+
+    // upper body
+    this.upper.position.set(0, 0.7, 0);
+    this.body.add(this.upper);
+    mesh(this.upper, 0.5, 0.7, 0.26, 0, 0.35, 0, std(s.shirt), sh);
+    mesh(this.upper, 0.51, 0.08, 0.27, 0, 0.04, 0, std(s.accent));
+    mesh(this.upper, 0.2, 0.2, 0.02, 0, 0.47, -0.135, std(s.accent), false);
+    mesh(this.upper, 0.5, 0.1, 0.27, 0, 0.64, 0, std(shade(s.shirt, 0.12)), false);
+
+    // head
+    this.head.position.set(0, 0.7, 0);
+    this.upper.add(this.head);
+    const hs = std(s.skin);
+    const hairBack = s.hairStyle !== "none" ? std(s.hair) : hs;
+    const faceMat = new THREE.MeshStandardMaterial({ map: faceTexture(s), roughness: 0.9 });
+    const headMats = [hs, hs, s.hairStyle !== "none" ? std(s.hair) : hs, std(shade(s.skin, -0.15)), hairBack, faceMat];
+    const hm = new THREE.Mesh(geo(0.5, 0.5, 0.5), headMats);
+    hm.position.y = 0.25;
+    hm.castShadow = sh;
+    this.head.add(hm);
+    this.addHair(s);
+    this.addGear(s);
+
+    // arms (holding the rifle)
+    for (const side of [-1, 1]) {
+      const arm = side < 0 ? this.armL : this.armR;
+      arm.rotation.order = "YXZ";
+      arm.position.set(side * 0.37, 0.66, 0);
+      mesh(arm, 0.24, 0.45, 0.24, 0, -0.225, 0, std(s.shirt), sh);
+      mesh(arm, 0.22, 0.27, 0.22, 0, -0.575, 0, std(s.skin), sh);
+      this.upper.add(arm);
+    }
+    this.armR.rotation.set(Math.PI / 2 - 0.05, 0.5, 0);
+    this.armL.rotation.set(Math.PI / 2 - 0.1, -0.55, 0);
+
+    // gun
+    const gun = buildGun();
+    this.gunPivot.position.set(0.07, 0.62, -0.55);
+    this.gunPivot.add(gun.group);
+    this.upper.add(this.gunPivot);
+    this.muzzle = gun.muzzle;
+    this.flash = makeFlash(0.7);
+    this.flash.position.set(0, 0, -0.1);
+    this.muzzle.add(this.flash);
+
+    // name tag
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 64;
+    this.tagTex = new THREE.CanvasTexture(cv);
+    this.tagTex.colorSpace = THREE.SRGBColorSpace;
+    this.tagMat = new THREE.SpriteMaterial({ map: this.tagTex, transparent: true, depthWrite: false, depthTest: true });
+    this.tag = new THREE.Sprite(this.tagMat);
+    this.tag.position.y = 2.28;
+    this.tag.renderOrder = 20;
+    this.root.add(this.tag);
+    this.setName(name);
+  }
+
+  setName(name: string) {
+    const cv = this.tagTex.image as HTMLCanvasElement;
+    const c = cv.getContext("2d")!;
+    c.clearRect(0, 0, 256, 64);
+    let fs = 34;
+    c.font = `800 ${fs}px Nunito, system-ui, sans-serif`;
+    while (c.measureText(name).width > 236 && fs > 14) {
+      fs -= 2;
+      c.font = `800 ${fs}px Nunito, system-ui, sans-serif`;
+    }
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineJoin = "round";
+    c.lineWidth = 7;
+    c.strokeStyle = "rgba(0,0,0,0.85)";
+    c.strokeText(name, 128, 34);
+    c.fillStyle = "#ffffff";
+    c.fillText(name, 128, 34);
+    this.tagTex.needsUpdate = true;
+    this.tag.scale.set(1.9, 0.475, 1);
+  }
+
+  setTagScale(k: number) {
+    this.tag.scale.set(1.9 * k, 0.475 * k, 1);
+    this.tag.position.y = 2.2 + 0.1 * k;
+  }
+
+  private addHair(s: SkinDef) {
+    const hair = std(s.hair);
+    const h = this.head;
+    switch (s.hairStyle) {
+      case "short":
+        mesh(h, 0.53, 0.14, 0.53, 0, 0.45, 0, hair);
+        mesh(h, 0.53, 0.34, 0.06, 0, 0.31, 0.235, hair);
+        break;
+      case "long":
+        mesh(h, 0.53, 0.14, 0.53, 0, 0.45, 0, hair);
+        mesh(h, 0.54, 0.7, 0.07, 0, 0.17, 0.235, hair);
+        mesh(h, 0.07, 0.5, 0.4, 0.26, 0.2, 0.05, hair);
+        mesh(h, 0.07, 0.5, 0.4, -0.26, 0.2, 0.05, hair);
+        break;
+      case "spiky":
+        mesh(h, 0.53, 0.1, 0.53, 0, 0.46, 0, hair);
+        for (const [x, z] of [[-0.15, -0.15], [0.15, -0.15], [0, 0], [-0.15, 0.15], [0.15, 0.15]]) mesh(h, 0.12, 0.16, 0.12, x, 0.58, z, hair);
+        break;
+      case "hood":
+        mesh(h, 0.6, 0.6, 0.09, 0, 0.26, 0.27, hair);
+        mesh(h, 0.6, 0.09, 0.6, 0, 0.55, 0, hair);
+        mesh(h, 0.09, 0.6, 0.6, 0.28, 0.25, 0, hair);
+        mesh(h, 0.09, 0.6, 0.6, -0.28, 0.25, 0, hair);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private addGear(s: SkinDef) {
+    const h = this.head;
+    const gc = std(s.gearColor, { rough: 0.6, metal: 0.2 });
+    for (const g of s.gear) {
+      switch (g) {
+        case "helmet":
+          mesh(h, 0.6, 0.22, 0.6, 0, 0.55, 0, gc);
+          mesh(h, 0.6, 0.38, 0.08, 0, 0.34, 0.28, gc);
+          mesh(h, 0.08, 0.3, 0.44, 0.29, 0.38, 0.04, gc);
+          mesh(h, 0.08, 0.3, 0.44, -0.29, 0.38, 0.04, gc);
+          mesh(h, 0.62, 0.05, 0.62, 0, 0.44, 0, std(shade(s.gearColor, -0.35)));
+          break;
+        case "antenna":
+          mesh(h, 0.04, 0.24, 0.04, 0.12, 0.62, 0, std("#9ca3af", { metal: 0.8, rough: 0.3 }));
+          mesh(h, 0.1, 0.1, 0.1, 0.12, 0.78, 0, std("#000000", { emissive: s.gearColor, ei: 2, noise: false }), false);
+          mesh(h, 0.54, 0.06, 0.54, 0, 0.51, 0, std("#7b8794", { metal: 0.7, rough: 0.4 }));
+          break;
+        case "tricorn":
+          mesh(h, 0.52, 0.16, 0.52, 0, 0.58, 0, gc);
+          mesh(h, 0.82, 0.05, 0.82, 0, 0.5, 0, gc);
+          mesh(h, 0.24, 0.05, 0.24, 0, 0.5, -0.45, gc);
+          mesh(h, 0.1, 0.1, 0.01, 0, 0.58, -0.265, std("#f5f5f4", { noise: false }), false);
+          break;
+        case "astro":
+          mesh(h, 0.68, 0.68, 0.68, 0, 0.25, 0, std("#bfeeff", { opacity: 0.22, rough: 0.05, metal: 0.1, noise: false }), false);
+          mesh(h, 0.64, 0.09, 0.64, 0, -0.06, 0, std("#f8fafc", { rough: 0.4, metal: 0.2 }));
+          mesh(h, 0.4, 0.04, 0.02, 0, 0.5, -0.34, std("#000000", { emissive: "#ffe28a", ei: 1.2, noise: false }), false);
+          break;
+        case "kabuto":
+          mesh(h, 0.6, 0.22, 0.6, 0, 0.55, 0, gc);
+          mesh(h, 0.62, 0.12, 0.1, 0, 0.12, 0.29, gc);
+          mesh(h, 0.08, 0.3, 0.46, 0.29, 0.36, 0.03, gc);
+          mesh(h, 0.08, 0.3, 0.46, -0.29, 0.36, 0.03, gc);
+          mesh(h, 0.06, 0.16, 0.34, 0, 0.72, 0, std("#f5c542", { metal: 0.8, rough: 0.3, noise: false }));
+          {
+            const hornL = mesh(h, 0.06, 0.32, 0.06, -0.14, 0.8, -0.2, std("#f5c542", { metal: 0.8, rough: 0.3, noise: false }));
+            hornL.rotation.z = 0.5;
+            const hornR = mesh(h, 0.06, 0.32, 0.06, 0.14, 0.8, -0.2, std("#f5c542", { metal: 0.8, rough: 0.3, noise: false }));
+            hornR.rotation.z = -0.5;
+          }
+          break;
+        case "crown": {
+          const gold = std(s.gearColor, { metal: 0.7, rough: 0.3, emissive: s.gearColor, ei: 0.25, noise: false });
+          mesh(h, 0.54, 0.1, 0.54, 0, 0.55, 0, gold);
+          for (const [x, z] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22], [0, -0.23], [0, 0.23], [-0.23, 0], [0.23, 0]])
+            mesh(h, 0.08, 0.14, 0.08, x, 0.65, z, gold);
+          mesh(h, 0.06, 0.06, 0.02, 0, 0.55, -0.275, std("#ef4444", { emissive: "#ef4444", ei: 1, noise: false }), false);
+          break;
+        }
+        case "headband":
+          mesh(h, 0.54, 0.07, 0.54, 0, 0.4, 0, gc);
+          mesh(h, 0.07, 0.2, 0.04, 0.1, 0.34, 0.3, gc);
+          mesh(h, 0.07, 0.24, 0.04, -0.05, 0.31, 0.3, gc);
+          break;
+        case "cape": {
+          const capeColor = s.id === "frost" ? "#2563eb" : "#b91c1c";
+          const cape = mesh(this.upper, 0.52, 0.85, 0.04, 0, 0.3, 0.17, std(capeColor, { rough: 0.9 }));
+          cape.rotation.x = 0.08;
+          mesh(this.upper, 0.54, 0.06, 0.12, 0, 0.68, 0.14, std(shade(capeColor, 0.3)), false);
+          break;
+        }
+        case "backpack":
+          mesh(this.upper, 0.38, 0.5, 0.18, 0, 0.38, 0.22, std(shade(s.gearColor === "#f5c542" ? "#e5e7eb" : s.gearColor, -0.25), { rough: 0.7 }));
+          mesh(this.upper, 0.3, 0.12, 0.04, 0, 0.5, 0.325, std(s.accent));
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  fire() {
+    this.recoil = 1;
+    this.flashT = 0.07;
+    this.flash.visible = true;
+    this.flash.rotation.z = Math.random() * 3;
+  }
+
+  update(dt: number, st: AnimState) {
+    if (this.flashT > 0) {
+      this.flashT -= dt;
+      if (this.flashT <= 0) this.flash.visible = false;
+    }
+    this.recoil = Math.max(0, this.recoil - dt * 4.5);
+
+    if (st.dead) {
+      this.deadT += dt;
+      const k = Math.min(this.deadT / 0.55, 1);
+      const e = 1 - Math.pow(1 - k, 3);
+      this.body.rotation.x = e * (Math.PI / 2);
+      this.body.position.y = e * 0.13;
+      this.legL.rotation.x = e * 0.3;
+      this.legR.rotation.x = -e * 0.2;
+      this.armL.rotation.x = Math.PI / 2 + e * 0.9;
+      this.armR.rotation.x = Math.PI / 2 + e * 1.1;
+      if (this.deadT > 2.2) this.root.visible = false;
+      return;
+    }
+    this.deadT = 0;
+    this.body.rotation.x = 0;
+    this.body.position.y = 0;
+    this.root.visible = true;
+
+    const sp = st.speed;
+    const running = sp > 5.2;
+    this.phase += dt * sp * 2.3 * (st.dir < 0 ? -1 : 1);
+    const amp = st.onGround ? Math.min(1, sp / 3.2) * (running ? 0.95 : 0.62) : 0;
+    let l = Math.sin(this.phase) * amp;
+    let r = -l;
+    if (!st.onGround) {
+      l = 0.65;
+      r = -0.45;
+    }
+    this.legL.rotation.x = l;
+    this.legR.rotation.x = r;
+    const bob = st.onGround ? Math.abs(Math.sin(this.phase)) * 0.05 * Math.min(1, sp / 3) * (running ? 1.4 : 1) : 0;
+    const breathe = Math.sin(st.time * 2 + this.phase) * 0.006;
+    this.upper.position.y = 0.7 + bob + breathe;
+    const lean = running ? 0.14 : sp > 0.5 ? 0.05 : 0;
+    const k = this.recoil;
+    this.upper.rotation.x = st.pitch * 0.5 - lean + k * 0.07;
+    this.head.rotation.x = st.pitch * 0.5 - k * 0.04;
+    const sway = Math.sin(this.phase) * 0.05 * Math.min(1, sp / 3);
+    this.armR.rotation.x = Math.PI / 2 - 0.05 + sway + k * 0.12;
+    this.armL.rotation.x = Math.PI / 2 - 0.1 - sway + k * 0.1;
+    this.gunPivot.position.z = -0.55 + k * 0.09;
+    this.gunPivot.rotation.x = k * 0.1;
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.tagMat.dispose();
+    this.tagTex.dispose();
+    this.flash.geometry.dispose();
+    (this.flash.material as THREE.Material).dispose();
+  }
+}
+
+/* ---------- first-person viewmodel ---------- */
+export interface Viewmodel {
+  group: THREE.Group;
+  gun: THREE.Group;
+  muzzle: THREE.Object3D;
+  flash: THREE.Mesh;
+}
+
+export function createViewmodel(skin: SkinDef): Viewmodel {
+  const group = new THREE.Group();
+  const gun = new THREE.Group();
+  const g = buildGun();
+  gun.add(g.group);
+  gun.scale.setScalar(0.5);
+  gun.position.set(0.17, -0.19, -0.3);
+  gun.rotation.y = 0.06;
+  group.add(gun);
+  const sleeve = std(skin.shirt);
+  const skinMat = std(skin.skin);
+  // right arm
+  const ar = new THREE.Group();
+  mesh(ar, 0.11, 0.11, 0.34, 0, 0, 0, sleeve, false);
+  mesh(ar, 0.1, 0.1, 0.14, 0, 0, -0.22, skinMat, false);
+  ar.position.set(0.25, -0.31, -0.14);
+  ar.rotation.set(0.22, 0.5, 0);
+  group.add(ar);
+  // left arm
+  const al = new THREE.Group();
+  mesh(al, 0.11, 0.11, 0.5, 0, 0, 0, sleeve, false);
+  mesh(al, 0.1, 0.1, 0.14, 0, 0, -0.3, skinMat, false);
+  al.position.set(0.02, -0.29, -0.4);
+  al.rotation.set(0.08, -0.42, 0);
+  group.add(al);
+  g.group.traverse((o) => {
+    o.castShadow = false;
+  });
+  const flash = makeFlash(0.9);
+  g.muzzle.add(flash);
+  group.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
+  });
+  return { group, gun, muzzle: g.muzzle, flash };
+}
