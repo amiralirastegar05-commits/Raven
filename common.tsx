@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import { sfx } from "../game/audio";
-import { faceURL, getSkin, RARITY_COLOR, type Rarity } from "../game/skins";
-import { useSave } from "../game/storage";
+import { sfx } from "./audio";
+import { faceURL, getSkin, RARITY_COLOR, type Rarity } from "./skins";
+import { useSave } from "./storage";
 
 /* ---------------------------- icons ---------------------------- */
 type IconProps = { size?: number; className?: string };

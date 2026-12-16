@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
-import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "../game/engine";
-import { getMap } from "../game/maps";
-import { faceURL, getSkin } from "../game/skins";
-import { getSave, levelInfo, useSave } from "../game/storage";
-import { sfx } from "../game/audio";
+import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "./engine";
+import { getMap } from "./maps";
+import { faceURL, getSkin } from "./skins";
+import { getSave, levelInfo, useSave } from "./storage";
+import { sfx } from "./audio";
 import { Avatar, Btn, Coin, IconFlame, IconPause, IconSkull, IconUp, fmtTime } from "./common";
 import { SettingsPanel } from "./MenuScreens";
 

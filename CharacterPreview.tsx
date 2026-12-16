@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Character } from "../game/character";
-import type { SkinDef } from "../game/skins";
+import { Character } from "./character";
+import type { SkinDef } from "./skins";
 
 /** Interactive rotating 3D preview of a block character. */
 export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean }) {

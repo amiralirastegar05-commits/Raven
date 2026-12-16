@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
-import { MAPS, getMap, mapPreviewURL, type MapDef } from "../game/maps";
-import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "../game/skins";
+import { MAPS, getMap, mapPreviewURL, type MapDef } from "./maps";
+import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, updateSave, updateSettings, useSave,
   type Difficulty, type Quality,
-} from "../game/storage";
-import { sfx } from "../game/audio";
+} from "./storage";
+import { sfx } from "./audio";
 
 export type Screen = "menu" | "play" | "maps" | "characters" | "shop" | "settings" | "game";
 

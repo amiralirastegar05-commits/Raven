@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import GameScreen from "./ui/GameScreen";
-import { MainMenu, MapSelectScreen, PlaySetupScreen, SettingsScreen, SkinScreen, type Screen } from "./ui/MenuScreens";
-import { enterFullscreen } from "./ui/common";
-import { sfx } from "./game/audio";
-import { getSave } from "./game/storage";
+import GameScreen from "./GameScreen";
+import { MainMenu, MapSelectScreen, PlaySetupScreen, SettingsScreen, SkinScreen, type Screen } from "./MenuScreens";
+import { enterFullscreen } from "./common";
+import { sfx } from "./audio";
+import { getSave } from "./storage";
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("menu");
