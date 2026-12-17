@@ -34,6 +34,7 @@ export interface SaveData {
   map: string;
   duration: number; // seconds
   difficulty: Difficulty;
+  weapon: string;
   lang: Lang;
   /** true once the player picked a language manually */
   langSet: boolean;
@@ -56,6 +57,7 @@ function defaults(): SaveData {
     map: "ice",
     duration: 120,
     difficulty: "normal",
+    weapon: "awm",
     lang: "en",
     langSet: false,
     botCount: 7,
@@ -86,6 +88,7 @@ function load(): SaveData {
       settings: { ...d.settings, ...(p.settings || {}) },
       stats: { ...d.stats, ...(p.stats || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
+      weapon: typeof p.weapon === "string" ? p.weapon : d.weapon,
       // fresh installs / never-chosen profiles start in English
       lang: p.langSet && p.lang === "fa" ? "fa" : "en",
       langSet: !!p.langSet,

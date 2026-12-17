@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "./engine";
-import { getMap } from "./maps";
+import { getMap, pickMapId } from "./maps";
 import { faceURL, getSkin } from "./skins";
 import { getSave, levelInfo, updateSave, useSave, type Difficulty } from "./storage";
 import { sfx } from "./audio";
@@ -8,6 +8,7 @@ import { Avatar, Btn, Coin, IconFlame, IconPause, IconSkull, IconUp, fmtTime } f
 import { SettingsPanel } from "./MenuScreens";
 import { useT } from "./i18n";
 import type { MatchConfig, NetSession } from "./net";
+import { stageRect, toStage, toStageDelta } from "./stage";
 
 type EngineRef = RefObject<Engine | null>;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -29,9 +30,10 @@ function Joystick({ engineRef, scale }: { engineRef: EngineRef; scale: number })
   );
 
   const update = (e: RPointerEvent) => {
-    const rect = zone.current!.getBoundingClientRect();
-    let dx = e.clientX - rect.left - st.current.cx;
-    let dy = e.clientY - rect.top - st.current.cy;
+    const rect = stageRect(zone.current!);
+    const p = toStage(e.clientX, e.clientY);
+    let dx = p.x - rect.left - st.current.cx;
+    let dy = p.y - rect.top - st.current.cy;
     const len = Math.hypot(dx, dy);
     if (len > R) {
       dx = (dx / len) * R;
@@ -56,10 +58,11 @@ function Joystick({ engineRef, scale }: { engineRef: EngineRef; scale: number })
       onPointerDown={(e) => {
         if (st.current.id !== -1) return;
         e.preventDefault();
-        const rect = zone.current!.getBoundingClientRect();
+        const rect = stageRect(zone.current!);
+        const p = toStage(e.clientX, e.clientY);
         st.current.id = e.pointerId;
-        st.current.cx = clamp(e.clientX - rect.left, R + 10, rect.width - R - 10);
-        st.current.cy = clamp(e.clientY - rect.top, R + 10, rect.height - R - 10);
+        st.current.cx = clamp(p.x - rect.left, R + 10, rect.width - R - 10);
+        st.current.cy = clamp(p.y - rect.top, R + 10, rect.height - R - 10);
         setPos({ x: st.current.cx, y: st.current.cy });
         zone.current!.setPointerCapture(e.pointerId);
         requestAnimationFrame(() => update(e));
@@ -108,7 +111,8 @@ function LookZone({ engineRef }: { engineRef: EngineRef }) {
       }}
       onPointerMove={(e) => {
         if (e.pointerId !== st.current.id) return;
-        engineRef.current?.addLook(e.clientX - st.current.x, e.clientY - st.current.y);
+        const d = toStageDelta(e.clientX - st.current.x, e.clientY - st.current.y);
+        engineRef.current?.addLook(d.x, d.y);
         st.current.x = e.clientX;
         st.current.y = e.clientY;
       }}
@@ -140,7 +144,8 @@ function useHold(engineRef: EngineRef, down: () => void, up: () => void, setPres
     },
     onPointerMove: (e: RPointerEvent) => {
       if (e.pointerId !== st.current.id) return;
-      engineRef.current?.addLook(e.clientX - st.current.x, e.clientY - st.current.y);
+      const d = toStageDelta(e.clientX - st.current.x, e.clientY - st.current.y);
+      engineRef.current?.addLook(d.x, d.y);
       st.current.x = e.clientX;
       st.current.y = e.clientY;
     },
@@ -548,7 +553,9 @@ export default function GameScreen({
   const [paused, setPaused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const map = getMap(match?.map ?? save.map);
+  // "random" is resolved once per match so the arena never changes mid-game
+  const mapIdRef = useRef(pickMapId(match?.map ?? save.map));
+  const map = getMap(mapIdRef.current);
 
   // networking: route packets into the live engine
   useEffect(() => {
@@ -609,13 +616,14 @@ export default function GameScreen({
         const s = getSave();
         engine = new Engine({
           container: hostRef.current,
-          map: getMap(match?.map ?? s.map),
+          map: getMap(mapIdRef.current),
           duration: match?.duration ?? s.duration,
           skin: getSkin(s.skin),
           name: s.name,
           difficulty: s.difficulty,
           botCount: s.botCount,
           settings: s.settings,
+          weapon: s.weapon,
           cb,
           net: net ? { selfId: net.selfId, others: net.others, send: (msg) => net.sendGame(msg) } : undefined,
         });

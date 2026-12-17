@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
-import { MAPS, getMap, mapPreviewURL, type MapDef } from "./maps";
+import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
+import { WEAPONS } from "./weapons";
+import AdminPanel from "./AdminPanel";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, updateSave, updateSettings, useSave,
@@ -197,24 +199,56 @@ function MapCard({ m: rawMap, selected, onSelect, width = 168 }: { m: MapDef; se
   );
 }
 
+function RandomMapCard({ selected, onSelect, width = 150 }: { selected: boolean; onSelect: () => void; width?: number }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={() => { sfx.click(); onSelect(); }}
+      className="btn-3d shrink-0 rounded-2xl border-[3px] bg-[#111936] p-1.5 text-left transition-all"
+      style={{ width, borderColor: selected ? "#a3e635" : "rgba(255,255,255,0.12)", boxShadow: selected ? "0 0 22px #a3e63566" : "none", touchAction: "manipulation" }}
+    >
+      <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: "linear-gradient(135deg, #1f3a1a, #3f6212 55%, #a3e635)" }}>
+        <div className="absolute inset-0 flex items-center justify-center text-4xl" style={{ animation: "floaty 2.6s ease-in-out infinite" }}>🎲</div>
+        {selected && (
+          <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#a3e635] text-[#1a2e05]">
+            <IconCheck size={15} />
+          </span>
+        )}
+      </div>
+      <div className="mt-1 px-0.5">
+        <div className="font-display truncate text-[15px] leading-tight">{t("maps.random")}</div>
+        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-white/55">
+          <span className="truncate">{t("maps.randomHint")}</span>
+          <span className="ml-1 shrink-0 rounded bg-[#a3e63533] px-1 text-[#bef264]">🎲</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
 export function MapSelectScreen({ back }: { back: () => void }) {
   const t = useT();
   const lang = useLang();
   const save = useSave();
+  const random = isRandomMap(save.map);
   const sel = locMap(lang, getMap(save.map));
   return (
     <ScreenFrame title={t("maps.title")} onBack={back}>
       <div className="flex h-full flex-col gap-2">
         <div className="scroll-x flex shrink-0 gap-3 pb-2 pt-1">
+          <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width={200} />
           {MAPS.map((m) => (
             <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={200} />
           ))}
         </div>
         <div className="flex min-h-0 flex-1 items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3">
-          <div className="text-5xl">{sel.emoji}</div>
+          <div className="text-5xl">{random ? "🎲" : sel.emoji}</div>
           <div className="min-w-0 flex-1">
-            <div className="font-display text-outline" style={{ fontSize: "clamp(20px,6vh,30px)", color: sel.accent }}>{sel.name}</div>
-            <div className="text-sm leading-snug text-white/75">{sel.desc}</div>
+            <div className="font-display text-outline" style={{ fontSize: "clamp(20px,6vh,30px)", color: random ? "#a3e635" : sel.accent }}>
+              {random ? t("maps.random") : sel.name}
+            </div>
+            <div className="text-sm leading-snug text-white/75">{random ? t("maps.randomHint") : sel.desc}</div>
           </div>
           <Btn variant="green" className="px-5 py-2 text-lg" onClick={back}>
             <span className="flex items-center gap-1"><IconCheck size={20} /> {t("maps.select")}</span>
@@ -238,6 +272,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
   const t = useT();
   const lang = useLang();
   const save = useSave();
+  const random = isRandomMap(save.map);
   const sel = locMap(lang, getMap(save.map));
   const skin = getSkin(save.skin);
   return (
@@ -246,6 +281,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
         <div className="flex min-w-0 flex-[1.25] flex-col gap-2">
           <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.chooseMap")}</div>
           <div className="scroll-x flex shrink-0 gap-2.5 pb-1">
+            <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width={150} />
             {MAPS.map((m) => (
               <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={150} />
             ))}
@@ -253,8 +289,10 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
           <div className="flex min-h-0 flex-1 items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
             <Avatar skinId={skin.id} size={44} ring={RARITY_COLOR[skin.rarity]} />
             <div className="min-w-0 text-sm leading-snug">
-              <div className="font-display text-base" style={{ color: sel.accent }}>{sel.emoji} {sel.name}</div>
-              <div className="line-clamp-2 text-[12px] text-white/65">{sel.desc}</div>
+              <div className="font-display text-base" style={{ color: random ? "#a3e635" : sel.accent }}>
+                {random ? `🎲 ${t("maps.random")}` : `${sel.emoji} ${sel.name}`}
+              </div>
+              <div className="line-clamp-2 text-[12px] text-white/65">{random ? t("maps.randomHint") : sel.desc}</div>
             </div>
           </div>
         </div>
@@ -286,6 +324,12 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
               { v: "hard", label: t("setup.diff.hard") },
             ]}
             onChange={(v) => updateSave({ difficulty: v })}
+          />
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
+          <Seg<string>
+            value={save.weapon}
+            options={WEAPONS.map((w) => ({ v: w.id as string, label: w.name }))}
+            onChange={(v) => updateSave({ weapon: v })}
           />
           <div className="mt-auto flex flex-col gap-1.5">
             <div className="text-center text-[11px] font-bold text-white/55">{t("setup.hint", { n: save.botCount })}</div>
@@ -462,6 +506,20 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const lang = useLang();
   const save = useSave();
   const [askName, setAskName] = useState(!save.nameSet);
+  const [admin, setAdmin] = useState(false);
+  const taps = useRef({ n: 0, t: 0 });
+  // 5 quick taps on the coin chip reveal the hidden admin panel
+  const countTap = () => {
+    const now = Date.now();
+    if (now - taps.current.t > 1200) taps.current.n = 0;
+    taps.current.t = now;
+    taps.current.n += 1;
+    if (taps.current.n >= 5) {
+      taps.current.n = 0;
+      sfx.click();
+      setAdmin(true);
+    }
+  };
   const lv = levelInfo(save.xp);
   const skin = getSkin(save.skin);
   const map = locMap(lang, getMap(save.map));
@@ -514,7 +572,9 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               <IconGift size={16} /> {t("menu.free")}
             </Btn>
           )}
-          <CoinChip />
+          <div onPointerDown={countTap} className="select-none">
+            <CoinChip />
+          </div>
         </div>
       </div>
 
@@ -576,6 +636,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
         </div>
       </div>
       {askName && <NameModal onDone={() => setAskName(false)} />}
+      {admin && <AdminPanel onClose={() => setAdmin(false)} />}
     </div>
   );
 }

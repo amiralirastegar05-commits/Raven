@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./common";
-import { getMap } from "./maps";
+import { getMap, isRandomMap, pickMapId } from "./maps";
 import { getSkin, RARITY_COLOR } from "./skins";
 import { updateSave, useSave } from "./storage";
 import { useT } from "./i18n";
@@ -59,6 +59,7 @@ export default function OnlineScreen({
   const net = useNetSession(session);
   const [code, setCode] = useState("");
   const map = getMap(save.map);
+  const randomMap = isRandomMap(save.map);
 
   // the session lives in App, so re-attach the match callback on every mount
   useEffect(() => {
@@ -198,7 +199,7 @@ export default function OnlineScreen({
             </div>
 
             <div className="flex items-center justify-center gap-2 rounded-xl bg-black/40 px-2 py-1.5 text-[12px] font-bold text-white/70">
-              <span>{map.emoji} {map.name}</span>
+              <span>{randomMap ? `🎲 ${t("maps.random")}` : `${map.emoji} ${map.name}`}</span>
               <span className="text-white/30">•</span>
               <span>{save.duration / 60} {t("menu.minutes")}</span>
             </div>
@@ -212,7 +213,7 @@ export default function OnlineScreen({
                 onClick={() => {
                   sfx.click();
                   updateSave({ map: save.map, duration: save.duration });
-                  net.startMatch(save.map, save.duration);
+                  net.startMatch(pickMapId(save.map), save.duration);
                 }}
               >
                 <span className="flex items-center justify-center gap-2"><IconPlay size={22} /> {t("net.start")}</span>

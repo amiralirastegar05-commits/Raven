@@ -103,8 +103,10 @@ function mesh(parent: THREE.Object3D, w: number, h: number, d: number, x: number
 }
 
 /* ---------- sniper rifle ---------- */
-export function buildGun(): { group: THREE.Group; muzzle: THREE.Object3D } {
+export function buildGun(style: "awm" | "rail" | "heavy" = "awm"): { group: THREE.Group; muzzle: THREE.Object3D } {
   const g = new THREE.Group();
+  if (style === "rail") return buildRail(g);
+  if (style === "heavy") return buildHeavy(g);
   const dark = std("#23272e", { rough: 0.4, metal: 0.7, noise: false });
   const mid = std("#3a414d", { rough: 0.45, metal: 0.6, noise: false });
   const wood = std("#5b3d24", { rough: 0.8, noise: true });
@@ -446,10 +448,10 @@ export interface Viewmodel {
   flash: THREE.Mesh;
 }
 
-export function createViewmodel(skin: SkinDef): Viewmodel {
+export function createViewmodel(skin: SkinDef, weapon: "awm" | "rail" | "heavy" = "awm"): Viewmodel {
   const group = new THREE.Group();
   const gun = new THREE.Group();
-  const g = buildGun();
+  const g = buildGun(weapon);
   gun.add(g.group);
   gun.scale.setScalar(0.5);
   gun.position.set(0.17, -0.19, -0.3);
@@ -480,4 +482,61 @@ export function createViewmodel(skin: SkinDef): Viewmodel {
     if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
   });
   return { group, gun, muzzle: g.muzzle, flash };
+}
+
+/* ---------- alternate weapons ---------- */
+function buildRail(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
+  const dark = std("#1b2330", { rough: 0.35, metal: 0.8, noise: false });
+  const mid = std("#2c3b52", { rough: 0.4, metal: 0.7, noise: false });
+  const glow = std("#7ef0ff", { rough: 0.05, metal: 0.1, emissive: "#28d8ff", ei: 1.6, noise: false });
+  const lens = std("#bffcff", { rough: 0.02, metal: 0.1, emissive: "#7ef0ff", ei: 1.2, noise: false });
+  // long slim barrel
+  mesh(g, 0.055, 0.075, 0.34, 0, 0, 0, dark);
+  for (let i = 0; i < 4; i++) {
+    mesh(g, 0.09, 0.09, 0.035, 0, 0, -0.28 - i * 0.18, glow, false);
+    mesh(g, 0.028, 0.028, 0.14, 0, 0, -0.36 - i * 0.18, mid);
+  }
+  mesh(g, 0.03, 0.03, 0.26, 0, 0, -1.05, mid);
+  mesh(g, 0.045, 0.045, 0.04, 0, 0, -1.2, dark);
+  // stock + grip
+  mesh(g, 0.05, 0.11, 0.3, 0, -0.03, 0.36, mid);
+  mesh(g, 0.05, 0.12, 0.06, 0, -0.1, 0.2, dark);
+  // scope
+  mesh(g, 0.065, 0.065, 0.3, 0, 0.105, -0.06, dark);
+  mesh(g, 0.078, 0.078, 0.05, 0, 0.105, -0.23, dark);
+  mesh(g, 0.062, 0.062, 0.012, 0, 0.105, -0.258, lens, false);
+  mesh(g, 0.02, 0.02, 0.06, 0, 0.16, -0.02, glow, false);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0, -1.24);
+  g.add(muzzle);
+  return { group: g, muzzle };
+}
+
+function buildHeavy(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
+  const dark = std("#2a2118", { rough: 0.5, metal: 0.55, noise: true });
+  const mid = std("#4a3b28", { rough: 0.55, metal: 0.4, noise: true });
+  const steel = std("#8b8f96", { rough: 0.3, metal: 0.85, noise: false });
+  const brass = std("#d9a441", { rough: 0.3, metal: 0.9, noise: false });
+  const lens = std("#ffd28a", { rough: 0.05, metal: 0.2, emissive: "#ffb12e", ei: 0.6, noise: false });
+  // chunky receiver
+  mesh(g, 0.11, 0.14, 0.62, 0, 0, 0, dark);
+  mesh(g, 0.06, 0.06, 0.78, 0, 0.02, -0.7, steel);
+  // big muzzle brake
+  mesh(g, 0.095, 0.095, 0.14, 0, 0.02, -1.12, steel);
+  mesh(g, 0.12, 0.12, 0.05, 0, 0.02, -1.22, dark);
+  // wooden stock + cheek rest
+  mesh(g, 0.09, 0.17, 0.42, 0, -0.04, 0.46, mid);
+  mesh(g, 0.07, 0.05, 0.2, 0, 0.1, 0.3, mid, false);
+  // scope (long, brass rings)
+  mesh(g, 0.07, 0.07, 0.42, 0, 0.14, -0.08, dark);
+  mesh(g, 0.09, 0.09, 0.04, 0, 0.14, -0.28, brass, false);
+  mesh(g, 0.09, 0.09, 0.04, 0, 0.14, 0.1, brass, false);
+  mesh(g, 0.062, 0.062, 0.012, 0, 0.14, -0.302, lens, false);
+  // bipod
+  mesh(g, 0.022, 0.22, 0.022, 0.07, -0.2, -0.62, steel);
+  mesh(g, 0.022, 0.22, 0.022, -0.07, -0.2, -0.62, steel);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.02, -1.3);
+  g.add(muzzle);
+  return { group: g, muzzle };
 }
