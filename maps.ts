@@ -1,0 +1,677 @@
+import * as THREE from "three";
+import { MapBuilder } from "./mapBuilder";
+
+export type WeatherKind = "snow" | "dust" | "sparks" | "motes" | "none";
+export type AmbientKind = "wind" | "city" | "industrial" | "cyber" | "desert" | "none";
+
+export interface MapDef {
+  id: string;
+  name: string;
+  tagline: string;
+  desc: string;
+  emoji: string;
+  accent: string;
+  difficulty: string;
+  seed: number;
+  sky: [string, string, string];
+  fog: string;
+  fogNear: number;
+  fogFar: number;
+  sun: { color: string; intensity: number; dir: [number, number, number] };
+  hemi: { sky: string; ground: string; intensity: number };
+  envIntensity: number;
+  exposure: number;
+  weather: { kind: WeatherKind; color: string; count: number; size: number; speed: number; wind: number };
+  ambient: AmbientKind;
+  stars?: boolean;
+  clouds?: boolean;
+  sunDisc?: string;
+  indoor?: boolean;
+  build: (b: MapBuilder) => void;
+}
+
+/* ------------------------------------------------------------------ */
+/* shared prop helpers                                                 */
+/* ------------------------------------------------------------------ */
+const crate = (b: MapBuilder, x: number, z: number, s: number, mat: string, y = 0) => b.box(x, y, z, s, s, s, mat);
+
+function gapWall(
+  b: MapBuilder, axis: "x" | "z", fixed: number, c0: number, c1: number,
+  g0: number, g1: number, h: number, thick: number, mat: string, y = 0
+) {
+  const piece = (a: number, c: number) => {
+    if (c - a < 0.05) return;
+    const mid = (a + c) / 2, len = c - a;
+    if (axis === "x") b.box(mid, y, fixed, len, h, thick, mat);
+    else b.box(fixed, y, mid, thick, h, len, mat);
+  };
+  piece(c0, g0);
+  piece(g1, c1);
+}
+
+function car(b: MapBuilder, x: number, z: number, axis: "x" | "z", body: string) {
+  const L = 4.2, W = 1.9;
+  const w = axis === "x" ? L : W, d = axis === "x" ? W : L;
+  b.box(x, 0.3, z, w, 0.75, d, body);
+  b.box(x, 1.05, z, axis === "x" ? 2.3 : W - 0.15, 0.6, axis === "x" ? W - 0.15 : 2.3, "glass");
+  b.box(x, 1.65, z, axis === "x" ? 2.2 : W - 0.3, 0.1, axis === "x" ? W - 0.3 : 2.2, body, { solid: false });
+  for (const sx of [-1.3, 1.3])
+    for (const sz of [-0.9, 0.9])
+      b.deco(axis === "x" ? x + sx : x + sz, 0, axis === "x" ? z + sz : z + sx, axis === "x" ? 0.8 : 0.3, 0.7, axis === "x" ? 0.3 : 0.8, "tire", true);
+}
+
+function tree(b: MapBuilder, x: number, z: number) {
+  b.box(x, 0, z, 0.8, 2.0, 0.8, "trunk");
+  b.box(x, 1.6, z, 4, 1.2, 4, "leaf");
+  b.box(x, 2.8, z, 3, 1.1, 3, "leaf");
+  b.box(x, 3.9, z, 2, 1.0, 2, "leaf");
+  b.box(x, 4.9, z, 1.0, 0.5, 1.0, "leafSnow");
+  b.deco(x, 2.8, z, 3.2, 0.12, 3.2, "leafSnow", true);
+}
+
+function palm(b: MapBuilder, x: number, z: number) {
+  for (let i = 0; i < 5; i++) b.box(x + i * 0.14, i * 1.1, z, 0.7 - i * 0.03, 1.1, 0.7 - i * 0.03, "wood", { solid: i < 2 });
+  const tx = x + 0.7, ty = 5.5;
+  b.deco(tx, ty, z, 5, 0.18, 1.1, "palm", true);
+  b.deco(tx, ty, z, 1.1, 0.18, 5, "palm", true);
+  b.deco(tx + 2.6, ty - 0.5, z, 1.2, 0.16, 0.9, "palm", true);
+  b.deco(tx - 2.6, ty - 0.5, z, 1.2, 0.16, 0.9, "palm", true);
+  b.deco(tx, ty - 0.5, z + 2.6, 0.9, 0.16, 1.2, "palm", true);
+  b.deco(tx, ty - 0.5, z - 2.6, 0.9, 0.16, 1.2, "palm", true);
+  b.deco(tx, ty + 0.2, z, 0.9, 0.5, 0.9, "wood", true);
+}
+
+function cactus(b: MapBuilder, x: number, z: number) {
+  b.box(x, 0, z, 0.7, 2.6, 0.7, "cactus");
+  b.deco(x + 0.65, 1.0, z, 0.7, 0.45, 0.45, "cactus", true);
+  b.deco(x + 0.95, 1.0, z, 0.45, 1.0, 0.45, "cactus", true);
+  b.deco(x - 0.65, 1.5, z, 0.7, 0.45, 0.45, "cactus", true);
+  b.deco(x - 0.95, 1.5, z, 0.45, 0.8, 0.45, "cactus", true);
+}
+
+function lamp(b: MapBuilder, x: number, z: number, dirx: number) {
+  b.box(x, 0, z, 0.25, 6.5, 0.25, "dark");
+  b.deco(x + dirx * 0.7, 6.4, z, 1.5, 0.15, 0.2, "dark");
+  b.box(x + dirx * 1.3, 6.2, z, 0.7, 0.15, 0.4, "lamp", { solid: false, cast: false, preview: false });
+}
+
+/* ------------------------------------------------------------------ */
+/* 1. ICE ARENA                                                        */
+/* ------------------------------------------------------------------ */
+function buildIce(b: MapBuilder) {
+  b.size(36, 36);
+  b.mat("floor", { color: "#b3dfff", tex: "tile", tile: 2, rough: 0.1, metal: 0.05 });
+  b.mat("snow", { color: "#f4faff", tex: "tile", rough: 0.9 });
+  b.mat("ice", { color: "#8fd0ff", tex: "tile", rough: 0.1, metal: 0.1 });
+  b.mat("deep", { color: "#3b8fe0", tex: "tile", rough: 0.15 });
+  b.mat("dark", { color: "#1f5fa8", tex: "tile", rough: 0.2 });
+  b.mat("pink", { color: "#ff5fa8", tex: "tile", rough: 0.4, emissive: "#ff2f8f", emissiveIntensity: 0.3 });
+  b.mat("trunk", { color: "#6b4a2b", tex: "plain" });
+  b.mat("leaf", { color: "#2f8f55", tex: "plain" });
+  b.mat("leafSnow", { color: "#eaf7ff", tex: "plain" });
+  b.floor("floor");
+  b.perimeter(4, 6, 11, ["deep", "ice", "dark", "ice"]);
+  const r = b.rng;
+  for (let i = 0; i < 14; i++) b.deco((r() - 0.5) * 60, 0, (r() - 0.5) * 60, 3 + r() * 5, 0.04, 3 + r() * 5, "snow");
+
+  // central platform with stairs and frozen tower
+  b.box(0, 0, 0, 14, 1, 14, "snow");
+  b.stairs(9.4, 0, "nx", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(-9.4, 0, "px", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(0, 9.4, "nz", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(0, -9.4, "pz", 6, 2, 0.5, 1.2, "ice");
+  b.pillar(0, 0, 3.2, 7, "deep", 1);
+  b.neon(0, 3, 0, 3.5, 0.2, 3.5, "#3be8ff");
+  b.neon(0, 5.4, 0, 3.5, 0.2, 3.5, "#3be8ff");
+  b.box(0, 8, 0, 4.2, 0.6, 4.2, "pink");
+
+  // elevated ledges (snipers)
+  for (const sz of [-1, 1]) {
+    b.box(0, 0, sz * 31.5, 30, 2, 5, "snow");
+    b.stairs(19, sz * 31.5, "nx", 4, 4, 0.5, 1, "ice");
+    b.stairs(-19, sz * 31.5, "px", 4, 4, 0.5, 1, "ice");
+    b.box(-8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
+    b.box(8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
+    b.box(0, 2, sz * 33.4, 8, 1.0, 1.0, "ice");
+  }
+
+  for (const sx of [-1, 1]) {
+    // frozen arches
+    for (const [ax, az, alongZ] of [[sx * 14, 0, true], [0, sx * 14, false]] as [number, number, boolean][]) {
+      const o = 2.5;
+      if (alongZ) {
+        b.pillar(ax, -o, 1.2, 4.2, "ice");
+        b.pillar(ax, o, 1.2, 4.2, "ice");
+        b.box(ax, 4.2, 0, 1.2, 1.0, 6.2, "dark");
+        b.neon(ax, 4.05, 0, 0.3, 0.1, 5, "#3be8ff");
+      } else {
+        b.pillar(-o, az, 1.2, 4.2, "ice");
+        b.pillar(o, az, 1.2, 4.2, "ice");
+        b.box(0, 4.2, az, 6.2, 1.0, 1.2, "dark");
+        b.neon(0, 4.05, az, 5, 0.1, 0.3, "#3be8ff");
+      }
+    }
+    for (const sz of [-1, 1]) {
+      // igloo bunker
+      const cx = sx * 22, cz = sz * 22, S = 4.5, hh = 3.2;
+      // walls facing centre have openings
+      gapWall(b, "z", cx - sx * S, cz - S, cz + S, cz - 1.5, cz + 1.5, hh, 1.2, "ice");
+      gapWall(b, "x", cz * 0 + cz - sz * S, cx - S, cx + S, cx - 1.5, cx + 1.5, hh, 1.2, "ice");
+      b.box(cx + sx * S, 0, cz, 1.2, hh, 2 * S, "ice");
+      b.box(cx, 0, cz + sz * S, 2 * S, hh, 1.2, "ice");
+      b.box(cx + sx * 1.2, hh, cz + sz * 1.2, 5.5, 0.5, 5.5, "snow");
+      crate(b, cx - sx * 1, cz - sz * 1, 1.2, "pink");
+
+      // low L barriers, tall walls, cover cubes
+      b.box(sx * 11, 0, sz * 10, 6, 1.2, 1.2, "ice");
+      b.box(sx * 14, 0, sz * 13, 1.2, 1.2, 6, "ice");
+      b.box(sx * 18, 0, sz * 6, 1.4, 3.2, 8, "deep");
+      b.box(sx * 6, 0, sz * 18, 8, 3.2, 1.4, "deep");
+      b.box(sx * 18, 3.2, sz * 6, 1.4, 1.0, 1.4, "pink");
+      b.box(sx * 6, 3.2, sz * 18, 1.4, 1.0, 1.4, "pink");
+      b.box(sx * 29, 0, sz * 8, 2, 1.6, 2, "ice");
+      b.box(sx * 8, 0, sz * 27, 2, 1.6, 2, "ice");
+      tree(b, sx * 33, sz * 14);
+      tree(b, sx * 27, sz * 33);
+      tree(b, sx * 33.5, sz * 3);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. MODERN CITY                                                      */
+/* ------------------------------------------------------------------ */
+function buildCity(b: MapBuilder) {
+  b.size(40, 40);
+  b.mat("asphalt", { color: "#3b404c", tex: "plain", tile: 3, rough: 0.95 });
+  b.mat("sidewalk", { color: "#a3a9b3", tex: "tile", rough: 0.9 });
+  b.mat("lineW", { color: "#ececec", tex: "none" });
+  b.mat("lineY", { color: "#f2c230", tex: "none" });
+  b.mat("bld1", { color: "#8a9ab0", tex: "windows", tile: 4, rough: 0.7 });
+  b.mat("bld2", { color: "#c4a98a", tex: "windows", tile: 4, rough: 0.7 });
+  b.mat("bld3", { color: "#6b86a3", tex: "windows", tile: 4, rough: 0.6, metal: 0.1 });
+  b.mat("bld4", { color: "#b8b2a8", tex: "windows", tile: 4, rough: 0.8 });
+  b.mat("roof", { color: "#4b515b", tex: "tile", rough: 0.9 });
+  b.mat("concrete", { color: "#b3b8c0", tex: "tile", rough: 0.9 });
+  b.mat("dark", { color: "#252932", tex: "plain", rough: 0.6, metal: 0.4 });
+  b.mat("carR", { color: "#c9302c", metal: 0.55, rough: 0.3, tex: "none" });
+  b.mat("carB", { color: "#2c6fbb", metal: 0.55, rough: 0.3, tex: "none" });
+  b.mat("carY", { color: "#e6b800", metal: 0.55, rough: 0.3, tex: "none" });
+  b.mat("carW", { color: "#e8e8ea", metal: 0.55, rough: 0.3, tex: "none" });
+  b.mat("glass", { color: "#2a4058", metal: 0.6, rough: 0.1, tex: "none" });
+  b.mat("tire", { color: "#15161a", tex: "none" });
+  b.mat("wood", { color: "#8b5e34", tex: "plain" });
+  b.mat("crate", { color: "#b98a4e", tex: "plain" });
+  b.mat("leaf", { color: "#3f9d5a", tex: "plain" });
+  b.mat("trunk", { color: "#6b4a2b", tex: "plain" });
+  b.mat("lamp", { color: "#000", emissive: "#ffe4a0", emissiveIntensity: 2.5, tex: "none" });
+  b.mat("water", { color: "#3fb8e8", opacity: 0.8, rough: 0.05, metal: 0.2, tex: "none" });
+  b.mat("awn1", { color: "#d9423a", tex: "plain" });
+  b.mat("awn2", { color: "#2f9ed9", tex: "plain" });
+  b.mat("gold", { color: "#f2c14e", metal: 0.7, rough: 0.3, tex: "none" });
+  b.floor("asphalt");
+  b.perimeter(6, 14, 26, ["bld1", "bld2", "bld3", "bld4"], 8);
+
+  // sidewalk blocks and central plaza
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) b.box(sx * 23.25, 0, sz * 23.25, 33.5, 0.15, 33.5, "sidewalk");
+  b.box(0, 0, 0, 13, 0.15, 13, "sidewalk");
+
+  // road markings
+  for (let x = -38; x <= 38; x += 4) {
+    if (Math.abs(x) < 7) continue;
+    b.deco(x, 0, 0, 2, 0.03, 0.22, "lineY");
+    b.deco(0, 0, x, 0.22, 0.03, 2, "lineY");
+  }
+  for (const s of [-1, 1]) {
+    b.deco(s * 22.5, 0, 5.4, 31, 0.03, 0.15, "lineW");
+    b.deco(s * 22.5, 0, -5.4, 31, 0.03, 0.15, "lineW");
+    b.deco(5.4, 0, s * 22.5, 0.15, 0.03, 31, "lineW");
+    b.deco(-5.4, 0, s * 22.5, 0.15, 0.03, 31, "lineW");
+  }
+
+  // fountain
+  b.box(0, 0.15, -3.1, 7, 1, 0.8, "concrete");
+  b.box(0, 0.15, 3.1, 7, 1, 0.8, "concrete");
+  b.box(-3.1, 0.15, 0, 0.8, 1, 7, "concrete");
+  b.box(3.1, 0.15, 0, 0.8, 1, 7, "concrete");
+  b.deco(0, 0.3, 0, 5.4, 0.1, 5.4, "water");
+  b.box(0, 0.15, 0, 1.6, 3.2, 1.6, "concrete");
+  b.box(0, 3.35, 0, 1.0, 1.4, 1.0, "gold");
+
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const i = (sx > 0 ? 1 : 0) + (sz > 0 ? 2 : 0);
+      const bm = ["bld1", "bld2", "bld3", "bld4"][i];
+      b.box(sx * 29, 0, sz * 29, 14, 14 + i * 2, 14, bm);
+      b.box(sx * 29, 14 + i * 2, sz * 29, 6, 1.5, 6, "roof");
+      // shops with accessible roofs
+      b.box(sx * 13, 0, sz * 31, 12, 4, 8, i % 2 ? "bld2" : "bld4");
+      b.box(sx * 13, 4, sz * 31, 12.4, 0.4, 8.4, "roof");
+      b.deco(sx * 13, 2.7, sz * 26.3, 11, 0.2, 1.6, i % 2 ? "awn1" : "awn2");
+      b.stairs(sx * 9.5, sz * 20.6, sz > 0 ? "pz" : "nz", 3, 8, 0.5, 0.8, "concrete");
+      b.box(sx * 31, 0, sz * 13, 8, 4, 12, i % 2 ? "bld4" : "bld2");
+      b.box(sx * 31, 4, sz * 13, 8.4, 0.4, 12.4, "roof");
+      b.deco(sx * 26.3, 2.7, sz * 13, 1.6, 0.2, 11, i % 2 ? "awn2" : "awn1");
+      b.stairs(sx * 20.6, sz * 9.5, sx > 0 ? "px" : "nx", 3, 8, 0.5, 0.8, "concrete");
+      // plaza clutter
+      car(b, sx * 13, sz * 12.5, "x", ["carR", "carB", "carY", "carW"][i]);
+      b.box(sx * 17, 0.15, sz * 17.5, 3, 0.5, 0.8, "wood");
+      b.box(sx * 17, 0.65, sz * 17.9, 3, 0.5, 0.2, "wood", { solid: false });
+      b.box(sx * 10.5, 0.15, sz * 16.5, 0.7, 2.2, 0.7, "trunk");
+      b.box(sx * 10.5, 2.3, sz * 16.5, 2.8, 2.2, 2.8, "leaf");
+      crate(b, sx * 21, sz * 22, 1.4, "crate", 0.15);
+      crate(b, sx * 21, sz * 23.4, 1.4, "crate", 0.15);
+      crate(b, sx * 21, sz * 22.7, 1.2, "crate", 1.55);
+      b.box(sx * 9, 0, sz * 3, 1, 1.0, 4, "concrete");
+    }
+  }
+  // street cars
+  car(b, -16, -2.8, "x", "carR");
+  car(b, -24, 3.2, "x", "carB");
+  car(b, 20, -3, "x", "carY");
+  car(b, 29, 3.4, "x", "carW");
+  car(b, -3, -18, "z", "carB");
+  car(b, 3.2, -27, "z", "carR");
+  car(b, -3.2, 17, "z", "carW");
+  car(b, 3, 25, "z", "carY");
+  // street lamps
+  lamp(b, 6.2, -15, -1); lamp(b, -6.2, 15, 1); lamp(b, 6.2, 31, -1); lamp(b, -6.2, -31, 1);
+  lamp(b, -15, 6.2, 1); lamp(b, 15, -6.2, -1); lamp(b, 31, -6.2, -1); lamp(b, -31, 6.2, 1);
+
+  // distant skyline
+  const r = b.rng;
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const rad = 62 + r() * 14;
+    const h = 28 + r() * 40;
+    b.deco(Math.cos(a) * rad, 0, Math.sin(a) * rad, 9 + r() * 6, h, 9 + r() * 6, ["bld1", "bld3", "bld4"][i % 3]);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. DESERT ARENA                                                     */
+/* ------------------------------------------------------------------ */
+function buildDesert(b: MapBuilder) {
+  b.size(38, 38);
+  b.mat("sand", { color: "#e8cc8c", tex: "sand", tile: 3, rough: 1 });
+  b.mat("stone", { color: "#d8aa63", tex: "tile", rough: 0.95 });
+  b.mat("dark", { color: "#a9703c", tex: "tile", rough: 0.95 });
+  b.mat("rock", { color: "#8a5a34", tex: "tile", rough: 1 });
+  b.mat("trim", { color: "#2fbfa8", tex: "tile", rough: 0.5 });
+  b.mat("clothR", { color: "#c0392b", tex: "plain" });
+  b.mat("clothW", { color: "#f1e9d8", tex: "plain" });
+  b.mat("wood", { color: "#7b5230", tex: "plain" });
+  b.mat("cactus", { color: "#3f8f4a", tex: "plain" });
+  b.mat("water", { color: "#3aa7d8", opacity: 0.8, rough: 0.05, metal: 0.2, tex: "none" });
+  b.mat("palm", { color: "#2f9e44", tex: "plain" });
+  b.mat("gold", { color: "#f2c14e", metal: 0.7, rough: 0.3, emissive: "#a06a00", emissiveIntensity: 0.25, tex: "none" });
+  b.mat("crate", { color: "#a9793f", tex: "plain" });
+  b.floor("sand");
+  b.perimeter(5, 5, 12, ["dark", "stone", "rock", "dark"], 5);
+
+  // dunes
+  const dune = (x: number, z: number, s: number) => {
+    b.box(x, 0, z, s, 0.4, s * 0.8, "sand");
+    b.box(x, 0, z, s * 0.7, 0.8, s * 0.55, "sand");
+    b.box(x, 0, z, s * 0.4, 1.2, s * 0.3, "sand");
+  };
+  dune(-26, -8, 11); dune(27, 9, 12); dune(-9, 29, 10); dune(10, -30, 11); dune(31, -24, 8);
+
+  // stepped pyramid
+  for (let i = 0; i < 6; i++) b.box(0, 0, 0, 18 - i * 3, (i + 1) * 0.5, 18 - i * 3, i % 2 ? "stone" : "dark");
+  b.box(0, 3.0, 0, 1.6, 4.5, 1.6, "stone");
+  b.box(0, 7.5, 0, 1.0, 0.8, 1.0, "gold");
+  b.deco(0, 3.0, 0, 3, 0.15, 3, "trim");
+
+  for (const sx of [-1, 1]) {
+    // columns
+    for (let i = 0; i < 6; i++) {
+      const z = [-24, -16, -8, 8, 16, 24][i];
+      b.pillar(sx * 15, z, 1.6, i % 2 ? 4.5 : 2.8, "stone", 0.4);
+      b.box(sx * 15, 0, z, 2.2, 0.4, 2.2, "dark");
+    }
+    // tents
+    for (const [tx, tz] of [[sx * 30, 0], [sx * 9, 31], [sx * 9, -31]]) {
+      b.box(tx, 2.6, tz, 7, 0.3, 7, tx % 2 === 0 ? "clothR" : "clothW");
+      b.deco(tx, 2.9, tz, 7.2, 0.1, 1.4, "clothW");
+      for (const px of [-3.3, 3.3]) for (const pz of [-3.3, 3.3]) b.box(tx + px, 0, tz + pz, 0.3, 2.6, 0.3, "wood");
+      crate(b, tx - 1.5, tz + 1.2, 1.2, "crate");
+      crate(b, tx + 1.2, tz - 1.4, 1.0, "crate");
+    }
+    // arches
+    b.pillar(sx * 3.5 + 0, sx * 22, 2, 5, "stone");
+    b.pillar(sx * -3.5, sx * 22, 2, 5, "stone");
+    b.box(0, 5, sx * 22, 9, 1.5, 2, "stone");
+    b.box(0, 4.7, sx * 22, 5, 0.3, 2.2, "trim", { solid: false });
+    for (const sz of [-1, 1]) {
+      // L shaped ruins
+      b.box(sx * 24, 0, sz * 14, 8, 2.6, 1.4, "stone");
+      b.box(sx * 20.2, 0, sz * 17.5, 1.4, 2.6, 8, "stone");
+      for (const o of [21, 24, 27]) b.box(sx * o, 2.6, sz * 14, 1.0, 1.0, 1.4, "dark");
+      // low walls
+      b.box(sx * 8, 0, sz * 14, 5, 1.1, 1.2, "stone");
+      b.box(sx * 33, 0, sz * 22, 1.4, 1.2, 6, "stone");
+      // crate clusters
+      crate(b, sx * 11, sz * 20, 1.3, "crate");
+      crate(b, sx * 12.4, sz * 20.3, 1.3, "crate");
+      crate(b, sx * 11.6, sz * 20.1, 1.1, "crate", 1.3);
+      b.box(sx * 6, 0, sz * 8, 1, 1.2, 1, "wood");
+      b.box(sx * 5, 0, sz * 9.2, 1, 1.2, 1, "wood");
+      cactus(b, sx * 12 + sz * 1, sz * 12.5);
+    }
+  }
+  cactus(b, 33, -20); cactus(b, -33, 14); cactus(b, -5, -34); cactus(b, 25, 30);
+
+  // oasis
+  b.deco(-27, 0.02, 27, 10, 0.12, 8, "water");
+  for (const [x, z] of [[-31, 24], [-23, 30], [-31, 31], [-22, 24]]) palm(b, x, z);
+  crate(b, -20, 29, 1.6, "dark");
+  crate(b, -33, 27, 1.4, "dark");
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. INDUSTRIAL BUILDING                                              */
+/* ------------------------------------------------------------------ */
+function buildIndustrial(b: MapBuilder) {
+  b.size(30, 42);
+  b.mat("concrete", { color: "#757a83", tex: "tile", tile: 3, rough: 0.9 });
+  b.mat("wallM", { color: "#566170", tex: "metal", tile: 4, rough: 0.55, metal: 0.4 });
+  b.mat("ceil", { color: "#262a31", tex: "plain", rough: 0.9 });
+  b.mat("steel", { color: "#6b7480", tex: "tile", rough: 0.4, metal: 0.7 });
+  b.mat("steelD", { color: "#2d333b", tex: "plain", rough: 0.5, metal: 0.7 });
+  b.mat("yellow", { color: "#f2b705", tex: "plain", rough: 0.5, metal: 0.3 });
+  b.mat("hazard", { color: "#ffffff", tex: "stripes", tile: 2, rough: 0.7 });
+  b.mat("cRed", { color: "#b5472f", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cBlue", { color: "#2f6fb0", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cGreen", { color: "#3f8a4f", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cOrange", { color: "#d8962b", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cGrey", { color: "#868c95", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("pipe", { color: "#9097a1", tex: "none", rough: 0.35, metal: 0.8 });
+  b.mat("lamp", { color: "#000", emissive: "#ffe2a8", emissiveIntensity: 3, tex: "none" });
+  b.mat("crate", { color: "#9a7240", tex: "plain" });
+  b.mat("barrelR", { color: "#b3322a", tex: "metal", tile: 1, rough: 0.5, metal: 0.3 });
+  b.mat("barrelB", { color: "#2a5fb3", tex: "metal", tile: 1, rough: 0.5, metal: 0.3 });
+  b.mat("machine", { color: "#3b4350", tex: "tile", rough: 0.5, metal: 0.5 });
+  b.mat("screen", { color: "#000", emissive: "#39f0a8", emissiveIntensity: 2.2, tex: "none" });
+  b.mat("line", { color: "#e6b800", tex: "none" });
+  b.floor("concrete");
+  const hx = 30, hz = 42;
+  b.perimeter(3, 13, 13.01, ["wallM"], 8);
+  b.box(0, 13, 0, hx * 2 + 8, 1, hz * 2 + 8, "ceil", { cast: false, preview: false });
+
+  // ceiling beams and lights
+  for (let z = -36; z <= 36; z += 12) b.deco(0, 11.8, z, hx * 2, 1.0, 1.0, "steelD");
+  for (const x of [-14, 0, 14])
+    for (let z = -34; z <= 34; z += 17) b.box(x, 11.5, z, 2.8, 0.2, 0.8, "lamp", { solid: false, cast: false, preview: false });
+  for (let z = -34; z <= 34; z += 17) b.light("#ffd9a8", 70, 0, 9, z, 55, 1.5);
+
+  // pipes
+  for (const s of [-1, 1]) {
+    b.deco(s * 29.4, 8, 0, 0.7, 0.7, hz * 2, "pipe");
+    b.deco(s * 29.4, 10, 0, 0.5, 0.5, hz * 2, "pipe");
+    b.deco(0, 8.5, s * 41.4, hx * 2, 0.7, 0.7, "pipe");
+  }
+  // hazard lanes on floor
+  for (const s of [-1, 1]) b.deco(s * 6.5, 0, 0, 0.3, 0.03, hz * 2 - 4, "line");
+
+  // columns
+  for (const x of [-12, 12])
+    for (const z of [-28, -14, 0, 14, 28]) {
+      b.pillar(x, z, 1.4, 13, "steelD");
+      b.box(x, 0, z, 1.5, 1.6, 1.5, "hazard");
+    }
+
+  // central catwalk
+  b.box(0, 2.9, 0, 5, 0.3, 40, "steel");
+  for (const x of [-2.2, 2.2]) for (const z of [-19, -6.5, 6.5, 19]) b.pillar(x, z, 0.4, 2.9, "steelD");
+  for (const x of [-2.4, 2.4]) b.box(x, 3.2, 0, 0.12, 1.0, 40, "yellow");
+  b.stairs(0, 26.4, "nz", 4, 7, 3.2 / 7, 0.914, "steel");
+  b.stairs(0, -26.4, "pz", 4, 7, 3.2 / 7, 0.914, "steel");
+  b.deco(0, 3.2, 0, 4, 0.02, 40, "hazard");
+
+  // containers
+  const cont = (x: number, z: number, along: "x" | "z", mat: string, y = 0) =>
+    b.box(x, y, z, along === "z" ? 2.6 : 12, 2.6, along === "z" ? 12 : 2.6, mat);
+  const cm = ["cRed", "cBlue", "cGreen", "cOrange", "cGrey"];
+  let ci = 0;
+  for (const sx of [-1, 1])
+    for (const z of [-30, -12, 12, 30]) {
+      cont(sx * 19, z, "z", cm[ci++ % 5]);
+      if (z === -30 || z === 30) cont(sx * 19.2, z, "z", cm[ci++ % 5], 2.6);
+    }
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) cont(sx * 8, sz * 37.5, "x", cm[ci++ % 5]);
+  b.stairs(12.7, 12, "px", 2, 5, 0.52, 1.0, "crate");
+  b.stairs(-12.7, -12, "nx", 2, 5, 0.52, 1.0, "crate");
+
+  // machines, crates, barrels, forklift
+  for (const s of [-1, 1]) {
+    b.box(s * 24.5, 0, 0, 4, 2.4, 6, "machine");
+    b.box(s * 22.45, 1.2, 0, 0.1, 0.8, 3.5, "screen", { solid: false, cast: false, preview: false });
+    b.box(s * 24.5, 2.4, -1.5, 1.2, 0.8, 1.2, "yellow");
+  }
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      crate(b, sx * 9, sz * 10, 1.5, "crate");
+      crate(b, sx * 10.6, sz * 10.3, 1.5, "crate");
+      crate(b, sx * 9.8, sz * 10.1, 1.3, "crate", 1.5);
+      b.box(sx * 14, 0, sz * 34, 1, 1.4, 1, "barrelR");
+      b.box(sx * 15.2, 0, sz * 34.6, 1, 1.4, 1, "barrelB");
+      b.box(sx * 14.6, 0, sz * 35.8, 1, 1.4, 1, "barrelR");
+      crate(b, sx * 6, sz * 22, 1.8, "crate");
+      b.box(sx * 25, 0, sz * 24, 3, 1.4, 3, "machine");
+    }
+  b.box(-9, 0, 20, 1.8, 1.0, 3.2, "yellow");
+  b.box(-9, 1.0, 19.6, 1.6, 1.2, 1.6, "steelD", { solid: false });
+  b.box(-9, 0, 18.1, 1.0, 2.6, 0.2, "steelD");
+  b.box(-9, 1.8, 18.6, 1.7, 0.1, 1.4, "yellow", { solid: false });
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. NEON CYBER ARENA                                                 */
+/* ------------------------------------------------------------------ */
+function buildCyber(b: MapBuilder) {
+  b.size(36, 36);
+  b.mat("grid", { color: "#ffffff", tex: "grid", tile: 4, rough: 0.35, metal: 0.4, emissive: "#22d3ee", emissiveIntensity: 0.9 });
+  b.mat("panel", { color: "#2a3156", tex: "tile", tile: 2, rough: 0.35, metal: 0.55 });
+  b.mat("wall", { color: "#161a33", tex: "tile", tile: 4, rough: 0.4, metal: 0.5 });
+  b.mat("dark", { color: "#0e1124", tex: "plain", rough: 0.4, metal: 0.6 });
+  b.mat("holo", { color: "#22e5ff", additive: true, opacity: 0.16, tex: "none" });
+  b.floor("grid");
+  b.perimeter(4, 10, 10.01, ["wall"], 6);
+  const C = "#22e5ff", M = "#ff2bd6", Y = "#ffe14a", G = "#39ff88";
+  // wall neon strips
+  const cols = [C, M, C];
+  [1, 5, 9].forEach((y, i) => {
+    b.neon(0, y, -36 + 0.1, 72, 0.22, 0.1, cols[i]);
+    b.neon(0, y, 36 - 0.1, 72, 0.22, 0.1, cols[(i + 1) % 3]);
+    b.neon(-36 + 0.1, y, 0, 0.1, 0.22, 72, cols[(i + 1) % 3]);
+    b.neon(36 - 0.1, y, 0, 0.1, 0.22, 72, cols[i]);
+  });
+
+  // reactor ziggurat
+  const tiers: [number, number, string][] = [[18, 0.5, M], [14, 1.0, C], [10, 1.5, M]];
+  for (const [s, h, c] of tiers) {
+    b.box(0, 0, 0, s, h, s, "panel");
+    b.neon(0, h - 0.05, -s / 2, s, 0.08, 0.12, c);
+    b.neon(0, h - 0.05, s / 2, s, 0.08, 0.12, c);
+    b.neon(-s / 2, h - 0.05, 0, 0.12, 0.08, s, c);
+    b.neon(s / 2, h - 0.05, 0, 0.12, 0.08, s, c);
+  }
+  b.neon(0, 1.5, 0, 2, 9.5, 2, C, true);
+  b.neon(0, 4, 0, 4, 0.2, 4, M);
+  b.neon(0, 7, 0, 4, 0.2, 4, M);
+  b.neon(0, 10.5, 0, 3, 0.3, 3, Y);
+  b.light(C, 120, 0, 6, 0, 50, 1.6);
+
+  for (const sx of [-1, 1]) {
+    // bridges along z
+    b.box(sx * 26, 3.0, 0, 3, 0.5, 43, "panel");
+    for (const z of [-20, -10, 0, 10, 20]) b.pillar(sx * 26, z, 1, 3, "dark");
+    b.neon(sx * 24.6, 3.5, 0, 0.12, 0.9, 43, sx > 0 ? C : M, true);
+    b.neon(sx * 27.4, 3.5, 0, 0.12, 0.9, 43, sx > 0 ? C : M, true);
+    for (const sz of [-1, 1]) {
+      // towers
+      const cx = sx * 26, cz = sz * 26;
+      b.box(cx, 3.0, cz, 9, 0.5, 9, "panel");
+      for (const ox of [-4, 4]) for (const oz of [-4, 4]) b.pillar(cx + ox, cz + oz, 1, 3, "dark");
+      b.stairs(sx * 14.5, cz, sx > 0 ? "px" : "nx", 3, 7, 0.5, 1.0, "panel");
+      b.neon(sx * 30.4, 3.5, cz, 0.12, 0.9, 9, sz > 0 ? M : C, true);
+      b.neon(cx, 3.5, sz * 30.4, 9, 0.9, 0.12, sz > 0 ? M : C, true);
+      b.neon(cx, 4.4, cz, 1.2, 0.2, 1.2, Y);
+      // pillars with neon
+      for (const [px, pz] of [[sx * 12, sz * 30], [sx * 30, sz * 12]] as [number, number][]) {
+        b.pillar(px, pz, 1.6, 9, "dark");
+        b.neon(px, 0, pz - 0.82, 0.2, 9, 0.06, G);
+        b.neon(px, 0, pz + 0.82, 0.2, 9, 0.06, G);
+      }
+      // cover cubes
+      b.box(sx * 20, 0, sz * 8, 2, 2, 2, "panel");
+      b.neon(sx * 20, 2, sz * 8, 2.1, 0.08, 2.1, sz > 0 ? C : M);
+      b.box(sx * 8, 0, sz * 20, 2, 2, 2, "panel");
+      b.neon(sx * 8, 2, sz * 20, 2.1, 0.08, 2.1, sz > 0 ? M : C);
+    }
+    // holo arch
+    for (const sz of [-1, 1]) {
+      const az = sz * 16;
+      b.pillar(sx * 3.5, az, 1, 6, "dark");
+      if (sx > 0) {
+        b.box(0, 6, az, 8, 0.6, 1, "dark");
+        b.neon(0, 5.95, az, 7, 0.08, 0.2, C);
+        b.deco(0, 6.6, az, 7, 1.8, 0.1, "holo");
+      }
+    }
+  }
+  // pinwheel barricades
+  const bar: [number, number, number, number][] = [[13, 6, 6, 1], [-6, 13, 1, 6], [-13, -6, 6, 1], [6, -13, 1, 6]];
+  bar.forEach(([x, z, w, d], i) => {
+    b.box(x, 0, z, w, 1.3, d, "panel");
+    b.neon(x, 1.3, z, w, 0.1, d, i % 2 ? C : M);
+  });
+  // atmosphere beams and floating cubes
+  const r = b.rng;
+  for (const [x, z] of [[33, 0], [-33, 0], [0, 33], [0, -33]]) b.deco(x, 0, z, 0.6, 24, 0.6, b.haloMat(C));
+  for (let i = 0; i < 18; i++) {
+    const c = [C, M, Y, G][i % 4];
+    b.neon((r() - 0.5) * 66, 14 + r() * 14, (r() - 0.5) * 66, 1 + r() * 1.5, 1 + r() * 1.5, 1 + r() * 1.5, c);
+  }
+  b.extra((g) => {
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(60, 32, 24),
+      new THREE.MeshBasicMaterial({ color: "#6a2fb8", fog: false })
+    );
+    planet.position.set(-160, 90, -260);
+    g.add(planet);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(85, 110, 64),
+      new THREE.MeshBasicMaterial({ color: "#ff2bd6", side: THREE.DoubleSide, transparent: true, opacity: 0.55, fog: false })
+    );
+    ring.position.copy(planet.position);
+    ring.rotation.set(Math.PI / 2.6, 0.2, 0.3);
+    g.add(ring);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* definitions                                                         */
+/* ------------------------------------------------------------------ */
+export const MAPS: MapDef[] = [
+  {
+    id: "ice", name: "Ice Arena", tagline: "Frozen fortress", emoji: "❄️", accent: "#38bdf8", difficulty: "Balanced",
+    desc: "Slippery-looking glaciers, igloo bunkers and a central frozen tower. Sniper ledges on the north and south edges.",
+    seed: 11, sky: ["#5aa8ff", "#bfe3ff", "#eaf6ff"], fog: "#cfe8fb", fogNear: 40, fogFar: 150,
+    sun: { color: "#fff6e6", intensity: 2.6, dir: [0.5, 0.8, 0.35] },
+    hemi: { sky: "#cfe8ff", ground: "#8fb6d8", intensity: 1.0 }, envIntensity: 0.55, exposure: 1.0,
+    weather: { kind: "snow", color: "#ffffff", count: 700, size: 0.14, speed: 2.2, wind: 0.7 },
+    ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildIce,
+  },
+  {
+    id: "city", name: "Modern City", tagline: "Downtown showdown", emoji: "🏙️", accent: "#fb923c", difficulty: "Open",
+    desc: "A sunset downtown with a plaza fountain, parked cars, shops with climbable roofs and towering skyscrapers.",
+    seed: 22, sky: ["#2d4a8a", "#ff9a62", "#ffd1a1"], fog: "#e9a37c", fogNear: 45, fogFar: 170,
+    sun: { color: "#ffb472", intensity: 2.4, dir: [-0.6, 0.45, 0.5] },
+    hemi: { sky: "#9db4e8", ground: "#6b5d63", intensity: 0.9 }, envIntensity: 0.5, exposure: 1.0,
+    weather: { kind: "motes", color: "#ffe2c0", count: 260, size: 0.1, speed: 0.15, wind: 0.2 },
+    ambient: "city", clouds: true, sunDisc: "#ffd29a", build: buildCity,
+  },
+  {
+    id: "desert", name: "Desert Arena", tagline: "Ruins of the sun", emoji: "🏜️", accent: "#f59e0b", difficulty: "Long range",
+    desc: "A scorching canyon with a stepped pyramid, sandstone ruins, market tents and a hidden oasis.",
+    seed: 33, sky: ["#3f8fe0", "#ffd9a0", "#ffeccc"], fog: "#f2d3a0", fogNear: 45, fogFar: 160,
+    sun: { color: "#fff0cf", intensity: 3.0, dir: [0.4, 0.85, -0.3] },
+    hemi: { sky: "#ffe9c4", ground: "#c99a5e", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.05,
+    weather: { kind: "dust", color: "#f3d9a4", count: 420, size: 0.12, speed: 0.1, wind: 2.4 },
+    ambient: "desert", clouds: true, sunDisc: "#fff3cf", build: buildDesert,
+  },
+  {
+    id: "industrial", name: "Industrial Building", tagline: "Warehouse warfare", emoji: "🏭", accent: "#facc15", difficulty: "Tight",
+    desc: "A giant warehouse with stacked shipping containers, a central steel catwalk and heavy machinery.",
+    seed: 44, sky: ["#14171d", "#262a31", "#262a31"], fog: "#2a2f37", fogNear: 25, fogFar: 110,
+    sun: { color: "#cfe0ff", intensity: 0.9, dir: [0.3, 1, 0.2] },
+    hemi: { sky: "#9fb0c8", ground: "#3a3f48", intensity: 0.75 }, envIntensity: 0.35, exposure: 1.1,
+    weather: { kind: "motes", color: "#ffe9c0", count: 300, size: 0.09, speed: 0.12, wind: 0.1 },
+    ambient: "industrial", indoor: true, build: buildIndustrial,
+  },
+  {
+    id: "cyber", name: "Neon Cyber Arena", tagline: "Grid of the future", emoji: "🌐", accent: "#e879f9", difficulty: "Vertical",
+    desc: "A glowing synthwave arena. Climb the sniper towers, cross the neon bridges and fight around the reactor core.",
+    seed: 55, sky: ["#07061a", "#2a0f55", "#4a1a7a"], fog: "#1d0e3d", fogNear: 35, fogFar: 140,
+    sun: { color: "#b58cff", intensity: 1.2, dir: [-0.4, 0.8, 0.5] },
+    hemi: { sky: "#6a6cff", ground: "#1a1033", intensity: 0.9 }, envIntensity: 0.4, exposure: 1.1,
+    weather: { kind: "sparks", color: "#7ef0ff", count: 360, size: 0.12, speed: 0.9, wind: 0.2 },
+    ambient: "cyber", stars: true, build: buildCyber,
+  },
+];
+
+export const MAP_MAP: Record<string, MapDef> = Object.fromEntries(MAPS.map((m) => [m.id, m]));
+export const getMap = (id: string) => MAP_MAP[id] || MAPS[0];
+
+/* ------------------------------------------------------------------ */
+/* top-down preview for menus                                          */
+/* ------------------------------------------------------------------ */
+const previewCache = new Map<string, string>();
+export function mapPreviewURL(def: MapDef): string {
+  const hit = previewCache.get(def.id);
+  if (hit) return hit;
+  const b = new MapBuilder(def.seed);
+  def.build(b);
+  const W = 360, H = Math.round((W * b.hz) / b.hx);
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext("2d")!;
+  const pad = 6;
+  const sx = (W - pad * 2) / (b.hx * 2);
+  const sz = (H - pad * 2) / (b.hz * 2);
+  const bg = b.mats[b.boxes[0].mat];
+  const grad = c.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, bg.color);
+  grad.addColorStop(1, "#000000");
+  c.fillStyle = bg.color;
+  c.fillRect(0, 0, W, H);
+  c.fillStyle = "rgba(0,0,0,0.25)";
+  c.fillRect(0, 0, W, H);
+  const list = b.boxes.filter((x) => x.preview && x.y < 5 && x.h > 0.1 && x !== b.boxes[0]).sort((a, d) => a.y + a.h - (d.y + d.h));
+  for (const bx of list) {
+    const spec = b.mats[bx.mat];
+    if (!spec || spec.additive) continue;
+    const top = bx.y + bx.h;
+    const col = new THREE.Color(spec.emissive && spec.color === "#000000" ? spec.emissive : spec.color);
+    const lift = Math.min(0.55, top / 14);
+    col.lerp(new THREE.Color("#ffffff"), lift * 0.7);
+    const x = pad + (bx.x - bx.w / 2 + b.hx) * sx;
+    const y = pad + (bx.z - bx.d / 2 + b.hz) * sz;
+    c.fillStyle = "#" + col.getHexString();
+    c.fillRect(x, y, Math.max(1.5, bx.w * sx), Math.max(1.5, bx.d * sz));
+    if (top > 1.5) {
+      c.strokeStyle = "rgba(0,0,0,0.35)";
+      c.lineWidth = 1;
+      c.strokeRect(x + 0.5, y + 0.5, Math.max(1, bx.w * sx - 1), Math.max(1, bx.d * sz - 1));
+    }
+  }
+  void grad;
+  const url = cv.toDataURL();
+  previewCache.set(def.id, url);
+  return url;
+}

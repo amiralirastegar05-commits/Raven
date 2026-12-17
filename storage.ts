@@ -1,0 +1,176 @@
+import { useSyncExternalStore } from "react";
+
+export type Quality = "low" | "medium" | "high";
+export type Difficulty = "easy" | "normal" | "hard";
+export type Lang = "fa" | "en";
+
+export interface Settings {
+  sensitivity: number; // 0.3 - 2.0
+  volume: number; // 0 - 1
+  quality: Quality;
+  invertY: boolean;
+  controlScale: number; // 0.8 - 1.3
+  aimAssist: boolean;
+  ambient: boolean;
+  showFps: boolean;
+}
+
+export interface Stats {
+  kills: number;
+  deaths: number;
+  matches: number;
+  wins: number;
+  bestStreak: number;
+  headshots: number;
+}
+
+export interface SaveData {
+  name: string;
+  nameSet: boolean;
+  coins: number;
+  xp: number;
+  unlocked: string[];
+  skin: string;
+  map: string;
+  duration: number; // seconds
+  difficulty: Difficulty;
+  lang: Lang;
+  botCount: number;
+  lastDaily: number;
+  settings: Settings;
+  stats: Stats;
+}
+
+const KEY = "blockstrike.save.v1";
+
+function defaults(): SaveData {
+  return {
+    name: "Player" + Math.floor(1000 + Math.random() * 9000),
+    nameSet: false,
+    coins: 250,
+    xp: 0,
+    unlocked: ["rookie"],
+    skin: "rookie",
+    map: "ice",
+    duration: 120,
+    difficulty: "normal",
+    lang: "fa",
+    botCount: 7,
+    lastDaily: 0,
+    settings: {
+      sensitivity: 1,
+      volume: 0.8,
+      quality: "medium",
+      invertY: false,
+      controlScale: 1,
+      aimAssist: true,
+      ambient: true,
+      showFps: false,
+    },
+    stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
+  };
+}
+
+function load(): SaveData {
+  const d = defaults();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return d;
+    const p = JSON.parse(raw);
+    return {
+      ...d,
+      ...p,
+      settings: { ...d.settings, ...(p.settings || {}) },
+      stats: { ...d.stats, ...(p.stats || {}) },
+      unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
+      lang: p.lang === "en" ? "en" : p.lang === "fa" ? "fa" : d.lang,
+    };
+  } catch {
+    return d;
+  }
+}
+
+let state: SaveData = load();
+const listeners = new Set<() => void>();
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function getSave(): SaveData {
+  return state;
+}
+
+export function updateSave(patch: Partial<SaveData>) {
+  state = { ...state, ...patch };
+  persist();
+  listeners.forEach((l) => l());
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+  updateSave({ settings: { ...state.settings, ...patch } });
+}
+
+export function addCoins(n: number) {
+  updateSave({ coins: Math.max(0, Math.round(state.coins + n)) });
+}
+
+export function addXp(n: number) {
+  updateSave({ xp: state.xp + Math.round(n) });
+}
+
+export function addStats(patch: Partial<Stats>) {
+  const s = { ...state.stats };
+  (Object.keys(patch) as (keyof Stats)[]).forEach((k) => {
+    if (k === "bestStreak") s.bestStreak = Math.max(s.bestStreak, patch.bestStreak || 0);
+    else s[k] += patch[k] || 0;
+  });
+  updateSave({ stats: s });
+}
+
+export function unlockSkin(id: string, price: number): boolean {
+  if (state.unlocked.includes(id)) return true;
+  if (state.coins < price) return false;
+  updateSave({ coins: state.coins - price, unlocked: [...state.unlocked, id] });
+  return true;
+}
+
+export const DAILY_COOLDOWN = 20 * 60 * 60 * 1000;
+export const DAILY_AMOUNT = 150;
+
+export function dailyReady(): boolean {
+  return Date.now() - state.lastDaily >= DAILY_COOLDOWN;
+}
+
+export function claimDaily(): number {
+  if (!dailyReady()) return 0;
+  updateSave({ coins: state.coins + DAILY_AMOUNT, lastDaily: Date.now() });
+  return DAILY_AMOUNT;
+}
+
+export function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function useSave(): SaveData {
+  return useSyncExternalStore(subscribe, getSave, getSave);
+}
+
+export function levelInfo(xp: number) {
+  let level = 1;
+  let need = 40;
+  let cur = xp;
+  while (cur >= need) {
+    cur -= need;
+    level++;
+    need = 40 + (level - 1) * 25;
+  }
+  return { level, cur, need };
+}
