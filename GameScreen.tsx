@@ -546,7 +546,6 @@ export default function GameScreen({
   const [showDeath, setShowDeath] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
-  const [portrait, setPortrait] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const map = getMap(match?.map ?? save.map);
@@ -639,24 +638,11 @@ export default function GameScreen({
     };
   }, []);
 
-  // portrait hint (touch devices)
+  // the arena is always landscape (the whole app is rotated by <Stage/> when needed),
+  // so the engine only pauses for the pause menu
   useEffect(() => {
-    const check = () => {
-      const coarse = window.matchMedia("(pointer:coarse)").matches;
-      setPortrait(coarse && window.innerHeight > window.innerWidth * 1.05);
-    };
-    check();
-    window.addEventListener("resize", check);
-    window.addEventListener("orientationchange", check);
-    return () => {
-      window.removeEventListener("resize", check);
-      window.removeEventListener("orientationchange", check);
-    };
-  }, []);
-
-  useEffect(() => {
-    engineRef.current?.setPaused(paused || portrait);
-  }, [paused, portrait, loading]);
+    engineRef.current?.setPaused(paused);
+  }, [paused, loading]);
 
   // keep engine settings in sync with live edits (pause menu)
   useEffect(() => {
@@ -761,15 +747,6 @@ export default function GameScreen({
       {result && <Results r={result} mapName={map.name} onReplay={net ? null : onReplay} onExit={onExit} />}
       {paused && !result && (
         <PauseMenu onResume={() => setPaused(false)} onQuit={onExit} engineRef={engineRef} online={!!net} />
-      )}
-
-      {portrait && !loading && (
-        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-[#070b16] text-center">
-          <div className="text-6xl" style={{ animation: "spin 2.4s ease-in-out infinite alternate" }}>📱</div>
-          <div className="font-display text-2xl">{t("game.rotate")}</div>
-          <div className="px-8 text-sm text-white/60">{t("game.rotateHint")}</div>
-          <Btn variant="dark" className="px-4 py-1.5" onClick={onExit}>{t("game.backMenu")}</Btn>
-        </div>
       )}
 
       {(loading || error) && (

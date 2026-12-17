@@ -35,6 +35,8 @@ export interface SaveData {
   duration: number; // seconds
   difficulty: Difficulty;
   lang: Lang;
+  /** true once the player picked a language manually */
+  langSet: boolean;
   botCount: number;
   lastDaily: number;
   settings: Settings;
@@ -54,7 +56,8 @@ function defaults(): SaveData {
     map: "ice",
     duration: 120,
     difficulty: "normal",
-    lang: "fa",
+    lang: "en",
+    langSet: false,
     botCount: 7,
     lastDaily: 0,
     settings: {
@@ -83,7 +86,9 @@ function load(): SaveData {
       settings: { ...d.settings, ...(p.settings || {}) },
       stats: { ...d.stats, ...(p.stats || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
-      lang: p.lang === "en" ? "en" : p.lang === "fa" ? "fa" : d.lang,
+      // fresh installs / never-chosen profiles start in English
+      lang: p.langSet && p.lang === "fa" ? "fa" : "en",
+      langSet: !!p.langSet,
     };
   } catch {
     return d;
