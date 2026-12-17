@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Btn, Coin } from "./common";
 import { SKINS } from "./skins";
 import { levelInfo, updateSave, useSave } from "./storage";
+import { WEAPONS } from "./weapons";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
 
@@ -134,7 +135,7 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
                 className="px-2 py-1 text-xs"
                 onClick={() => {
                   sfx.buy();
-                  updateSave({ unlocked: SKINS.map((s) => s.id) });
+                  updateSave({ unlocked: SKINS.map((s) => s.id), weapons: WEAPONS.map((w) => w.id) });
                 }}
               >
                 {L("UNLOCK ALL", "همه را باز کن")}

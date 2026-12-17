@@ -2,18 +2,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
-import { WEAPONS } from "./weapons";
+import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import AdminPanel from "./AdminPanel";
 import CreatorsModal from "./Creators";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, updateSave, updateSettings, useSave,
+  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
   type Difficulty, type Quality,
 } from "./storage";
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 
-export type Screen = "menu" | "play" | "maps" | "characters" | "shop" | "settings" | "online" | "game";
+export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "game";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -329,7 +329,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
           <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
           <Seg<string>
             value={save.weapon}
-            options={WEAPONS.map((w) => ({ v: w.id as string, label: w.name }))}
+            options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: w.name }))}
             onChange={(v) => updateSave({ weapon: v })}
           />
           <div className="mt-auto flex flex-col gap-1.5">
@@ -397,6 +397,145 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
         )}
       </div>
     </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* weapon shop                                                         */
+/* ------------------------------------------------------------------ */
+function StatBar({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="w-[64px] shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-white/45">{label}</div>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full" style={{ width: `${Math.round(value * 100)}%`, background: color }} />
+      </div>
+    </div>
+  );
+}
+
+function WeaponCard({
+  w, fa, selected, owned, equipped, onClick,
+}: { w: WeaponDef; fa: boolean; selected: boolean; owned: boolean; equipped: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="btn-3d relative flex flex-col rounded-xl border-[3px] p-1.5 text-start transition-all"
+      style={{
+        borderColor: selected ? w.accent : "rgba(255,255,255,0.12)",
+        background: selected ? `${w.accent}22` : "rgba(255,255,255,0.04)",
+        boxShadow: selected ? `0 0 18px ${w.accent}55` : undefined,
+        touchAction: "manipulation",
+      }}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="text-xl leading-none">{w.icon}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-white">{fa ? w.fa : w.name}</span>
+        {!owned && <IconLock size={13} className="shrink-0 text-white/40" />}
+        {equipped && <IconCheck size={14} className="shrink-0 text-[#86efac]" />}
+      </div>
+      <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-white/45">
+        <span>⏱ {w.cooldown.toFixed(2)}s</span>
+        <span>·</span>
+        <span>🔍 {w.scopeFov}°</span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-1">
+        <RarityTag rarity={w.rarity} />
+        {owned ? (
+          <span className="rounded bg-[#22c55e]/20 px-1.5 py-0.5 text-[10px] font-black text-[#86efac]">✓</span>
+        ) : (
+          <span className="flex items-center gap-0.5 rounded bg-black/40 px-1.5 py-0.5 text-[11px] font-black text-[#fde68a]">
+            <Coin size={12} /> {w.price.toLocaleString()}
+          </span>
+        )}
+      </div>
+    </button>
+  );
+}
+
+export function WeaponScreen({ back }: { back: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const save = useSave();
+  const fa = lang === "fa";
+  const [sel, setSel] = useState(save.weapon);
+  const [msg, setMsg] = useState("");
+  const w = getWeapon(sel);
+  const owned = save.weapons.includes(w.id);
+  const equipped = save.weapon === w.id;
+  const st = weaponStats(w);
+
+  const buy = () => {
+    if (save.coins < w.price) {
+      sfx.error();
+      setMsg(t("shop.needCoins", { n: (w.price - save.coins).toLocaleString() }));
+      return;
+    }
+    if (unlockWeapon(w.id, w.price)) {
+      sfx.buy();
+      updateSave({ weapon: w.id });
+      setMsg(t("shop.unlocked", { name: fa ? w.fa : w.name }));
+    }
+  };
+
+  return (
+    <ScreenFrame title={t("nav.weapons")} onBack={back} right={<CoinChip />}>
+      <div className="flex h-full gap-3">
+        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/0 p-2.5">
+          <div
+            className="flex flex-1 items-center justify-center rounded-xl"
+            style={{ background: `radial-gradient(circle at 50% 45%, ${w.accent}33 0%, transparent 70%)` }}
+          >
+            <span style={{ fontSize: "clamp(46px,14vh,96px)", filter: `drop-shadow(0 0 22px ${w.accent})` }}>{w.icon}</span>
+          </div>
+          <div className="text-center">
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="font-display text-lg leading-tight">{fa ? w.fa : w.name}</span>
+              <RarityTag rarity={w.rarity} />
+            </div>
+            <div className="mb-1 line-clamp-2 text-[11px] font-bold text-white/50">{fa ? w.taglineFa : w.tagline}</div>
+            <div className="flex flex-col gap-1">
+              <StatBar label={t("weapons.cycle")} value={st.cycle} color={w.accent} />
+              <StatBar label={t("weapons.zoom")} value={st.zoom} color={w.accent} />
+              <StatBar label={t("weapons.stability")} value={st.stability} color={w.accent} />
+            </div>
+            <div className="mt-1.5">
+              {owned ? (
+                equipped ? (
+                  <div className="rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">✓ {t("shop.equipped")}</div>
+                ) : (
+                  <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
+                    {t("shop.equip")}
+                  </Btn>
+                )
+              ) : (
+                <Btn variant={save.coins >= w.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
+                  <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {w.price.toLocaleString()}
+                </Btn>
+              )}
+            </div>
+            <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
+          </div>
+        </div>
+        <div className="scroll-y min-w-0 flex-1 pe-1">
+          <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
+            {WEAPONS.map((x) => (
+              <WeaponCard
+                key={x.id}
+                w={x}
+                fa={fa}
+                selected={x.id === sel}
+                owned={save.weapons.includes(x.id)}
+                equipped={save.weapon === x.id}
+                onClick={() => { sfx.click(); setSel(x.id); setMsg(""); }}
+              />
+            ))}
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-white/55">{t("weapons.hint")}</div>
+        </div>
+      </div>
+    </ScreenFrame>
   );
 }
 
@@ -606,6 +745,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           <div className="grid grid-cols-2 gap-[1.6vh]">
             {small(<IconMap size={20} />, t("nav.maps"), "maps", "blue")}
             {small(<IconUser size={20} />, t("nav.characters"), "characters", "purple")}
+            {small(<span style={{ fontSize: 18 }}>🎯</span>, t("nav.weapons"), "weapons", "green")}
             {small(<IconBag size={20} />, t("nav.shop"), "shop", "orange")}
             {small(<IconGear size={20} />, t("nav.settings"), "settings", "dark")}
           </div>
@@ -615,7 +755,6 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             <button
               type="button"
               onClick={() => { sfx.click(); setCreators(true); }}
-<<<<<<< HEAD
               className="btn-3d relative flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
               style={{ touchAction: "manipulation" }}
             >
@@ -623,12 +762,6 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               {(!save.channels?.ali || !save.channels?.parsa || !save.channels?.both) && (
                 <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#facc15] ring-2 ring-[#0b1224]" />
               )}
-=======
-              className="btn-3d flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
-              style={{ touchAction: "manipulation" }}
-            >
-              📢 {t("creators.button")}
->>>>>>> origin/main
             </button>
           </div>
         </div>
