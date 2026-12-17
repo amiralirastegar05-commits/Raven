@@ -35,6 +35,20 @@ export interface MapDef {
 /* ------------------------------------------------------------------ */
 const crate = (b: MapBuilder, x: number, z: number, s: number, mat: string, y = 0) => b.box(x, y, z, s, s, s, mat);
 
+function gapWall(
+  b: MapBuilder, axis: "x" | "z", fixed: number, c0: number, c1: number,
+  g0: number, g1: number, h: number, thick: number, mat: string, y = 0
+) {
+  const piece = (a: number, c: number) => {
+    if (c - a < 0.05) return;
+    const mid = (a + c) / 2, len = c - a;
+    if (axis === "x") b.box(mid, y, fixed, len, h, thick, mat);
+    else b.box(fixed, y, mid, thick, h, len, mat);
+  };
+  piece(c0, g0);
+  piece(g1, c1);
+}
+
 function car(b: MapBuilder, x: number, z: number, axis: "x" | "z", body: string) {
   const L = 4.2, W = 1.9;
   const w = axis === "x" ? L : W, d = axis === "x" ? W : L;
@@ -44,6 +58,15 @@ function car(b: MapBuilder, x: number, z: number, axis: "x" | "z", body: string)
   for (const sx of [-1.3, 1.3])
     for (const sz of [-0.9, 0.9])
       b.deco(axis === "x" ? x + sx : x + sz, 0, axis === "x" ? z + sz : z + sx, axis === "x" ? 0.8 : 0.3, 0.7, axis === "x" ? 0.3 : 0.8, "tire", true);
+}
+
+function tree(b: MapBuilder, x: number, z: number) {
+  b.box(x, 0, z, 0.8, 2.0, 0.8, "trunk");
+  b.box(x, 1.6, z, 4, 1.2, 4, "leaf");
+  b.box(x, 2.8, z, 3, 1.1, 3, "leaf");
+  b.box(x, 3.9, z, 2, 1.0, 2, "leaf");
+  b.box(x, 4.9, z, 1.0, 0.5, 1.0, "leafSnow");
+  b.deco(x, 2.8, z, 3.2, 0.12, 3.2, "leafSnow", true);
 }
 
 function palm(b: MapBuilder, x: number, z: number) {
@@ -468,99 +491,86 @@ function buildCyber(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
-/* sky fortress                                                        */
+/* ice arena                                                        */
 /* ------------------------------------------------------------------ */
-function buildSky(b: MapBuilder) {
-  b.size(34, 34);
-  b.mat("deck", { color: "#c9d6e6", tex: "tile", tile: 3, rough: 0.55, metal: 0.25 });
-  b.mat("deckD", { color: "#8593a8", tex: "tile", tile: 3, rough: 0.6, metal: 0.3 });
-  b.mat("hull", { color: "#5b6b84", tex: "metal", tile: 5, rough: 0.5, metal: 0.5 });
-  b.mat("parapet", { color: "#e6eef8", tex: "plain", rough: 0.7 });
-  b.mat("gold", { color: "#f3c046", tex: "plain", rough: 0.35, metal: 0.6 });
-  b.mat("beam", { color: "#8fa3bd", tex: "metal", tile: 6, rough: 0.4, metal: 0.6 });
-  b.mat("glass", { color: "#000", emissive: "#7ef0ff", emissiveIntensity: 2.4, tex: "none" });
-  b.mat("crateW", { color: "#a97c4d", tex: "plain" });
-  b.mat("cloudMat", { color: "#ffffff", tex: "plain", rough: 1 });
-  b.mat("lampS", { color: "#000", emissive: "#ffe9b0", emissiveIntensity: 2.6, tex: "none" });
+function buildIce(b: MapBuilder) {
+  b.size(36, 36);
+  b.mat("floor", { color: "#b3dfff", tex: "tile", tile: 2, rough: 0.1, metal: 0.05 });
+  b.mat("snow", { color: "#f4faff", tex: "tile", rough: 0.9 });
+  b.mat("ice", { color: "#8fd0ff", tex: "tile", rough: 0.1, metal: 0.1 });
+  b.mat("deep", { color: "#3b8fe0", tex: "tile", rough: 0.15 });
+  b.mat("dark", { color: "#1f5fa8", tex: "tile", rough: 0.2 });
+  b.mat("pink", { color: "#ff5fa8", tex: "tile", rough: 0.4, emissive: "#ff2f8f", emissiveIntensity: 0.3 });
+  b.mat("trunk", { color: "#6b4a2b", tex: "plain" });
+  b.mat("leaf", { color: "#2f8f55", tex: "plain" });
+  b.mat("leafSnow", { color: "#eaf7ff", tex: "plain" });
+  b.floor("floor");
+  b.perimeter(4, 6, 11, ["deep", "ice", "dark", "ice"]);
+  const r = b.rng;
+  for (let i = 0; i < 14; i++) b.deco((r() - 0.5) * 60, 0, (r() - 0.5) * 60, 3 + r() * 5, 0.04, 3 + r() * 5, "snow");
 
-  b.floor("deck");
-  const hx = 34, hz = 34;
+  // central platform with stairs and frozen tower
+  b.box(0, 0, 0, 14, 1, 14, "snow");
+  b.stairs(9.4, 0, "nx", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(-9.4, 0, "px", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(0, 9.4, "nz", 6, 2, 0.5, 1.2, "ice");
+  b.stairs(0, -9.4, "pz", 6, 2, 0.5, 1.2, "ice");
+  b.pillar(0, 0, 3.2, 7, "deep", 1);
+  b.neon(0, 3, 0, 3.5, 0.2, 3.5, "#3be8ff");
+  b.neon(0, 5.4, 0, 3.5, 0.2, 3.5, "#3be8ff");
+  b.box(0, 8, 0, 4.2, 0.6, 4.2, "pink");
 
-  // hull sides + low parapet (the arena floats in the sky)
-  for (const s of [-1, 1]) {
-    b.box(s * (hx + 1.2), -6, 0, 2.4, 14, hz * 2 + 3, "hull", { cast: false });
-    b.box(0, -6, s * (hz + 1.2), hx * 2 + 3, 14, 2.4, "hull", { cast: false });
-  }
-  b.perimeter(1.1, 1.2, 1.4, ["parapet"], 8);
-  // solid but see-through barrier: the parapet is jumpable (jump height ~1.45 m),
-  // this keeps everyone inside the floating arena
-  b.mat("shield", { color: "#cfe9ff", opacity: 0.07, rough: 0.05, tex: "none" });
-  for (const s of [-1, 1]) {
-    b.box(0, 0, s * (hz + 0.2), hx * 2 + 0.8, 3.4, 0.4, "shield", { cast: false });
-    b.box(s * (hx + 0.2), 0, 0, 0.4, 3.4, hz * 2 + 0.8, "shield", { cast: false });
-  }
-  // golden trim
-  for (const s of [-1, 1]) {
-    b.deco(s * (hx - 0.2), 1.45, 0, 0.25, 0.1, hz * 2 - 1, "gold");
-    b.deco(0, 1.45, s * (hz - 0.2), hx * 2 - 1, 0.1, 0.25, "gold");
+  // elevated ledges (snipers)
+  for (const sz of [-1, 1]) {
+    b.box(0, 0, sz * 31.5, 30, 2, 5, "snow");
+    b.stairs(19, sz * 31.5, "nx", 4, 4, 0.5, 1, "ice");
+    b.stairs(-19, sz * 31.5, "px", 4, 4, 0.5, 1, "ice");
+    b.box(-8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
+    b.box(8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
+    b.box(0, 2, sz * 33.4, 8, 1.0, 1.0, "ice");
   }
 
-  // central command tower
-  b.box(0, 0, 0, 14, 0.5, 14, "deckD");
-  b.box(0, 0.5, 0, 12, 0.5, 12, "deck");
-  b.pillar(-5, -5, 1.1, 2.9, "beam");
-  b.pillar(5, -5, 1.1, 2.9, "beam");
-  b.pillar(-5, 5, 1.1, 2.9, "beam");
-  b.pillar(5, 5, 1.1, 2.9, "beam");
-  b.box(0, 2.9, 0, 11.5, 0.5, 11.5, "deck", { cast: false });
-  b.box(0, 3.4, 0, 10.5, 0.25, 10.5, "deckD", { cast: false });
-  for (const s of [-1, 1]) {
-    b.deco(s * 5.6, 3.65, 0, 0.14, 2.6, 10.5, "glass", false);
-    b.deco(0, 3.65, s * 5.6, 10.5, 2.6, 0.14, "glass", false);
-  }
-  // stairs to the tower deck
-  b.stairs(0, 11.6, "nz", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(0, -11.6, "pz", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(11.6, 0, "nx", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(-11.6, 0, "px", 3.2, 7, 0.47, 0.9, "beam");
-
-  // corner turrets (sniper nests)
-  for (const sx of [-1, 1])
+  for (const sx of [-1, 1]) {
+    // frozen arches
+    for (const [ax, az, alongZ] of [[sx * 14, 0, true], [0, sx * 14, false]] as [number, number, boolean][]) {
+      const o = 2.5;
+      if (alongZ) {
+        b.pillar(ax, -o, 1.2, 4.2, "ice");
+        b.pillar(ax, o, 1.2, 4.2, "ice");
+        b.box(ax, 4.2, 0, 1.2, 1.0, 6.2, "dark");
+        b.neon(ax, 4.05, 0, 0.3, 0.1, 5, "#3be8ff");
+      } else {
+        b.pillar(-o, az, 1.2, 4.2, "ice");
+        b.pillar(o, az, 1.2, 4.2, "ice");
+        b.box(0, 4.2, az, 6.2, 1.0, 1.2, "dark");
+        b.neon(0, 4.05, az, 5, 0.1, 0.3, "#3be8ff");
+      }
+    }
     for (const sz of [-1, 1]) {
-      const x = sx * 24;
-      const z = sz * 24;
-      b.box(x, 0, z, 7, 2.4, 7, "deckD");
-      b.box(x, 2.4, z, 7.6, 0.35, 7.6, "deck", { cast: false });
-      b.pillar(x + sx * 2.6, z, 0.5, 2.4, "gold");
-      b.pillar(x, z + sz * 2.6, 0.5, 2.4, "gold");
-      b.stairs(x - sx * 7, z, sx > 0 ? "px" : "nx", 2.4, 4, 0.55, 0.9, "beam");
-      b.deco(x + 2.4, 2.75, z, 0.9, 1.1, 0.9, "lampS", false);
-      b.light("#cfe6ff", 16, x, 4.2, z, 26, 1.8);
-    }
+      // igloo bunker
+      const cx = sx * 22, cz = sz * 22, S = 4.5, hh = 3.2;
+      // walls facing centre have openings
+      gapWall(b, "z", cx - sx * S, cz - S, cz + S, cz - 1.5, cz + 1.5, hh, 1.2, "ice");
+      gapWall(b, "x", cz * 0 + cz - sz * S, cx - S, cx + S, cx - 1.5, cx + 1.5, hh, 1.2, "ice");
+      b.box(cx + sx * S, 0, cz, 1.2, hh, 2 * S, "ice");
+      b.box(cx, 0, cz + sz * S, 2 * S, hh, 1.2, "ice");
+      b.box(cx + sx * 1.2, hh, cz + sz * 1.2, 5.5, 0.5, 5.5, "snow");
+      crate(b, cx - sx * 1, cz - sz * 1, 1.2, "pink");
 
-  // sky bridges linking the four turrets (walk surface = turret deck 2.75)
-  for (const s of [-1, 1]) {
-    b.box(0, 2.4, s * 24, 50, 0.35, 2.6, "beam", { cast: false });
-    b.box(s * 24, 2.4, 0, 2.6, 0.35, 50, "beam", { cast: false });
-    for (const e of [-1.2, 1.2]) {
-      b.deco(0, 2.75, s * 24 + e, 50, 0.95, 0.1, "glass", false);
-      b.deco(s * 24 + e, 2.75, 0, 0.1, 0.95, 50, "glass", false);
+      // low L barriers, tall walls, cover cubes
+      b.box(sx * 11, 0, sz * 10, 6, 1.2, 1.2, "ice");
+      b.box(sx * 14, 0, sz * 13, 1.2, 1.2, 6, "ice");
+      b.box(sx * 18, 0, sz * 6, 1.4, 3.2, 8, "deep");
+      b.box(sx * 6, 0, sz * 18, 8, 3.2, 1.4, "deep");
+      b.box(sx * 18, 3.2, sz * 6, 1.4, 1.0, 1.4, "pink");
+      b.box(sx * 6, 3.2, sz * 18, 1.4, 1.0, 1.4, "pink");
+      b.box(sx * 29, 0, sz * 8, 2, 1.6, 2, "ice");
+      b.box(sx * 8, 0, sz * 27, 2, 1.6, 2, "ice");
+      tree(b, sx * 33, sz * 14);
+      tree(b, sx * 27, sz * 33);
+      tree(b, sx * 33.5, sz * 3);
     }
   }
-
-  // scattered cover
-  b.box(-16, 0, 8, 4, 2.2, 4, "crateW");
-  b.box(16, 0, -8, 4, 2.2, 4, "crateW");
-  b.box(-16, 2.2, 8, 3, 1.6, 3, "crateW");
-  b.box(15, 0, 12, 5, 1.4, 3, "deckD");
-  b.box(-15, 0, -12, 5, 1.4, 3, "deckD");
-  b.box(0, 0, 20, 10, 1.1, 3, "hull");
-  b.box(0, 0, -20, 10, 1.1, 3, "hull");
-  b.box(-22, 0, 0, 3, 1.1, 10, "hull");
-  b.box(22, 0, 0, 3, 1.1, 10, "hull");
-
-  for (const x of [-30, 30])
-    for (const z of [-30, 30]) b.deco(x, 2.4, z, 1, 3.4, 1, "gold", false);
 }
 
 /* ------------------------------------------------------------------ */
@@ -733,13 +743,13 @@ export const MAPS: MapDef[] = [
     ambient: "wind", clouds: true, sunDisc: "#fffbe6", build: buildJungle,
   },
   {
-    id: "sky", name: "Sky Fortress", tagline: "Cloudline citadel", emoji: "☁️", accent: "#7dd3fc", difficulty: "Vertical",
-    desc: "A floating fortress above the clouds: four turret nests, sky bridges and a glass command tower with the best sightlines.",
-    seed: 66, sky: ["#2a6fd6", "#8dc4ff", "#e8f4ff"], fog: "#dcefff", fogNear: 55, fogFar: 190,
-    sun: { color: "#fff8ea", intensity: 2.7, dir: [0.55, 0.7, -0.4] },
-    hemi: { sky: "#dcefff", ground: "#8ea7c4", intensity: 1.05 }, envIntensity: 0.6, exposure: 1.02,
-    weather: { kind: "motes", color: "#ffffff", count: 200, size: 0.16, speed: 0.5, wind: 1.6 },
-    ambient: "wind", clouds: true, sunDisc: "#fffaf0", build: buildSky,
+    id: "ice", name: "Ice Arena", tagline: "Frozen fortress", emoji: "❄️", accent: "#38bdf8", difficulty: "Balanced",
+    desc: "Slippery-looking glaciers, igloo bunkers and a central frozen tower. Sniper ledges on the north and south edges.",
+    seed: 11, sky: ["#5aa8ff", "#bfe3ff", "#eaf6ff"], fog: "#cfe8fb", fogNear: 40, fogFar: 150,
+    sun: { color: "#fff6e6", intensity: 2.6, dir: [0.5, 0.8, 0.35] },
+    hemi: { sky: "#cfe8ff", ground: "#8fb6d8", intensity: 1.0 }, envIntensity: 0.55, exposure: 1.0,
+    weather: { kind: "snow", color: "#ffffff", count: 700, size: 0.14, speed: 2.2, wind: 0.7 },
+    ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildIce,
   },
   {
     id: "cyber", name: "Neon Cyber Arena", tagline: "Grid of the future", emoji: "🌐", accent: "#e879f9", difficulty: "Vertical",
