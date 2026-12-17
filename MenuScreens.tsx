@@ -101,7 +101,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
         <Seg<Lang>
           value={lang}
           options={[{ v: "fa", label: t("set.lang.fa") }, { v: "en", label: t("set.lang.en") }]}
-          onChange={(v) => updateSave({ lang: v })}
+          onChange={(v) => updateSave({ lang: v, langSet: true })}
         />
       </Row>
       <Row label={t("set.sensitivity")} hint={t("set.sensitivityHint")}>

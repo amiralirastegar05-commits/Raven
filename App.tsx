@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, SettingsScreen, SkinScreen, type Screen } from "./MenuScreens";
 import OnlineScreen from "./OnlineScreen";
@@ -10,6 +10,70 @@ import { isRTL, useLang } from "./i18n";
 import { NetSession, type MatchConfig } from "./net";
 
 const SPLASH_KEY = "blockstrike.intro.v1";
+
+/* ------------------------------------------------------------------ */
+/* landscape stage                                                      */
+/* ------------------------------------------------------------------ */
+/**
+ * The game is always landscape. On touch devices held upright the whole app is
+ * rotated 90° (and its width/height swapped) so the arena is never portrait —
+ * the player only has to turn the phone to read it the right way up.
+ */
+function Stage({ children }: { children: ReactNode }) {
+  const [dim, setDim] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [coarse, setCoarse] = useState(() => window.matchMedia("(pointer:coarse)").matches);
+
+  useEffect(() => {
+    const read = () => {
+      setDim({ w: window.innerWidth, h: window.innerHeight });
+      setCoarse(window.matchMedia("(pointer:coarse)").matches);
+    };
+    read();
+    window.addEventListener("resize", read);
+    window.addEventListener("orientationchange", read);
+    window.visualViewport?.addEventListener("resize", read);
+
+    // best effort native lock (Android Chrome, once in fullscreen)
+    const lock = () => {
+      const o = screen.orientation as unknown as { lock?: (x: string) => Promise<void> };
+      try {
+        o?.lock?.("landscape")?.catch(() => {});
+      } catch {
+        /* not supported */
+      }
+    };
+    lock();
+    window.addEventListener("pointerdown", lock, { passive: true });
+
+    return () => {
+      window.removeEventListener("resize", read);
+      window.removeEventListener("orientationchange", read);
+      window.visualViewport?.removeEventListener("resize", read);
+      window.removeEventListener("pointerdown", lock);
+    };
+  }, []);
+
+  const upright = dim.h > dim.w * 1.02;
+  const forceLandscape = coarse && upright;
+
+  const style: CSSProperties = forceLandscape
+    ? {
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: `${dim.h}px`,
+        height: `${dim.w}px`,
+        transformOrigin: "top left",
+        transform: `translateX(${dim.w}px) rotate(90deg)`,
+      }
+    : { position: "fixed", inset: 0 };
+
+  return (
+    <div style={style} className="overflow-hidden bg-[#070b16] text-white">
+      {children}
+    </div>
+  );
+}
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("menu");
@@ -108,26 +172,28 @@ export default function App() {
   }, [net, netMatch]);
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#070b16] text-white" style={{ fontFamily: "var(--font-body)" }}>
-      {screen === "menu" && <MainMenu go={go} />}
-      {screen === "play" && <PlaySetupScreen back={toMenu} start={start} />}
-      {screen === "maps" && <MapSelectScreen back={toMenu} />}
-      {screen === "characters" && <SkinScreen mode="characters" back={toMenu} />}
-      {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
-      {screen === "settings" && <SettingsScreen back={toMenu} />}
-      {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
-      {screen === "game" && (
-        <div key={matchKey} className="anim-spin-in absolute inset-0">
-          <GameScreen
-            onExit={exitGame}
-            onReplay={replay}
-            net={netMatch ? net : null}
-            match={netMatch}
-          />
-        </div>
-      )}
-      {warp && <WarpTransition />}
-      {splash && <Splash onDone={finishSplash} />}
-    </div>
+    <Stage>
+      <div className="absolute inset-0 overflow-hidden bg-[#070b16] text-white" style={{ fontFamily: "var(--font-body)" }}>
+        {screen === "menu" && <MainMenu go={go} />}
+        {screen === "play" && <PlaySetupScreen back={toMenu} start={start} />}
+        {screen === "maps" && <MapSelectScreen back={toMenu} />}
+        {screen === "characters" && <SkinScreen mode="characters" back={toMenu} />}
+        {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
+        {screen === "settings" && <SettingsScreen back={toMenu} />}
+        {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
+        {screen === "game" && (
+          <div key={matchKey} className="anim-spin-in absolute inset-0">
+            <GameScreen
+              onExit={exitGame}
+              onReplay={replay}
+              net={netMatch ? net : null}
+              match={netMatch}
+            />
+          </div>
+        )}
+        {warp && <WarpTransition />}
+        {splash && <Splash onDone={finishSplash} />}
+      </div>
+    </Stage>
   );
 }
