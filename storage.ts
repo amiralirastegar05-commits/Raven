@@ -40,6 +40,8 @@ export interface SaveData {
   langSet: boolean;
   botCount: number;
   lastDaily: number;
+  /** creator-channel rewards already claimed: id -> timestamp */
+  channels: Record<string, number>;
   settings: Settings;
   stats: Stats;
 }
@@ -62,6 +64,7 @@ function defaults(): SaveData {
     langSet: false,
     botCount: 7,
     lastDaily: 0,
+    channels: {},
     settings: {
       sensitivity: 1,
       volume: 0.8,
@@ -87,6 +90,7 @@ function load(): SaveData {
       ...p,
       settings: { ...d.settings, ...(p.settings || {}) },
       stats: { ...d.stats, ...(p.stats || {}) },
+      channels: { ...d.channels, ...(p.channels || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
       weapon: typeof p.weapon === "string" ? p.weapon : d.weapon,
       // fresh installs / never-chosen profiles start in English
