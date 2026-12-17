@@ -25,6 +25,7 @@ const en = {
   "menu.wins": "WINS",
   "menu.best": "BEST",
   "menu.minutes": "min",
+  "creators.button": "Creators",
 
   "setup.title": "MATCH SETUP",
   "setup.chooseMap": "Choose map",
@@ -176,6 +177,7 @@ const fa: Record<StrKey, string> = {
   "menu.wins": "بردها",
   "menu.best": "رکورد",
   "menu.minutes": "دقیقه",
+  "creators.button": "کانال سازنده",
 
   "setup.title": "تنظیم مسابقه",
   "setup.chooseMap": "انتخاب نقشه",

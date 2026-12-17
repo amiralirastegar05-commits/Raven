@@ -598,6 +598,13 @@ function buildSky(b: MapBuilder) {
     b.box(0, -6, s * (hz + 1.2), hx * 2 + 3, 14, 2.4, "hull", { cast: false });
   }
   b.perimeter(1.1, 1.2, 1.4, ["parapet"], 8);
+  // solid but see-through barrier: the parapet is jumpable (jump height ~1.45 m),
+  // this keeps everyone inside the floating arena
+  b.mat("shield", { color: "#cfe9ff", opacity: 0.07, rough: 0.05, tex: "none" });
+  for (const s of [-1, 1]) {
+    b.box(0, 0, s * (hz + 0.2), hx * 2 + 0.8, 3.4, 0.4, "shield", { cast: false });
+    b.box(s * (hx + 0.2), 0, 0, 0.4, 3.4, hz * 2 + 0.8, "shield", { cast: false });
+  }
   // golden trim
   for (const s of [-1, 1]) {
     b.deco(s * (hx - 0.2), 1.45, 0, 0.25, 0.1, hz * 2 - 1, "gold");
@@ -605,7 +612,8 @@ function buildSky(b: MapBuilder) {
   }
 
   // central command tower
-  b.box(0, 0.35, 0, 12, 0.7, 12, "deckD");
+  b.box(0, 0, 0, 14, 0.5, 14, "deckD");
+  b.box(0, 0.5, 0, 12, 0.5, 12, "deck");
   b.pillar(-5, -5, 1.1, 2.9, "beam");
   b.pillar(5, -5, 1.1, 2.9, "beam");
   b.pillar(-5, 5, 1.1, 2.9, "beam");
@@ -617,10 +625,10 @@ function buildSky(b: MapBuilder) {
     b.deco(0, 3.65, s * 5.6, 10.5, 2.6, 0.14, "glass", false);
   }
   // stairs to the tower deck
-  b.stairs(0, 12.6, "nz", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(0, -12.6, "pz", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(12.6, 0, "nx", 3.2, 7, 0.47, 0.9, "beam");
-  b.stairs(-12.6, 0, "px", 3.2, 7, 0.47, 0.9, "beam");
+  b.stairs(0, 11.6, "nz", 3.2, 7, 0.47, 0.9, "beam");
+  b.stairs(0, -11.6, "pz", 3.2, 7, 0.47, 0.9, "beam");
+  b.stairs(11.6, 0, "nx", 3.2, 7, 0.47, 0.9, "beam");
+  b.stairs(-11.6, 0, "px", 3.2, 7, 0.47, 0.9, "beam");
 
   // corner turrets (sniper nests)
   for (const sx of [-1, 1])
@@ -638,11 +646,11 @@ function buildSky(b: MapBuilder) {
 
   // sky bridges linking the four turrets (walk surface = turret deck 2.75)
   for (const s of [-1, 1]) {
-    b.box(0, 2.4, s * 24, 41, 0.35, 2.6, "beam", { cast: false });
-    b.box(s * 24, 2.4, 0, 2.6, 0.35, 41, "beam", { cast: false });
+    b.box(0, 2.4, s * 24, 50, 0.35, 2.6, "beam", { cast: false });
+    b.box(s * 24, 2.4, 0, 2.6, 0.35, 50, "beam", { cast: false });
     for (const e of [-1.2, 1.2]) {
-      b.deco(0, 2.75, s * 24 + e, 41, 0.95, 0.1, "glass", false);
-      b.deco(s * 24 + e, 2.75, 0, 0.1, 0.95, 41, "glass", false);
+      b.deco(0, 2.75, s * 24 + e, 50, 0.95, 0.1, "glass", false);
+      b.deco(s * 24 + e, 2.75, 0, 0.1, 0.95, 50, "glass", false);
     }
   }
 
@@ -682,13 +690,13 @@ function buildJungle(b: MapBuilder) {
 
   b.floor("moss");
   // dense jungle wall around the arena
-  b.perimeter(6, 7, 15, ["jCliff", "jLeaf", "jLeafL", "jCliff"], 6);
+  b.perimeter(5, 6, 11, ["jCliff", "jLeaf", "jLeafL", "jCliff"], 6);
 
   const tree = (x: number, z: number, h = 7, r = 1.1) => {
     b.box(x, 0, z, r, h, r, "jWood");
     for (let i = 0; i < 3; i++) {
       const s = 6.5 - i * 1.5;
-      b.deco(x, h - 1.5 + i * 1.6, z, s, 1.5, s, i % 2 ? "jLeafL" : "jLeaf", true);
+      b.deco(x, h - 1.5 + i * 1.6, z, s, 1.5, s, i % 2 ? "jLeafL" : "jLeaf", false);
     }
     // roots
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) b.deco(x + dx * 1.1, 0, z + dz * 1.1, 1.1, 0.7, 1.1, "jWood", false);
@@ -699,10 +707,11 @@ function buildJungle(b: MapBuilder) {
     b.deco(x, 1.25, z, s * 0.8, 0.7, s * 0.8, "jLeafL", false);
   };
 
-  const torch = (x: number, y: number, z: number) => {
+  // point lights are expensive on phones: only a couple of torches cast light
+  const torch = (x: number, y: number, z: number, withLight = false) => {
     b.box(x, y, z, 0.35, 1.4, 0.35, "jWood");
     b.deco(x, y + 1.4, z, 0.5, 0.45, 0.5, "torch", false);
-    b.light("#ffb870", 26, x, y + 1.7, z, 22, 1.7);
+    if (withLight) b.light("#ffb870", 22, x, y + 1.7, z, 18, 1.8);
   };
 
   // ---- central stepped pyramid (0.55 m steps: fully walkable) ----
@@ -717,7 +726,7 @@ function buildJungle(b: MapBuilder) {
   b.deco(0, 8.2, 0, 9, 0.35, 9, "jStone", false);
   b.deco(0, 4.55, 0, 2.4, 0.2, 2.4, "jGold", false);
   b.deco(0, 4.75, 0, 1.1, 2.1, 1.1, "jGold", false);
-  b.light("#ffe9a8", 40, 0, 6.4, 0, 30, 1.5);
+  b.light("#ffe9a8", 30, 0, 6.4, 0, 24, 1.7);
   torch(-5.4, 4.4, 0);
   torch(5.4, 4.4, 0);
 
@@ -781,8 +790,8 @@ function buildJungle(b: MapBuilder) {
   // hanging vines on the ruin walls
   for (let i = 0; i < 8; i++) b.deco(-12 + i * 3.4, 3.4, -33.4, 0.25, 2.6 + (i % 3) * 0.6, 0.25, "jVine", false);
 
-  torch(-13.6, 0.6, -13.6);
-  torch(13.6, 0.6, 13.6);
+  torch(-13.6, 0.6, -13.6, true);
+  torch(13.6, 0.6, 13.6, true);
   torch(-13.6, 0.6, 13.6);
   torch(13.6, 0.6, -13.6);
   torch(0, 0.6, 33);
@@ -835,7 +844,7 @@ export const MAPS: MapDef[] = [
     seed: 77, sky: ["#1d4636", "#7fcf9a", "#e2f6e4"], fog: "#a9d8b5", fogNear: 30, fogFar: 130,
     sun: { color: "#fff2c4", intensity: 2.2, dir: [0.35, 0.9, -0.25] },
     hemi: { sky: "#d6efdd", ground: "#3f6b4a", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.0,
-    weather: { kind: "motes", color: "#d7ffb0", count: 320, size: 0.1, speed: 0.35, wind: 0.4 },
+    weather: { kind: "motes", color: "#d7ffb0", count: 140, size: 0.09, speed: 0.3, wind: 0.4 },
     ambient: "wind", clouds: true, sunDisc: "#fffbe6", build: buildJungle,
   },
   {

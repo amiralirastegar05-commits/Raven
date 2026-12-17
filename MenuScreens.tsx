@@ -4,6 +4,7 @@ import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, Ic
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { WEAPONS } from "./weapons";
 import AdminPanel from "./AdminPanel";
+import CreatorsModal from "./Creators";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, updateSave, updateSettings, useSave,
@@ -507,6 +508,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const save = useSave();
   const [askName, setAskName] = useState(!save.nameSet);
   const [admin, setAdmin] = useState(false);
+  const [creators, setCreators] = useState(false);
   const taps = useRef({ n: 0, t: 0 });
   // 5 quick taps on the coin chip reveal the hidden admin panel
   const countTap = () => {
@@ -610,6 +612,14 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           <div className="flex items-center gap-2 text-[11px] font-bold text-white/60">
             <span className="rounded-md bg-black/40 px-2 py-1">{map.emoji} {map.name}</span>
             <span className="rounded-md bg-black/40 px-2 py-1">⏱ {save.duration / 60} {t("menu.minutes")}</span>
+            <button
+              type="button"
+              onClick={() => { sfx.click(); setCreators(true); }}
+              className="btn-3d flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
+              style={{ touchAction: "manipulation" }}
+            >
+              📢 {t("creators.button")}
+            </button>
           </div>
         </div>
 
@@ -637,6 +647,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
       </div>
       {askName && <NameModal onDone={() => setAskName(false)} />}
       {admin && <AdminPanel onClose={() => setAdmin(false)} />}
+      {creators && <CreatorsModal onClose={() => setCreators(false)} />}
     </div>
   );
 }
