@@ -4,7 +4,7 @@ import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, Ic
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import AdminPanel from "./AdminPanel";
-import CreatorsModal from "./Creators";
+import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
@@ -641,6 +641,48 @@ function NameModal({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** the two creator channels, always visible on the main menu */
+function CreatorStrip({ onOpen }: { onOpen: () => void }) {
+  const lang = useLang();
+  const save = useSave();
+  const fa = lang === "fa";
+  return (
+    <div className="mt-1 flex shrink-0 items-stretch gap-1.5">
+      {CREATOR_CHANNELS.map((c) => {
+        const claimed = !!save.channels?.[c.id];
+        return (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => { sfx.click(); onOpen(); }}
+            className="btn-3d relative flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border-2 px-1.5 py-1"
+            style={{
+              borderColor: c.color + "aa",
+              background: `linear-gradient(135deg, ${c.color}2e, rgba(0,0,0,0.45))`,
+              boxShadow: `0 0 18px ${c.color}44`,
+              touchAction: "manipulation",
+            }}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base" style={{ background: c.color + "33" }}>
+              {c.emoji}
+            </span>
+            <span className="min-w-0 flex-1 text-start">
+              <span className="block truncate text-[12px] font-black leading-tight text-white">{fa ? c.fa : c.name}</span>
+              <span
+                className="block truncate text-[10px] font-extrabold leading-tight"
+                style={{ color: claimed ? "#86efac" : "#fde047" }}
+              >
+                {claimed ? (fa ? "✔ جایزه گرفته شد" : "✔ Reward claimed") : `🎁 ${CHANNEL_REWARD.toLocaleString()} ${fa ? "سکه جایزه" : "coins"}`}
+              </span>
+            </span>
+            {!claimed && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#facc15] ring-2 ring-[#0b1224]" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const t = useT();
   const lang = useLang();
@@ -667,7 +709,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const st = save.stats;
   const nav = (s: Screen) => () => go(s);
   const small = (icon: ReactNode, label: string, s: Screen, variant: string) => (
-    <Btn variant={variant} onClick={nav(s)} className="flex items-center justify-center gap-1.5 px-1" style={{ height: "clamp(36px,10.5vh,54px)", fontSize: "clamp(12px,3.6vh,17px)" }}>
+    <Btn variant={variant} onClick={nav(s)} className="flex items-center justify-center gap-1.5 px-1" style={{ height: "clamp(32px,9.4vh,52px)", fontSize: "clamp(11px,3.4vh,16px)" }}>
       {icon}
       <span className="truncate">{label}</span>
     </Btn>
@@ -720,8 +762,9 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
       </div>
 
       {/* content */}
-      <div className="safe-pad absolute inset-0 flex" style={{ paddingTop: "clamp(48px,15vh,70px)" }}>
-        <div className="z-10 flex w-[48%] min-w-[260px] max-w-[420px] flex-col justify-center gap-[1.8vh]">
+      <div className="safe-pad absolute inset-0 flex" style={{ paddingTop: "clamp(44px,13vh,66px)" }}>
+        <div className="scroll-y z-10 -me-1 flex min-h-0 w-[48%] min-w-[240px] max-w-[420px] flex-col pe-1">
+          <div className="my-auto flex flex-col gap-[1.4vh] py-1">
           <div className="anim-slide-right leading-none">
             <div className="font-display font-logo text-outline text-[#ffb12e]" style={{ fontSize: "clamp(30px,10vh,58px)", textShadow: "0 4px 0 #9a3d00, 0 0 24px rgba(255,150,30,.6)" }}>BLOCK STRIKE</div>
             <div className="font-display tracking-[0.35em] text-[#7dd3fc]" style={{ fontSize: "clamp(10px,3vh,15px)" }}>{t("app.tagline")}</div>
@@ -730,7 +773,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             variant="green"
             onClick={nav("play")}
             className="flex w-full items-center justify-center gap-2 animate-[pulsePlay_1.8s_ease-in-out_infinite]"
-            style={{ height: "clamp(48px,15vh,76px)", fontSize: "clamp(24px,8vh,40px)" }}
+            style={{ height: "clamp(46px,14vh,74px)", fontSize: "clamp(22px,7.4vh,38px)" }}
           >
             <IconPlay size={30} /> {t("nav.play")}
           </Btn>
@@ -738,7 +781,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             variant="orange"
             onClick={nav("online")}
             className="flex w-full items-center justify-center gap-2"
-            style={{ height: "clamp(38px,11vh,56px)", fontSize: "clamp(15px,4.6vh,23px)" }}
+            style={{ height: "clamp(36px,10vh,54px)", fontSize: "clamp(14px,4.4vh,22px)" }}
           >
             <span style={{ fontSize: "clamp(16px,4.6vh,22px)" }}>📶</span> {t("nav.multiplayer")}
           </Btn>
@@ -752,21 +795,12 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           <div className="flex items-center gap-2 text-[11px] font-bold text-white/60">
             <span className="rounded-md bg-black/40 px-2 py-1">{map.emoji} {map.name}</span>
             <span className="rounded-md bg-black/40 px-2 py-1">⏱ {save.duration / 60} {t("menu.minutes")}</span>
-            <button
-              type="button"
-              onClick={() => { sfx.click(); setCreators(true); }}
-              className="btn-3d relative flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
-              style={{ touchAction: "manipulation" }}
-            >
-              📢 {t("creators.button")}
-              {(!save.channels?.ali || !save.channels?.parsa || !save.channels?.both) && (
-                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#facc15] ring-2 ring-[#0b1224]" />
-              )}
-            </button>
+          </div>
           </div>
         </div>
 
-        <div className="relative min-w-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1">
           <CharacterPreview skin={skin} accent={map.accent} className="absolute inset-0" />
           <div className="pointer-events-none absolute inset-x-0 top-0 text-center">
             <div className="font-display text-outline" style={{ fontSize: "clamp(16px,5vh,26px)" }}>{skin.name}</div>
@@ -786,6 +820,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             ))}
             <div className="flex items-center rounded-lg bg-black/45 px-1.5 text-[#fbbf24]"><IconTrophy size={16} /></div>
           </div>
+          </div>
+          <CreatorStrip onOpen={() => setCreators(true)} />
         </div>
       </div>
       {askName && <NameModal onDone={() => setAskName(false)} />}
