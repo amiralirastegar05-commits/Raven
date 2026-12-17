@@ -96,7 +96,6 @@ function load(): SaveData {
       stats: { ...d.stats, ...(p.stats || {}) },
       channels: { ...d.channels, ...(p.channels || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
-      // the snow map was removed: migrate old saves to the first map
       // the cloud map was removed: migrate those saves to the default map
       map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,
       weapons: Array.from(new Set<string>([...FREE_WEAPONS, ...(Array.isArray(p.weapons) ? p.weapons.filter((w: unknown) => typeof w === "string") : [])])),
