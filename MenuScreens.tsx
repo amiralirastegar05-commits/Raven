@@ -615,6 +615,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             <button
               type="button"
               onClick={() => { sfx.click(); setCreators(true); }}
+<<<<<<< HEAD
               className="btn-3d relative flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
               style={{ touchAction: "manipulation" }}
             >
@@ -622,6 +623,12 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               {(!save.channels?.ali || !save.channels?.parsa || !save.channels?.both) && (
                 <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#facc15] ring-2 ring-[#0b1224]" />
               )}
+=======
+              className="btn-3d flex items-center gap-1 rounded-md border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-1 font-extrabold text-[#bae6fd]"
+              style={{ touchAction: "manipulation" }}
+            >
+              📢 {t("creators.button")}
+>>>>>>> origin/main
             </button>
           </div>
         </div>
