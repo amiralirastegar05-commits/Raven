@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { Btn, Coin } from "./common";
+import { SKINS } from "./skins";
+import { levelInfo, updateSave, useSave } from "./storage";
+import { sfx } from "./audio";
+import { useLang } from "./i18n";
+
+/** secret developer password */
+const ADMIN_PASSWORD = "14051405";
+
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5">
+    <span className="text-[12px] font-extrabold text-white/80">{label}</span>
+    <div className="flex shrink-0 items-center gap-1">{children}</div>
+  </div>
+);
+
+export default function AdminPanel({ onClose }: { onClose: () => void }) {
+  const save = useSave();
+  const lang = useLang();
+  const fa = lang === "fa";
+  const L = (en: string, per: string) => (fa ? per : en);
+
+  const [pass, setPass] = useState("");
+  const [unlocked, setUnlocked] = useState(false);
+  const [amount, setAmount] = useState("1000");
+  const [wrong, setWrong] = useState(false);
+
+  const tryPass = () => {
+    if (pass.trim() === ADMIN_PASSWORD) {
+      sfx.buy();
+      setUnlocked(true);
+      setWrong(false);
+    } else {
+      sfx.error();
+      setWrong(true);
+    }
+  };
+
+  const add = (n: number) => {
+    sfx.coin();
+    updateSave({ coins: Math.max(0, Math.round(save.coins + n)) });
+  };
+  const setCoins = (n: number) => {
+    sfx.coin();
+    updateSave({ coins: Math.max(0, Math.round(n)) });
+  };
+
+  return (
+    <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm anim-fade">
+      <div className="anim-pop w-[min(460px,94vw)] rounded-2xl border-2 border-[#22d3ee] bg-[#0b1224] p-3 shadow-2xl">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="font-display text-xl text-[#67e8f9]">⚙ {L("ADMIN PANEL", "پنل مدیریت")}</div>
+          <Btn variant="dark" silent className="px-2 py-0.5 text-xs" onClick={onClose}>
+            ✕
+          </Btn>
+        </div>
+
+        {!unlocked ? (
+          <div className="flex flex-col gap-2">
+            <div className="text-[12px] font-bold text-white/60">{L("Enter the developer password.", "رمز توسعه‌دهنده را وارد کن.")}</div>
+            <input
+              autoFocus
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") tryPass();
+              }}
+              type="password"
+              inputMode="numeric"
+              placeholder="••••••••"
+              className={`w-full rounded-xl border-2 bg-black/60 px-3 py-2 text-center font-display tracking-[0.4em] text-white outline-none ${
+                wrong ? "border-red-500" : "border-white/20 focus:border-[#22d3ee]"
+              }`}
+            />
+            {wrong && <div className="text-center text-[11px] font-bold text-red-300">{L("Wrong password", "رمز اشتباه است")}</div>}
+            <Btn variant="blue" className="w-full py-1.5 text-lg" onClick={tryPass}>
+              {L("UNLOCK", "باز کن")}
+            </Btn>
+          </div>
+        ) : (
+          <div className="flex max-h-[64vh] flex-col gap-1.5 overflow-y-auto pr-1">
+            <div className="flex items-center justify-between rounded-xl border border-[#fbbf24]/40 bg-[#fbbf24]/10 px-2 py-1.5">
+              <span className="text-[12px] font-extrabold text-[#fde68a]">{L("Coins", "سکه‌ها")}</span>
+              <span className="flex items-center gap-1 font-display text-lg text-[#fde68a]">
+                <Coin size={16} /> {save.coins.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1">
+              {[-1000, -100, 100, 1000].map((n) => (
+                <Btn key={n} variant={n > 0 ? "green" : "red"} silent className="py-1 text-xs" onClick={() => add(n)}>
+                  {n > 0 ? `+${n}` : n}
+                </Btn>
+              ))}
+              {[10000, 100000, 1000000].map((n) => (
+                <Btn key={n} variant="orange" silent className="py-1 text-xs" onClick={() => add(n)}>
+                  +{n / 1000}k
+                </Btn>
+              ))}
+              <Btn variant="gray" silent className="py-1 text-xs" onClick={() => setCoins(0)}>
+                =0
+              </Btn>
+            </div>
+
+            <Field label={L("Set coins", "تنظیم سکه")}>
+              <input
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 9))}
+                inputMode="numeric"
+                className="w-24 rounded-lg border-2 border-white/20 bg-black/60 px-2 py-1 text-right text-sm font-extrabold outline-none focus:border-[#22d3ee]"
+              />
+              <Btn variant="blue" silent className="px-2 py-1 text-xs" onClick={() => setCoins(Number(amount) || 0)}>
+                SET
+              </Btn>
+            </Field>
+
+            <Field label={L("Experience", "تجربه")}>
+              <span className="font-display text-sm text-[#7dd3fc]">
+                {L("LV", "سطح")} {levelInfo(save.xp).level} · {save.xp} XP
+              </span>
+              <Btn variant="purple" silent className="px-2 py-1 text-xs" onClick={() => updateSave({ xp: save.xp + 500 })}>
+                +500
+              </Btn>
+            </Field>
+
+            <Field label={L("All skins", "همه اسکین‌ها")}>
+              <span className="text-[11px] font-bold text-white/50">
+                {save.unlocked.length}/{SKINS.length}
+              </span>
+              <Btn
+                variant="green"
+                silent
+                className="px-2 py-1 text-xs"
+                onClick={() => {
+                  sfx.buy();
+                  updateSave({ unlocked: SKINS.map((s) => s.id) });
+                }}
+              >
+                {L("UNLOCK ALL", "همه را باز کن")}
+              </Btn>
+            </Field>
+
+            <Field label={L("Reset progress", "ریست پیشرفت")}>
+              <Btn
+                variant="red"
+                silent
+                className="px-2 py-1 text-xs"
+                onClick={() => {
+                  localStorage.removeItem("blockstrike.save.v1");
+                  location.reload();
+                }}
+              >
+                {L("RESET", "ریست")}
+              </Btn>
+            </Field>
+
+            <div className="mt-1 text-center text-[10px] font-bold text-white/35">
+              {L("Keep this panel private.", "این پنل را مخفی نگه دار.")}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ import { sfx } from "./audio";
 import { getSave } from "./storage";
 import { isRTL, useLang } from "./i18n";
 import { NetSession, type MatchConfig } from "./net";
+import { setStageGeometry, toStageDelta } from "./stage";
 
 const SPLASH_KEY = "blockstrike.intro.v1";
 
@@ -56,6 +57,21 @@ function Stage({ children }: { children: ReactNode }) {
   const upright = dim.h > dim.w * 1.02;
   const forceLandscape = coarse && upright;
 
+  // publish the geometry before children render so pointer math can use it
+  setStageGeometry(forceLandscape, dim.w, dim.h);
+
+  const drag = useRef<{ id: number; x: number; y: number; el: HTMLElement; sl: number; st: number } | null>(null);
+
+  /** find the nearest scroll container of a touch target */
+  const scroller = (target: EventTarget | null): HTMLElement | null => {
+    let el = target as HTMLElement | null;
+    while (el && !el.classList?.contains("stage-root")) {
+      if (el.classList?.contains("scroll-y") || el.classList?.contains("scroll-x")) return el;
+      el = el.parentElement;
+    }
+    return null;
+  };
+
   const style: CSSProperties = forceLandscape
     ? {
         position: "fixed",
@@ -65,11 +81,39 @@ function Stage({ children }: { children: ReactNode }) {
         height: `${dim.w}px`,
         transformOrigin: "top left",
         transform: `translateX(${dim.w}px) rotate(90deg)`,
+        // native panning does not follow a rotated box — we scroll by hand
+        touchAction: "none",
       }
     : { position: "fixed", inset: 0 };
 
   return (
-    <div style={style} className="overflow-hidden bg-[#070b16] text-white">
+    <div
+      style={style}
+      className="stage-root overflow-hidden bg-[#070b16] text-white"
+      onPointerDown={(e) => {
+        if (!forceLandscape) return;
+        const el = scroller(e.target);
+        if (!el) return;
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, el, sl: el.scrollLeft, st: el.scrollTop };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || d.id !== e.pointerId) return;
+        const dl = toStageDelta(e.clientX - d.x, e.clientY - d.y);
+        d.el.scrollLeft = d.sl - dl.x;
+        d.el.scrollTop = d.st - dl.y;
+      }}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null;
+      }}
+    >
       {children}
     </div>
   );

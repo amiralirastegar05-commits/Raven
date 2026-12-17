@@ -72,6 +72,16 @@ export const SKINS: SkinDef[] = [
     skin: "#f5cf9a", hair: "#fcd34d", hairStyle: "short", shirt: "#eab308", accent: "#fef08a", pants: "#7c2d12", shoes: "#451a03",
     face: "king", faceColor: "#fcd34d", gear: ["crown", "cape"], gearColor: "#fbbf24",
   },
+  {
+    id: "spectre", name: "Spectre", price: 2400, rarity: "Epic",
+    skin: "#dfe9f5", hair: "#a5f3fc", hairStyle: "hood", shirt: "#0f766e", accent: "#5eead4", pants: "#0b1220", shoes: "#111827",
+    face: "visor", faceColor: "#2dd4bf", gear: ["cape"], gearColor: "#14b8a6",
+  },
+  {
+    id: "raider", name: "Desert Raider", price: 700, rarity: "Rare",
+    skin: "#c98f5b", hair: "#2b1a0f", hairStyle: "spiky", shirt: "#c2853f", accent: "#facc15", pants: "#7c5330", shoes: "#3f2d1c",
+    face: "mask", faceColor: "#b45309", gear: ["headband", "backpack"], gearColor: "#b45309",
+  },
 ];
 
 export const SKIN_MAP: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));

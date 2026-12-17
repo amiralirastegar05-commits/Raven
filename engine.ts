@@ -9,6 +9,7 @@ import { SKINS, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
 import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
+import { getWeapon, type WeaponDef } from "./weapons";
 
 /* ------------------------------------------------------------------ */
 /* public types                                                        */
@@ -94,6 +95,8 @@ export interface NetHooks {
 
 export interface EngineConfig {
   container: HTMLElement;
+  /** selected sniper rifle id */
+  weapon?: string;
   map: MapDef;
   duration: number;
   skin: SkinDef;
@@ -111,9 +114,7 @@ export interface EngineConfig {
 /* ------------------------------------------------------------------ */
 const EYE = 1.65;
 const BASE_FOV = 72;
-const SCOPE_FOV = 14;
 const ZOOM_DELAY = 0.25; // hold-to-zoom delay (seconds)
-const COOLDOWN = 0.7;
 const WALK = 3.6;
 const RUN = 7.0;
 
@@ -217,6 +218,7 @@ export class Engine {
   private netT = 0;
   player: Fighter;
   skill = SKILL.normal;
+  weapon: WeaponDef = getWeapon("awm");
   freePoints: { x: number; y: number; z: number }[] = [];
 
   // match state
@@ -274,6 +276,7 @@ export class Engine {
     this.cb = cfg.cb;
     this.timeLeft = cfg.duration;
     this.skill = SKILL[cfg.difficulty] || SKILL.normal;
+    this.weapon = getWeapon(cfg.weapon);
     const q = cfg.settings.quality;
     const def = cfg.map;
 
@@ -336,7 +339,7 @@ export class Engine {
     this.fx = new FX(this.scene);
 
     // viewmodel
-    this.vm = createViewmodel(cfg.skin);
+    this.vm = createViewmodel(cfg.skin, this.weapon.id);
     this.camera.add(this.vm.group);
 
     this.computeFreePoints();
@@ -668,7 +671,7 @@ export class Engine {
     this.scopeT += ((wantScope ? 1 : 0) - this.scopeT) * (1 - Math.exp(-dt * 11));
     if (Math.abs(this.scopeT) < 0.001) this.scopeT = 0;
     const ease = this.scopeT * this.scopeT * (3 - 2 * this.scopeT);
-    const fov = BASE_FOV + (SCOPE_FOV - BASE_FOV) * ease;
+    const fov = BASE_FOV + (this.weapon.scopeFov - BASE_FOV) * ease;
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -869,7 +872,7 @@ export class Engine {
 
   private shootPlayer(scoped: boolean) {
     const p = this.player;
-    this.fire.cd = COOLDOWN;
+    this.fire.cd = this.weapon.cooldown;
     const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
     let dx = -Math.sin(p.yaw) * cp, dy = sp, dz = -Math.cos(p.yaw) * cp;
     if (!scoped) {
@@ -894,7 +897,7 @@ export class Engine {
     this.vm.flash.visible = true;
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
-    this.recoilPitch += scoped ? 0.03 : 0.05;
+    this.recoilPitch += (scoped ? 0.03 : 0.05) * this.weapon.recoil;
     sfx.shot(0, 0, true);
 
     if (res.target) {
@@ -987,6 +990,11 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* live difficulty + networking                                     */
   /* ---------------------------------------------------------------- */
+  /** swap the rifle mid-match (kept for completeness) */
+  setWeapon(id: string) {
+    this.weapon = getWeapon(id);
+  }
+
   /** swap bot skill at any moment, even in the middle of a match */
   setDifficulty(d: Difficulty) {
     this.skill = SKILL[d] || SKILL.normal;
@@ -1369,7 +1377,7 @@ export class Engine {
       deaths: p.deaths,
       rows,
       rank: rows.findIndex((r) => r.isPlayer) + 1,
-      cooldown: this.fire.cd / COOLDOWN,
+      cooldown: this.fire.cd / this.weapon.cooldown,
       charge: this.fire.held && !this.fire.zoomed ? clamp(this.fire.t / ZOOM_DELAY, 0, 1) : this.fire.zoomed ? 1 : 0,
       protect: this.time < p.protectUntil && p.alive,
       fps: this.fps,

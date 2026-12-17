@@ -574,6 +574,92 @@ function buildCyber(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
+/* sky fortress                                                        */
+/* ------------------------------------------------------------------ */
+function buildSky(b: MapBuilder) {
+  b.size(34, 34);
+  b.mat("deck", { color: "#c9d6e6", tex: "tile", tile: 3, rough: 0.55, metal: 0.25 });
+  b.mat("deckD", { color: "#8593a8", tex: "tile", tile: 3, rough: 0.6, metal: 0.3 });
+  b.mat("hull", { color: "#5b6b84", tex: "metal", tile: 5, rough: 0.5, metal: 0.5 });
+  b.mat("parapet", { color: "#e6eef8", tex: "plain", rough: 0.7 });
+  b.mat("gold", { color: "#f3c046", tex: "plain", rough: 0.35, metal: 0.6 });
+  b.mat("beam", { color: "#8fa3bd", tex: "metal", tile: 6, rough: 0.4, metal: 0.6 });
+  b.mat("glass", { color: "#000", emissive: "#7ef0ff", emissiveIntensity: 2.4, tex: "none" });
+  b.mat("crateW", { color: "#a97c4d", tex: "plain" });
+  b.mat("cloudMat", { color: "#ffffff", tex: "plain", rough: 1 });
+  b.mat("lampS", { color: "#000", emissive: "#ffe9b0", emissiveIntensity: 2.6, tex: "none" });
+
+  b.floor("deck");
+  const hx = 34, hz = 34;
+
+  // hull sides + low parapet (the arena floats in the sky)
+  for (const s of [-1, 1]) {
+    b.box(s * (hx + 1.2), -6, 0, 2.4, 14, hz * 2 + 3, "hull", { cast: false });
+    b.box(0, -6, s * (hz + 1.2), hx * 2 + 3, 14, 2.4, "hull", { cast: false });
+  }
+  b.perimeter(1.1, 1.2, 1.4, ["parapet"], 8);
+  // golden trim
+  for (const s of [-1, 1]) {
+    b.deco(s * (hx - 0.2), 1.45, 0, 0.25, 0.1, hz * 2 - 1, "gold");
+    b.deco(0, 1.45, s * (hz - 0.2), hx * 2 - 1, 0.1, 0.25, "gold");
+  }
+
+  // central command tower
+  b.box(0, 0.35, 0, 12, 0.7, 12, "deckD");
+  b.pillar(-5, -5, 1.1, 6.4, "beam");
+  b.pillar(5, -5, 1.1, 6.4, "beam");
+  b.pillar(-5, 5, 1.1, 6.4, "beam");
+  b.pillar(5, 5, 1.1, 6.4, "beam");
+  b.box(0, 6.6, 0, 11.5, 0.5, 11.5, "deck", { cast: false });
+  b.box(0, 7.1, 0, 10.5, 0.3, 10.5, "deckD", { cast: false });
+  for (const s of [-1, 1]) {
+    b.deco(s * 5.6, 4.2, 0, 0.14, 5, 10.5, "glass", false);
+    b.deco(0, 4.2, s * 5.6, 10.5, 5, 0.14, "glass", false);
+  }
+  // stairs to the tower deck
+  b.stairs(0, 12.6, "nz", 3.2, 9, 0.74, 0.9, "beam");
+  b.stairs(0, -12.6, "pz", 3.2, 9, 0.74, 0.9, "beam");
+  b.stairs(12.6, 0, "nx", 3.2, 9, 0.74, 0.9, "beam");
+  b.stairs(-12.6, 0, "px", 3.2, 9, 0.74, 0.9, "beam");
+
+  // corner turrets (sniper nests)
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const x = sx * 24;
+      const z = sz * 24;
+      b.box(x, 1.2, z, 7, 2.4, 7, "deckD");
+      b.box(x, 2.6, z, 7.6, 0.35, 7.6, "deck", { cast: false });
+      b.pillar(x + sx * 2.6, z, 0.5, 2.4, "gold");
+      b.pillar(x, z + sz * 2.6, 0.5, 2.4, "gold");
+      b.stairs(x - sx * 7, z, sx > 0 ? "px" : "nx", 2.4, 4, 0.6, 0.9, "beam");
+      b.deco(x, 3.2, z, 1.2, 0.9, 1.2, "lampS", false);
+      b.light("#cfe6ff", 16, x, 4.2, z, 26, 1.8);
+    }
+
+  // sky bridges linking the four turrets
+  for (const s of [-1, 1]) {
+    b.box(0, 2.6, s * 24, 41, 0.35, 2.6, "beam", { cast: false });
+    b.box(s * 24, 2.6, 0, 2.6, 0.35, 41, "beam", { cast: false });
+    b.deco(0, 2.95, s * 24, 41, 0.08, 2.6, "glass", false);
+    b.deco(s * 24, 2.95, 0, 2.6, 0.08, 41, "glass", false);
+  }
+
+  // scattered cover
+  b.box(-16, 0, 8, 4, 2.2, 4, "crateW");
+  b.box(16, 0, -8, 4, 2.2, 4, "crateW");
+  b.box(-16, 2.2, 8, 3, 1.6, 3, "crateW");
+  b.box(15, 0, 12, 5, 1.4, 3, "deckD");
+  b.box(-15, 0, -12, 5, 1.4, 3, "deckD");
+  b.box(0, 0, 20, 10, 1.1, 3, "hull");
+  b.box(0, 0, -20, 10, 1.1, 3, "hull");
+  b.box(-22, 0, 0, 3, 1.1, 10, "hull");
+  b.box(22, 0, 0, 3, 1.1, 10, "hull");
+
+  for (const x of [-30, 30])
+    for (const z of [-30, 30]) b.deco(x, 2.4, z, 1, 3.4, 1, "gold", false);
+}
+
+/* ------------------------------------------------------------------ */
 /* definitions                                                         */
 /* ------------------------------------------------------------------ */
 export const MAPS: MapDef[] = [
@@ -614,6 +700,15 @@ export const MAPS: MapDef[] = [
     ambient: "industrial", indoor: true, build: buildIndustrial,
   },
   {
+    id: "sky", name: "Sky Fortress", tagline: "Cloudline citadel", emoji: "☁️", accent: "#7dd3fc", difficulty: "Vertical",
+    desc: "A floating fortress above the clouds: four turret nests, sky bridges and a glass command tower with the best sightlines.",
+    seed: 66, sky: ["#2a6fd6", "#8dc4ff", "#e8f4ff"], fog: "#dcefff", fogNear: 55, fogFar: 190,
+    sun: { color: "#fff8ea", intensity: 2.7, dir: [0.55, 0.7, -0.4] },
+    hemi: { sky: "#dcefff", ground: "#8ea7c4", intensity: 1.05 }, envIntensity: 0.6, exposure: 1.02,
+    weather: { kind: "motes", color: "#ffffff", count: 200, size: 0.16, speed: 0.5, wind: 1.6 },
+    ambient: "wind", clouds: true, sunDisc: "#fffaf0", build: buildSky,
+  },
+  {
     id: "cyber", name: "Neon Cyber Arena", tagline: "Grid of the future", emoji: "🌐", accent: "#e879f9", difficulty: "Vertical",
     desc: "A glowing synthwave arena. Climb the sniper towers, cross the neon bridges and fight around the reactor core.",
     seed: 55, sky: ["#07061a", "#2a0f55", "#4a1a7a"], fog: "#1d0e3d", fogNear: 35, fogFar: 140,
@@ -626,6 +721,15 @@ export const MAPS: MapDef[] = [
 
 export const MAP_MAP: Record<string, MapDef> = Object.fromEntries(MAPS.map((m) => [m.id, m]));
 export const getMap = (id: string) => MAP_MAP[id] || MAPS[0];
+
+export const RANDOM_MAP_ID = "random";
+export const isRandomMap = (id: string) => id === RANDOM_MAP_ID;
+
+/** resolve "random" (or an unknown id) into a concrete map id */
+export function pickMapId(id: string): string {
+  if (isRandomMap(id)) return MAPS[Math.floor(Math.random() * MAPS.length)].id;
+  return MAP_MAP[id] ? id : MAPS[0].id;
+}
 
 /* ------------------------------------------------------------------ */
 /* top-down preview for menus                                          */
