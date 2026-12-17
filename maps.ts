@@ -35,20 +35,6 @@ export interface MapDef {
 /* ------------------------------------------------------------------ */
 const crate = (b: MapBuilder, x: number, z: number, s: number, mat: string, y = 0) => b.box(x, y, z, s, s, s, mat);
 
-function gapWall(
-  b: MapBuilder, axis: "x" | "z", fixed: number, c0: number, c1: number,
-  g0: number, g1: number, h: number, thick: number, mat: string, y = 0
-) {
-  const piece = (a: number, c: number) => {
-    if (c - a < 0.05) return;
-    const mid = (a + c) / 2, len = c - a;
-    if (axis === "x") b.box(mid, y, fixed, len, h, thick, mat);
-    else b.box(fixed, y, mid, thick, h, len, mat);
-  };
-  piece(c0, g0);
-  piece(g1, c1);
-}
-
 function car(b: MapBuilder, x: number, z: number, axis: "x" | "z", body: string) {
   const L = 4.2, W = 1.9;
   const w = axis === "x" ? L : W, d = axis === "x" ? W : L;
@@ -58,15 +44,6 @@ function car(b: MapBuilder, x: number, z: number, axis: "x" | "z", body: string)
   for (const sx of [-1.3, 1.3])
     for (const sz of [-0.9, 0.9])
       b.deco(axis === "x" ? x + sx : x + sz, 0, axis === "x" ? z + sz : z + sx, axis === "x" ? 0.8 : 0.3, 0.7, axis === "x" ? 0.3 : 0.8, "tire", true);
-}
-
-function tree(b: MapBuilder, x: number, z: number) {
-  b.box(x, 0, z, 0.8, 2.0, 0.8, "trunk");
-  b.box(x, 1.6, z, 4, 1.2, 4, "leaf");
-  b.box(x, 2.8, z, 3, 1.1, 3, "leaf");
-  b.box(x, 3.9, z, 2, 1.0, 2, "leaf");
-  b.box(x, 4.9, z, 1.0, 0.5, 1.0, "leafSnow");
-  b.deco(x, 2.8, z, 3.2, 0.12, 3.2, "leafSnow", true);
 }
 
 function palm(b: MapBuilder, x: number, z: number) {
@@ -96,90 +73,7 @@ function lamp(b: MapBuilder, x: number, z: number, dirx: number) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 1. ICE ARENA                                                        */
-/* ------------------------------------------------------------------ */
-function buildIce(b: MapBuilder) {
-  b.size(36, 36);
-  b.mat("floor", { color: "#b3dfff", tex: "tile", tile: 2, rough: 0.1, metal: 0.05 });
-  b.mat("snow", { color: "#f4faff", tex: "tile", rough: 0.9 });
-  b.mat("ice", { color: "#8fd0ff", tex: "tile", rough: 0.1, metal: 0.1 });
-  b.mat("deep", { color: "#3b8fe0", tex: "tile", rough: 0.15 });
-  b.mat("dark", { color: "#1f5fa8", tex: "tile", rough: 0.2 });
-  b.mat("pink", { color: "#ff5fa8", tex: "tile", rough: 0.4, emissive: "#ff2f8f", emissiveIntensity: 0.3 });
-  b.mat("trunk", { color: "#6b4a2b", tex: "plain" });
-  b.mat("leaf", { color: "#2f8f55", tex: "plain" });
-  b.mat("leafSnow", { color: "#eaf7ff", tex: "plain" });
-  b.floor("floor");
-  b.perimeter(4, 6, 11, ["deep", "ice", "dark", "ice"]);
-  const r = b.rng;
-  for (let i = 0; i < 14; i++) b.deco((r() - 0.5) * 60, 0, (r() - 0.5) * 60, 3 + r() * 5, 0.04, 3 + r() * 5, "snow");
-
-  // central platform with stairs and frozen tower
-  b.box(0, 0, 0, 14, 1, 14, "snow");
-  b.stairs(9.4, 0, "nx", 6, 2, 0.5, 1.2, "ice");
-  b.stairs(-9.4, 0, "px", 6, 2, 0.5, 1.2, "ice");
-  b.stairs(0, 9.4, "nz", 6, 2, 0.5, 1.2, "ice");
-  b.stairs(0, -9.4, "pz", 6, 2, 0.5, 1.2, "ice");
-  b.pillar(0, 0, 3.2, 7, "deep", 1);
-  b.neon(0, 3, 0, 3.5, 0.2, 3.5, "#3be8ff");
-  b.neon(0, 5.4, 0, 3.5, 0.2, 3.5, "#3be8ff");
-  b.box(0, 8, 0, 4.2, 0.6, 4.2, "pink");
-
-  // elevated ledges (snipers)
-  for (const sz of [-1, 1]) {
-    b.box(0, 0, sz * 31.5, 30, 2, 5, "snow");
-    b.stairs(19, sz * 31.5, "nx", 4, 4, 0.5, 1, "ice");
-    b.stairs(-19, sz * 31.5, "px", 4, 4, 0.5, 1, "ice");
-    b.box(-8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
-    b.box(8, 2, sz * 31.5, 1.4, 1.4, 1.4, "pink");
-    b.box(0, 2, sz * 33.4, 8, 1.0, 1.0, "ice");
-  }
-
-  for (const sx of [-1, 1]) {
-    // frozen arches
-    for (const [ax, az, alongZ] of [[sx * 14, 0, true], [0, sx * 14, false]] as [number, number, boolean][]) {
-      const o = 2.5;
-      if (alongZ) {
-        b.pillar(ax, -o, 1.2, 4.2, "ice");
-        b.pillar(ax, o, 1.2, 4.2, "ice");
-        b.box(ax, 4.2, 0, 1.2, 1.0, 6.2, "dark");
-        b.neon(ax, 4.05, 0, 0.3, 0.1, 5, "#3be8ff");
-      } else {
-        b.pillar(-o, az, 1.2, 4.2, "ice");
-        b.pillar(o, az, 1.2, 4.2, "ice");
-        b.box(0, 4.2, az, 6.2, 1.0, 1.2, "dark");
-        b.neon(0, 4.05, az, 5, 0.1, 0.3, "#3be8ff");
-      }
-    }
-    for (const sz of [-1, 1]) {
-      // igloo bunker
-      const cx = sx * 22, cz = sz * 22, S = 4.5, hh = 3.2;
-      // walls facing centre have openings
-      gapWall(b, "z", cx - sx * S, cz - S, cz + S, cz - 1.5, cz + 1.5, hh, 1.2, "ice");
-      gapWall(b, "x", cz * 0 + cz - sz * S, cx - S, cx + S, cx - 1.5, cx + 1.5, hh, 1.2, "ice");
-      b.box(cx + sx * S, 0, cz, 1.2, hh, 2 * S, "ice");
-      b.box(cx, 0, cz + sz * S, 2 * S, hh, 1.2, "ice");
-      b.box(cx + sx * 1.2, hh, cz + sz * 1.2, 5.5, 0.5, 5.5, "snow");
-      crate(b, cx - sx * 1, cz - sz * 1, 1.2, "pink");
-
-      // low L barriers, tall walls, cover cubes
-      b.box(sx * 11, 0, sz * 10, 6, 1.2, 1.2, "ice");
-      b.box(sx * 14, 0, sz * 13, 1.2, 1.2, 6, "ice");
-      b.box(sx * 18, 0, sz * 6, 1.4, 3.2, 8, "deep");
-      b.box(sx * 6, 0, sz * 18, 8, 3.2, 1.4, "deep");
-      b.box(sx * 18, 3.2, sz * 6, 1.4, 1.0, 1.4, "pink");
-      b.box(sx * 6, 3.2, sz * 18, 1.4, 1.0, 1.4, "pink");
-      b.box(sx * 29, 0, sz * 8, 2, 1.6, 2, "ice");
-      b.box(sx * 8, 0, sz * 27, 2, 1.6, 2, "ice");
-      tree(b, sx * 33, sz * 14);
-      tree(b, sx * 27, sz * 33);
-      tree(b, sx * 33.5, sz * 3);
-    }
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* 2. MODERN CITY                                                      */
+/* 1. MODERN CITY                                                      */
 /* ------------------------------------------------------------------ */
 function buildCity(b: MapBuilder) {
   b.size(40, 40);
@@ -290,7 +184,7 @@ function buildCity(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. DESERT ARENA                                                     */
+/* 2. DESERT ARENA                                                     */
 /* ------------------------------------------------------------------ */
 function buildDesert(b: MapBuilder) {
   b.size(38, 38);
@@ -371,7 +265,7 @@ function buildDesert(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. INDUSTRIAL BUILDING                                              */
+/* 3. INDUSTRIAL BUILDING                                              */
 /* ------------------------------------------------------------------ */
 function buildIndustrial(b: MapBuilder) {
   b.size(30, 42);
@@ -469,7 +363,7 @@ function buildIndustrial(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 5. NEON CYBER ARENA                                                 */
+/* 4. NEON CYBER ARENA                                                 */
 /* ------------------------------------------------------------------ */
 function buildCyber(b: MapBuilder) {
   b.size(36, 36);
@@ -802,15 +696,6 @@ function buildJungle(b: MapBuilder) {
 /* definitions                                                         */
 /* ------------------------------------------------------------------ */
 export const MAPS: MapDef[] = [
-  {
-    id: "ice", name: "Ice Arena", tagline: "Frozen fortress", emoji: "❄️", accent: "#38bdf8", difficulty: "Balanced",
-    desc: "Slippery-looking glaciers, igloo bunkers and a central frozen tower. Sniper ledges on the north and south edges.",
-    seed: 11, sky: ["#5aa8ff", "#bfe3ff", "#eaf6ff"], fog: "#cfe8fb", fogNear: 40, fogFar: 150,
-    sun: { color: "#fff6e6", intensity: 2.6, dir: [0.5, 0.8, 0.35] },
-    hemi: { sky: "#cfe8ff", ground: "#8fb6d8", intensity: 1.0 }, envIntensity: 0.55, exposure: 1.0,
-    weather: { kind: "snow", color: "#ffffff", count: 700, size: 0.14, speed: 2.2, wind: 0.7 },
-    ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildIce,
-  },
   {
     id: "city", name: "Modern City", tagline: "Downtown showdown", emoji: "🏙️", accent: "#fb923c", difficulty: "Open",
     desc: "A sunset downtown with a plaza fountain, parked cars, shops with climbable roofs and towering skyscrapers.",

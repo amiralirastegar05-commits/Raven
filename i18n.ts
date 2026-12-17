@@ -14,6 +14,11 @@ const en = {
   "nav.multiplayer": "2 PLAYER · WI-FI",
   "nav.maps": "MAP SELECTION",
   "nav.characters": "CHARACTERS",
+  "nav.weapons": "WEAPONS",
+  "weapons.cycle": "CYCLE",
+  "weapons.zoom": "ZOOM",
+  "weapons.stability": "STABILITY",
+  "weapons.hint": "Buy rifles with coins here, then pick one in Play Setup before a match.",
   "nav.shop": "SHOP",
   "nav.settings": "SETTINGS",
   "nav.back": "BACK",
@@ -166,6 +171,11 @@ const fa: Record<StrKey, string> = {
   "nav.multiplayer": "دو نفره · وای‌فای",
   "nav.maps": "انتخاب نقشه",
   "nav.characters": "شخصیت‌ها",
+  "nav.weapons": "سلاح‌ها",
+  "weapons.cycle": "سرعت شلیک",
+  "weapons.zoom": "زوم",
+  "weapons.stability": "پایداری",
+  "weapons.hint": "این‌جا با سکه تفنگ بخر، بعد در «تنظیم مسابقه» انتخابش کن.",
   "nav.shop": "فروشگاه",
   "nav.settings": "تنظیمات",
   "nav.back": "بازگشت",
@@ -337,12 +347,6 @@ export function useT(): TFn {
 /* map localisation                                                    */
 /* ------------------------------------------------------------------ */
 export const MAP_LOCALE: Record<string, { name: string; tagline: string; desc: string; difficulty: string }> = {
-  ice: {
-    name: "میدان یخی",
-    tagline: "قلعه یخ‌زده",
-    desc: "یخچال‌های سرسره‌ای، سنگرهای ایگلو و یک برج یخی در وسط. سکوهای تک‌تیراندازی در شمال و جنوب.",
-    difficulty: "متعادل",
-  },
   city: {
     name: "شهر مدرن",
     tagline: "نبرد مرکز شهر",

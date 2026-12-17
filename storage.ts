@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { FREE_WEAPONS } from "./weapons";
 
 export type Quality = "low" | "medium" | "high";
 export type Difficulty = "easy" | "normal" | "hard";
@@ -35,6 +36,8 @@ export interface SaveData {
   duration: number; // seconds
   difficulty: Difficulty;
   weapon: string;
+  /** sniper rifles owned by the player */
+  weapons: string[];
   lang: Lang;
   /** true once the player picked a language manually */
   langSet: boolean;
@@ -56,10 +59,11 @@ function defaults(): SaveData {
     xp: 0,
     unlocked: ["rookie"],
     skin: "rookie",
-    map: "ice",
+    map: "city",
     duration: 120,
     difficulty: "normal",
     weapon: "awm",
+    weapons: [...FREE_WEAPONS],
     lang: "en",
     langSet: false,
     botCount: 7,
@@ -92,7 +96,10 @@ function load(): SaveData {
       stats: { ...d.stats, ...(p.stats || {}) },
       channels: { ...d.channels, ...(p.channels || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
-      weapon: typeof p.weapon === "string" ? p.weapon : d.weapon,
+      // the snow map was removed: migrate old saves to the first map
+      map: typeof p.map === "string" && p.map !== "ice" && p.map !== "random" ? p.map : d.map,
+      weapons: Array.from(new Set<string>([...FREE_WEAPONS, ...(Array.isArray(p.weapons) ? p.weapons.filter((w: unknown) => typeof w === "string") : [])])),
+      weapon: (Array.isArray(p.weapons) ? p.weapons : FREE_WEAPONS).includes(p.weapon) || FREE_WEAPONS.includes(p.weapon) ? p.weapon : d.weapon,
       // fresh installs / never-chosen profiles start in English
       lang: p.langSet && p.lang === "fa" ? "fa" : "en",
       langSet: !!p.langSet,
@@ -142,6 +149,13 @@ export function addStats(patch: Partial<Stats>) {
     else s[k] += patch[k] || 0;
   });
   updateSave({ stats: s });
+}
+
+export function unlockWeapon(id: string, price: number): boolean {
+  if (state.weapons.includes(id)) return true;
+  if (state.coins < price) return false;
+  updateSave({ coins: state.coins - price, weapons: [...state.weapons, id] });
+  return true;
 }
 
 export function unlockSkin(id: string, price: number): boolean {

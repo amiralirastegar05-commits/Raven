@@ -17,8 +17,8 @@ export const CREATOR_CHANNELS = [
   },
   {
     id: "parsa",
-    name: "Parsa Noo AI",
-    fa: "پارسا نو | هوش مصنوعی",
+    name: "Parsanoo AI",
+    fa: "پارسانو | هوش مصنوعی",
     handle: "@parsanoo_ai",
     url: "https://eitaa.com/parsanoo_ai",
     emoji: "🤖",
