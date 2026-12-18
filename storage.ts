@@ -3,6 +3,66 @@ import { FREE_WEAPONS } from "./weapons";
 import type { MatchMode } from "./teams";
 
 export type Quality = "low" | "medium" | "high";
+
+/* ------------------------------------------------------------------ */
+/* on-screen control layout                                            */
+/* ------------------------------------------------------------------ */
+/** the buttons the player may drag around and resize */
+export type ControlId = "fire" | "aim" | "jump" | "nade";
+
+/** x/y are the centre of the button as a fraction of the screen (0..1) */
+export interface BtnBox {
+  x: number;
+  y: number;
+  /** multiplier on top of controlScale */
+  size: number;
+}
+
+/** reference diameter in px at controlScale = 1 */
+export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62 };
+
+export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
+  fire: { en: "Fire", fa: "شلیک" },
+  aim: { en: "Scope", fa: "زوم" },
+  jump: { en: "Jump", fa: "پرش" },
+  nade: { en: "Grenade", fa: "نارنجک" },
+};
+
+export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade"];
+
+/** right-handed defaults, mirrored for left-handed players */
+function baseLayout(s: Settings): Record<ControlId, BtnBox> {
+  const mirror = s.leftHanded === true ? (x: number) => 1 - x : (x: number) => x;
+  return {
+    fire: { x: mirror(0.84) + (s.padX || 0) / 100, y: 0.74 + (s.padY || 0) / 100, size: 1 },
+    aim: { x: mirror(0.69) + (s.padX || 0) / 100, y: 0.80 + (s.padY || 0) / 100, size: 0.68 },
+    nade: { x: mirror(0.92) + (s.padX || 0) / 100, y: 0.56 + (s.padY || 0) / 100, size: 0.68 },
+    jump: { x: mirror(0.91) + (s.padX || 0) / 100, y: 0.90 + (s.padY || 0) / 100, size: 0.78 },
+  };
+}
+
+const clampBox = (b: BtnBox): BtnBox => ({
+  x: Math.max(0.06, Math.min(0.94, b.x)),
+  y: Math.max(0.08, Math.min(0.92, b.y)),
+  size: Math.max(0.55, Math.min(1.9, b.size)),
+});
+
+/** the boxes actually used on screen: saved layout merged over the defaults */
+export function controlLayout(s: Settings): Record<ControlId, BtnBox> {
+  const base = baseLayout(s);
+  const saved = s.layout || {};
+  const out = {} as Record<ControlId, BtnBox>;
+  for (const id of CONTROL_IDS) {
+    const b = saved[id];
+    out[id] = b && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.size) ? clampBox({ x: b.x, y: b.y, size: b.size }) : base[id];
+  }
+  return out;
+}
+
+/** px diameter for a control at the current control scale */
+export function controlSize(s: Settings, id: ControlId): number {
+  return CONTROL_BASE[id] * controlLayout(s)[id].size * (s.controlScale || 1);
+}
 export type Difficulty = "easy" | "normal" | "hard";
 export type Lang = "fa" | "en";
 
@@ -26,6 +86,8 @@ export interface Settings {
   leftHanded: boolean;
   /** how fast the camera turns while scoped (0.4 - 1.8) */
   scopeSens: number;
+  /** free-form button placement from the layout editor (empty = defaults) */
+  layout: Partial<Record<ControlId, BtnBox>>;
 }
 
 export interface Stats {
@@ -105,6 +167,7 @@ function defaults(): SaveData {
       padY: 0,
       leftHanded: false,
       scopeSens: 1,
+      layout: {},
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
   };
@@ -166,6 +229,16 @@ export function updateSettings(patch: Partial<Settings>) {
 /** settings only — coins, weapons, skins and stats are untouched */
 export function resetSettings() {
   updateSave({ settings: { ...defaults().settings } });
+}
+
+/** save a hand-placed button layout (see LayoutEditor) */
+export function setLayout(layout: Partial<Record<ControlId, BtnBox>>) {
+  updateSettings({ layout });
+}
+
+/** back to the stock button placement */
+export function resetLayout() {
+  updateSettings({ layout: {} });
 }
 
 /** pick the cosmetic finish for a weapon */

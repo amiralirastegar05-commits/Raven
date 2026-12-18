@@ -110,6 +110,8 @@ export function buildGun(style: string = "awm"): { group: THREE.Group; muzzle: T
   if (style === "viper") return buildViper(g);
   if (style === "nova") return buildNova(g);
   if (style === "titan") return buildTitan(g);
+  if (style === "breacher") return buildShotgun(g);
+  if (style === "sidearm") return buildPistol(g);
   const dark = std("#23272e", { rough: 0.4, metal: 0.7, noise: false });
   const mid = std("#3a414d", { rough: 0.45, metal: 0.6, noise: false });
   const wood = std("#5b3d24", { rough: 0.8, noise: true });
@@ -485,6 +487,62 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
     if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
   });
   return { group, gun, muzzle: g.muzzle, flash };
+}
+
+/* ---------- shotgun: short, fat, wooden pump ---------- */
+function buildShotgun(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
+  const steel = std("#3c4149", { rough: 0.35, metal: 0.85, noise: false });
+  const dark = std("#22262c", { rough: 0.45, metal: 0.6, noise: false });
+  const wood = std("#6b4526", { rough: 0.75, noise: true });
+  const brass = std("#d9a441", { rough: 0.3, metal: 0.9, noise: false });
+  // receiver + fat barrel
+  mesh(g, 0.1, 0.12, 0.46, 0, 0, -0.05, dark);
+  mesh(g, 0.075, 0.075, 0.86, 0, 0.028, -0.6, steel);
+  mesh(g, 0.09, 0.09, 0.09, 0, 0.028, -1.02, dark);
+  mesh(g, 0.05, 0.035, 0.5, 0, -0.035, -0.62, steel); // magazine tube
+  // wooden pump forend
+  mesh(g, 0.088, 0.075, 0.3, 0, -0.02, -0.46, wood);
+  for (let i = 0; i < 4; i++) mesh(g, 0.094, 0.014, 0.014, 0, -0.02, -0.34 - i * 0.07, dark);
+  // stock + grip
+  mesh(g, 0.07, 0.1, 0.34, 0, -0.03, 0.38, wood);
+  mesh(g, 0.06, 0.15, 0.1, 0, -0.13, 0.1, wood);
+  mesh(g, 0.055, 0.055, 0.16, 0, 0.02, 0.28, dark);
+  // bead sight
+  mesh(g, 0.016, 0.016, 0.016, 0, 0.08, -0.95, brass, false);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.028, -1.08);
+  g.add(muzzle);
+  return { group: g, muzzle };
+}
+
+/* ---------- pistol: compact sidearm ---------- */
+function buildPistol(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
+  const steel = std("#4a5160", { rough: 0.3, metal: 0.9, noise: false });
+  const dark = std("#1e2126", { rough: 0.5, metal: 0.5, noise: false });
+  const grip = std("#2b3038", { rough: 0.8, noise: true });
+  // slide
+  mesh(g, 0.075, 0.085, 0.42, 0, 0.02, -0.18, steel);
+  mesh(g, 0.062, 0.03, 0.4, 0, 0.062, -0.18, steel);
+  mesh(g, 0.07, 0.07, 0.06, 0, 0.02, -0.38, dark);
+  // frame + trigger guard
+  mesh(g, 0.066, 0.05, 0.26, 0, -0.045, -0.14, dark);
+  mesh(g, 0.05, 0.012, 0.12, 0, -0.08, -0.14, dark, false);
+  mesh(g, 0.012, 0.05, 0.05, 0, -0.065, -0.09, dark, false);
+  // grip (leaning back)
+  const gr = mesh(g, 0.062, 0.24, 0.1, 0, -0.16, 0.02, grip);
+  gr.rotation.x = -0.22;
+  mesh(g, 0.066, 0.03, 0.105, 0, -0.28, 0.05, steel, false);
+  // sights
+  mesh(g, 0.014, 0.018, 0.014, 0, 0.088, -0.35, brassDot(), false);
+  mesh(g, 0.02, 0.016, 0.012, 0, 0.088, -0.02, dark, false);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.02, -0.42);
+  g.add(muzzle);
+  return { group: g, muzzle };
+}
+
+function brassDot() {
+  return std("#ffd166", { rough: 0.2, metal: 0.7, emissive: "#ff9f1c", ei: 0.7, noise: false });
 }
 
 /* ---------- alternate weapons ---------- */

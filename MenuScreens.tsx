@@ -6,10 +6,11 @@ import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
 import AdminPanel from "./AdminPanel";
+import LayoutEditor from "./LayoutEditor";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, resetSettings, setFinish, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
+  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
   type Difficulty, type Quality,
 } from "./storage";
 import { sfx } from "./audio";
@@ -87,8 +88,10 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   const [name, setName] = useState(save.name);
   const [confirm, setConfirm] = useState(false);
   const [resetS, setResetS] = useState(false);
+  const [editLayout, setEditLayout] = useState(false);
   return (
     <div className="flex flex-col gap-2">
+      {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
       {!compact && (
         <Row label={t("set.username")} hint={t("set.usernameHint")}>
           <input
@@ -130,14 +133,15 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
           <Row label={t("set.controlSize")} hint={t("set.controlSizeHint")}>
             <Slider value={s.controlScale} min={0.7} max={1.5} step={0.05} onChange={(v) => updateSettings({ controlScale: v })} />
           </Row>
-          <Row label={t("set.padX")} hint={t("set.padHint")}>
-            <Slider value={s.padX} min={-14} max={14} step={1} onChange={(v) => updateSettings({ padX: v })} />
-          </Row>
-          <Row label={t("set.padY")}>
-            <Slider value={s.padY} min={-14} max={14} step={1} onChange={(v) => updateSettings({ padY: v })} />
-          </Row>
-          <Row label={t("set.leftHanded")} hint={t("set.leftHandedHint")}>
-            <Toggle on={s.leftHanded === true} onChange={(v) => updateSettings({ leftHanded: v })} />
+          <Row label={t("set.layout")} hint={t("set.layoutHint")}>
+            <div className="flex items-center gap-1.5">
+              <Btn variant="dark" silent onClick={() => { sfx.click(); setEditLayout(true); }} className="px-2.5 py-1 text-xs">
+                {t("layout.title")}
+              </Btn>
+              <Btn variant="dark" silent onClick={() => { sfx.click(); resetLayout(); }} className="px-2 py-1 text-xs">
+                {t("layout.reset")}
+              </Btn>
+            </div>
           </Row>
           <Row label={t("set.lens")} hint={t("set.lensHint")}>
             <div className="flex flex-wrap justify-end gap-1">
@@ -326,8 +330,9 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
   const skin = getSkin(save.skin);
   return (
     <ScreenFrame title={t("setup.title")} onBack={back}>
-      <div className="flex h-full gap-3">
-        <div className="flex min-w-0 flex-[1.25] flex-col gap-2">
+      <div className="flex h-full flex-col gap-1.5">
+        <div className="flex min-h-0 flex-1 gap-2.5">
+        <div className="scroll-y flex min-w-0 flex-[1.25] flex-col gap-1.5 pe-0.5">
           <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.chooseMap")}</div>
           <div className="scroll-x flex shrink-0 gap-2.5 pb-1">
             <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width={150} />
@@ -345,8 +350,8 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             </div>
           </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.length")}</div>
+        <div className="scroll-y flex min-w-0 flex-1 flex-col gap-1.5 pe-0.5">
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.length")}</div>
           <div className="grid grid-cols-3 gap-2">
             {DURATIONS.map((d) => {
               const on = save.duration === d.s;
@@ -364,7 +369,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
               );
             })}
           </div>
-          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.mode")}</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.mode")}</div>
           <div className="grid grid-cols-2 gap-2">
             {(["ffa", "tdm"] as const).map((m) => {
               const on = (save.mode ?? "ffa") === m;
@@ -390,7 +395,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
               );
             })}
           </div>
-          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.difficulty")}</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.difficulty")}</div>
           <Seg<Difficulty>
             value={save.difficulty}
             options={[
@@ -400,18 +405,20 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             ]}
             onChange={(v) => updateSave({ difficulty: v })}
           />
-          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
           <Seg<string>
             value={save.weapon}
-            options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: w.name }))}
+            options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: lang === "fa" ? w.fa : w.name }))}
             onChange={(v) => updateSave({ weapon: v })}
           />
-          <div className="mt-auto flex flex-col gap-1.5">
-            <div className="text-center text-[11px] font-bold text-white/55">{t("setup.hint", { n: save.botCount })}</div>
-            <Btn variant="green" onClick={start} className="w-full animate-[pulsePlay_1.6s_ease-in-out_infinite]" style={{ height: "clamp(46px,14vh,70px)", fontSize: "clamp(20px,6.5vh,32px)" }}>
-              <span className="flex items-center justify-center gap-2"><IconPlay size={26} /> {t("setup.start")}</span>
-            </Btn>
-          </div>
+        </div>
+        </div>
+        {/* the start button never scrolls away */}
+        <div className="flex shrink-0 items-center gap-2 pb-0.5">
+          <div className="line-clamp-2 min-w-0 flex-1 text-[11px] font-bold leading-tight text-white/55">{t("setup.hint", { n: save.botCount })}</div>
+          <Btn variant="green" onClick={start} className="shrink-0 animate-[pulsePlay_1.6s_ease-in-out_infinite]" style={{ height: "clamp(42px,11vh,60px)", fontSize: "clamp(17px,5vh,26px)", paddingInline: "clamp(18px,4vw,40px)" }}>
+            <span className="flex items-center justify-center gap-2"><IconPlay size={24} /> {t("setup.start")}</span>
+          </Btn>
         </div>
       </div>
     </ScreenFrame>
