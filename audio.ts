@@ -164,6 +164,22 @@ class Sfx {
     this.tone(1568, 1568, 0.08, "square", 0.12, 0.2);
     this.tone(2093, 2093, 0.22, "square", 0.12, 0.28);
   }
+  /** grenade blast */
+  boom() {
+    this.noise(0.9, "lowpass", 1800, 60, 0.9, 0, 0, 0.4);
+    this.tone(120, 30, 0.7, "sawtooth", 0.6, 0, 0, 0.3);
+    this.tone(70, 24, 1.1, "sine", 0.5, 0.02);
+  }
+  /** armor plate soaks a bullet */
+  clank() {
+    this.tone(2200, 900, 0.12, "square", 0.22);
+    this.noise(0.06, "highpass", 3200, 1800, 0.18);
+  }
+  /** armor pickup */
+  armor() {
+    this.tone(520, 1040, 0.16, "triangle", 0.25);
+    this.tone(780, 1560, 0.22, "sine", 0.16, 0.06);
+  }
   hurt() {
     this.tone(120, 50, 0.22, "sawtooth", 0.5);
     this.noise(0.15, "lowpass", 900, 200, 0.5);

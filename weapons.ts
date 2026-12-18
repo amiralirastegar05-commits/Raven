@@ -1,5 +1,5 @@
 /** Sniper rifle definitions. All of them kill in one shot — they differ in feel. */
-export type WeaponId = "awm" | "rail" | "heavy" | "viper" | "nova" | "titan";
+export type WeaponId = "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "havoc" | "ghost";
 export type WeaponRarity = "Common" | "Rare" | "Epic" | "Legendary";
 
 export interface WeaponDef {
@@ -46,7 +46,20 @@ export const WEAPONS: WeaponDef[] = [
     id: "titan", icon: "👑", name: "Titan Breaker", fa: "تایتان", tagline: "Premium all-round powerhouse", taglineFa: "قدرت همه‌کاره · سطح بالا",
     cooldown: 0.45, scopeFov: 11, recoil: 0.6, accent: "#f59e0b", price: 4500, rarity: "Legendary",
   },
+  {
+    // the close-quarters gun: it still kills in one bullet, but it kicks hard
+    // and asks you to fight inside 40 m where its wide scope is no advantage
+    id: "havoc", icon: "🔥", name: "Havoc AR", fa: "هاووک", tagline: "Assault rifle · brutal spray", taglineFa: "تفنگ تهاجمی · رگبار خشن",
+    cooldown: 0.22, scopeFov: 26, recoil: 2.1, accent: "#fb7185", price: 2400, rarity: "Epic",
+  },
+  {
+    id: "ghost", icon: "👻", name: "Ghost DMR", fa: "گوست", tagline: "Silent marksman · light kick", taglineFa: "تیرانداز بی‌صدا · لگد کم",
+    cooldown: 0.58, scopeFov: 13, recoil: 0.75, accent: "#a3e635", price: 1200, rarity: "Rare",
+  },
 ];
+
+/** ranks used by the shop, cheapest first */
+export const WEAPON_ORDER: WeaponId[] = WEAPONS.slice().sort((a, b) => a.price - b.price).map((w) => w.id);
 
 /** weapons every player starts with */
 export const FREE_WEAPONS: WeaponId[] = ["awm", "rail", "heavy"];

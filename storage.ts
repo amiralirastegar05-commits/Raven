@@ -10,12 +10,19 @@ export interface Settings {
   volume: number; // 0 - 1
   quality: Quality;
   invertY: boolean;
-  controlScale: number; // 0.8 - 1.3
+  controlScale: number; // 0.7 - 1.5
   aimAssist: boolean;
   ambient: boolean;
   showFps: boolean;
   /** punchy saturated colour grade */
   vivid: boolean;
+  /** scope lens tint preset id (see lens.ts) */
+  lens: string;
+  /** touch buttons: horizontal / vertical nudge in % of the screen */
+  padX: number;
+  padY: number;
+  /** mirror the action buttons to the left side */
+  leftHanded: boolean;
 }
 
 export interface Stats {
@@ -84,6 +91,10 @@ function defaults(): SaveData {
       ambient: true,
       showFps: false,
       vivid: true,
+      lens: "clear",
+      padX: 0,
+      padY: 0,
+      leftHanded: false,
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
   };

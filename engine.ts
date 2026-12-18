@@ -10,6 +10,7 @@ import { sfx } from "./audio";
 import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
+import { blastDamage, soakArmor } from "./combat";
 
 /* ------------------------------------------------------------------ */
 /* public types                                                        */
@@ -38,6 +39,10 @@ export interface HudState {
   cooldown: number; // 0 ready .. 1 just fired
   charge: number; // 0..1 hold-to-zoom charge
   protect: boolean;
+  /** armor plates left (0..100) */
+  armor: number;
+  /** grenades left */
+  grenades: number;
   fps: number;
   /** round-trip time of the worst online peer, 0 when offline */
   ping: number;
@@ -82,7 +87,7 @@ export interface EngineCallbacks {
   onFeed: (f: FeedEntry) => void;
   onDeath: (d: DeathInfo) => void;
   onEnd: (r: MatchResult) => void;
-  onPopup: (text: string, kind: "coin" | "head" | "streak" | "info") => void;
+  onPopup: (text: string, kind: "coin" | "head" | "streak" | "info" | "armor") => void;
   onHitMarker: (head: boolean, kill: boolean) => void;
   onDamage: (angle: number) => void;
   onCountdown: (t: string) => void;
@@ -131,6 +136,13 @@ const SKILL = {
 /** one shot = one kill. Body or head, the sniper always drops the target. */
 const SHOT_DAMAGE = 100;
 const HEAD_DAMAGE = 150;
+/** armor plate cap and how often a used pad comes back */
+const ARMOR_MAX = 100;
+const ARMOR_RESPAWN = 16;
+/** grenade: fuse, blast radius and the damage curve inside it */
+const NADE_FUSE = 2.1;
+const NADE_RADIUS = 8;
+const NADE_START = 2;
 
 const BOT_NAMES = [
   "itfunnehfan37", "matte_beast", "AdamTheDe", "polak387", "ashleyec10", "adhfafh", "TheMasterMike", "NoScope_Nate",
@@ -182,6 +194,8 @@ class Fighter {
   yaw = 0;
   pitch = 0;
   health = 100;
+  /** 0..100 — soaks body shots before health, headshots ignore it */
+  armor = 0;
   alive = false;
   kills = 0;
   deaths = 0;
@@ -253,6 +267,13 @@ export class Engine {
   fire = { held: false, t: 0, zoomed: false, cd: 0, pending: false, pendingScoped: false };
   jumpQueued = 0;
   coyote = 0;
+
+  // grenades + armor pads
+  nadeCount = NADE_START;
+  nadeCd = 0;
+  private nadeId = 0;
+  private armorPads: { mesh: THREE.Mesh; x: number; y: number; z: number; ready: boolean; respawnAt: number }[] = [];
+  private nades: { mesh: THREE.Mesh; pos: THREE.Vector3; vel: THREE.Vector3; fuse: number; mine: boolean; k: string }[] = [];
 
   // camera state
   scopeT = 0;
@@ -350,6 +371,7 @@ export class Engine {
     this.camera.add(this.vm.group);
 
     this.computeFreePoints();
+    this.buildArmorPads();
 
     // fighters
     this.player = new Fighter("player", cfg.name, cfg.skin, true);
@@ -469,6 +491,7 @@ export class Engine {
     f.vel.set(0, 0, 0);
     f.onGround = false;
     f.health = 100;
+    f.armor = 0;
     f.alive = true;
     f.yaw = Math.atan2(s.x, s.z) + (Math.random() - 0.5) * 0.8;
     f.pitch = 0;
@@ -536,6 +559,27 @@ export class Engine {
   jump() {
     this.jumpQueued = 0.15;
   }
+
+  /** lob a grenade where the camera points */
+  throwGrenade() {
+    if (!this.canAct || this.nadeCount <= 0 || this.nadeCd > 0) return;
+    this.nadeCount -= 1;
+    this.nadeCd = 0.85;
+    const p = this.player;
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    const fx = -Math.sin(p.yaw) * cp, fy = sp, fz = -Math.cos(p.yaw) * cp;
+    const x = this.camera.position.x + fx * 0.9;
+    const y = this.camera.position.y + fy * 0.9 - 0.12;
+    const z = this.camera.position.z + fz * 0.9;
+    const vx = fx * 19 + p.vel.x * 0.6;
+    const vy = fy * 19 + 3.6;
+    const vz = fz * 19 + p.vel.z * 0.6;
+    const k = `${this.cfg.net?.selfId ?? "p"}n${++this.nadeId}`;
+    this.spawnNade(x, y, z, vx, vy, vz, true, k);
+    this.cfg.net?.send({ t: "nade", f: this.cfg.net.selfId, k, x, y, z, vx, vy, vz });
+    sfx.click();
+  }
+
   setPaused(p: boolean) {
     this.paused = p;
     if (p) this.releaseAll();
@@ -558,6 +602,7 @@ export class Engine {
       case "KeyD": case "ArrowRight": this.keys.r = 1; break;
       case "ShiftLeft": case "ShiftRight": this.keys.shift = true; break;
       case "Space": this.jump(); break;
+      case "KeyG": this.throwGrenade(); break;
       default: return;
     }
     e.preventDefault();
@@ -642,6 +687,8 @@ export class Engine {
 
     this.updatePlayer(dt);
     if (this.netPlayers.size) this.interpolateRemotes();
+    this.updateArmorPads(dt);
+    this.updateNades(dt);
     for (const f of this.fighters) if (!f.isPlayer && !f.remoteId) this.updateBot(f, dt);
     if (this.cfg.net) this.netTick(dt);
     this.syncCharacters(dt);
@@ -655,6 +702,145 @@ export class Engine {
     if (this.hudT <= 0) {
       this.hudT = 0.1;
       this.cb.onHud(this.hudState());
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* armor pads                                                        */
+  /* ---------------------------------------------------------------- */
+  /** glowing plates on the ground: grab one and body shots stop hurting */
+  private buildArmorPads() {
+    const shuffled = [...this.freePoints].sort(() => Math.random() - 0.5);
+    const chosen: { x: number; y: number; z: number }[] = [];
+    for (const p of shuffled) {
+      if (chosen.length >= 3) break;
+      if (chosen.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 16)) chosen.push(p);
+    }
+    if (!chosen.length && this.freePoints.length) chosen.push(this.freePoints[0]);
+    const geo = new THREE.BoxGeometry(0.62, 0.78, 0.14);
+    for (const c of chosen) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, metalness: 0.65, roughness: 0.28 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(c.x, c.y + 1.0, c.z);
+      mesh.castShadow = true;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.8, 0.05, 6, 22),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -0.55;
+      mesh.add(ring);
+      this.scene.add(mesh);
+      this.armorPads.push({ mesh, x: c.x, y: c.y, z: c.z, ready: true, respawnAt: 0 });
+    }
+  }
+
+  private updateArmorPads(dt: number) {
+    const p = this.player;
+    for (const pad of this.armorPads) {
+      if (pad.ready) {
+        pad.mesh.rotation.y += dt * 1.7;
+        pad.mesh.position.y = pad.y + 1.0 + Math.sin(this.time * 2 + pad.x) * 0.08;
+        if (p.alive && this.phase === "playing" && p.armor < ARMOR_MAX) {
+          const d = Math.hypot(p.pos.x - pad.x, p.pos.z - pad.z);
+          if (d < 1.7 && Math.abs(p.pos.y - pad.y) < 2.2) {
+            pad.ready = false;
+            pad.mesh.visible = false;
+            pad.respawnAt = this.time + ARMOR_RESPAWN;
+            p.armor = ARMOR_MAX;
+            // a plate also tops up the grenade pouch
+            if (this.nadeCount < NADE_START) this.nadeCount += 1;
+            sfx.armor();
+            this.cb.onPopup("+ARMOR", "armor");
+            this.fx.burst(pad.x, pad.y + 1.1, pad.z, ["#7dd3fc", "#38bdf8", "#e0f2fe"], 14, 4, 0.1, 0.6, 0, 1, 0, 1);
+          }
+        }
+      } else if (this.time >= pad.respawnAt) {
+        pad.ready = true;
+        pad.mesh.visible = true;
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* grenades                                                          */
+  /* ---------------------------------------------------------------- */
+  private spawnNade(x: number, y: number, z: number, vx: number, vy: number, vz: number, mine: boolean, k: string) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x2f3a2f, emissive: 0x7f1d1d, emissiveIntensity: 0.6, metalness: 0.4, roughness: 0.6 })
+    );
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    this.scene.add(mesh);
+    this.nades.push({ mesh, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), fuse: NADE_FUSE, mine, k });
+  }
+
+  private updateNades(dt: number) {
+    this.nadeCd = Math.max(0, this.nadeCd - dt);
+    for (let i = this.nades.length - 1; i >= 0; i--) {
+      const g = this.nades[i];
+      g.vel.y -= 26 * dt;
+      const nx = g.pos.x + g.vel.x * dt;
+      const nz = g.pos.z + g.vel.z * dt;
+      // a wall stops the throw instead of letting it fly through geometry
+      if (this.world.isFree(nx, g.pos.y, nz, 0.16, 0.3)) {
+        g.pos.x = nx;
+        g.pos.z = nz;
+      } else {
+        g.vel.x *= -0.3;
+        g.vel.z *= -0.3;
+      }
+      g.pos.y += g.vel.y * dt;
+      const gy = this.world.standY(g.pos.x, g.pos.z, 0.15, g.pos.y + 0.5);
+      if (!Number.isNaN(gy) && g.pos.y <= gy + 0.14) {
+        g.pos.y = gy + 0.14;
+        if (g.vel.y < -1.4) {
+          g.vel.y *= -0.34;
+          g.vel.x *= 0.55;
+          g.vel.z *= 0.55;
+        } else {
+          g.vel.set(g.vel.x * 0.8, 0, g.vel.z * 0.8);
+        }
+      }
+      g.mesh.position.copy(g.pos);
+      g.mesh.rotation.x += dt * 7;
+      g.mesh.rotation.z += dt * 5;
+      g.fuse -= dt;
+      // blink faster as the fuse runs out
+      const blink = g.fuse < 0.9 && Math.floor(g.fuse * 12) % 2 === 0;
+      g.mesh.visible = !blink;
+      if (g.fuse > 0) continue;
+      this.scene.remove(g.mesh);
+      this.nades.splice(i, 1);
+      if (!g.mine) continue; // the thrower owns the blast
+      this.boomFx(g.pos.x, g.pos.y, g.pos.z);
+      this.cfg.net?.send({ t: "boom", f: this.cfg.net.selfId, k: g.k, x: g.pos.x, y: g.pos.y, z: g.pos.z });
+      this.blastDamage(this.player, g.pos.x, g.pos.y, g.pos.z);
+    }
+  }
+
+  /** visual + audio part of an explosion, shared by both clients */
+  private boomFx(x: number, y: number, z: number) {
+    this.fx.burst(x, y + 0.25, z, ["#ffe27a", "#ff9a3a", "#ff3b3b", "#6b7280"], 46, 13, 0.3, 1.1, 0, 1, 0, 1.7, 5);
+    this.fx.burst(x, y + 0.1, z, ["#f8fafc", "#cbd5e1"], 18, 6, 0.2, 0.7, 0, 1, 0, 1.4, 3);
+    const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
+    if (d < 60) sfx.boom();
+  }
+
+  /** radial damage; every victim sees it through its own health */
+  private blastDamage(attacker: Fighter, x: number, y: number, z: number) {
+    for (const f of this.fighters) {
+      if (!f.alive) continue;
+      const d = Math.hypot(f.pos.x - x, f.pos.y + 0.9 - y, f.pos.z - z);
+      if (d > NADE_RADIUS) continue;
+      if (!this.world.hasLOS(x, y + 0.35, z, f.pos.x, f.pos.y + 1.0, f.pos.z)) continue;
+      const dmg = blastDamage(d, NADE_RADIUS);
+      if (f.remoteId && this.cfg.net) {
+        this.cfg.net.send({ t: "hit", f: this.cfg.net.selfId, to: f.remoteId, dmg, head: 0, g: 1 });
+      } else {
+        this.damage(f, attacker, dmg, false, true);
+      }
     }
   }
 
@@ -977,18 +1163,33 @@ export class Engine {
     this.fx.burst(x, y, z, [s.shirt, s.skin, shade(s.shirt, -0.2), "#ff4a4a"], 7, 4, 0.1, 0.6, 0, 0.5, 0, 1);
   }
 
-  private damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean) {
+  private damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean, pierce = false) {
     if (!victim.alive || this.phase === "ended") return;
     if (this.time < victim.protectUntil) return;
+    // armor eats body damage; a headshot or a grenade goes straight through
+    const soak = soakArmor(victim.armor, dmg, head, pierce);
+    victim.armor = soak.armor;
+    dmg = soak.dmg;
+    if (soak.hit) {
+      this.fx.burst(victim.pos.x, victim.pos.y + 1.05, victim.pos.z, ["#7dd3fc", "#bae6fd", "#ffffff"], 10, 3.4, 0.09, 0.45, 0, 0.4, 0, 1);
+      if (victim.isPlayer) sfx.clank();
+    }
+    if (dmg <= 0) {
+      if (attacker !== victim && attacker.isPlayer) {
+        sfx.hitMarker(false);
+        this.cb.onHitMarker(false, false);
+      }
+      return;
+    }
     victim.health -= dmg;
     victim.lastHurt = this.time;
     if (victim.isPlayer) {
       sfx.hurt();
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
       const rel = wrap(Math.atan2(-dx, -dz) - victim.yaw);
-      this.cb.onDamage(-rel);
+      this.cb.onDamage(Number.isFinite(rel) ? -rel : 0);
     }
-    if (attacker.isPlayer) {
+    if (attacker.isPlayer && attacker !== victim) {
       sfx.hitMarker(head);
       this.cb.onHitMarker(head, victim.health <= 0);
     }
@@ -1067,7 +1268,7 @@ export class Engine {
     net.send({
       t: "st", f: net.selfId,
       x: p.pos.x, y: p.pos.y, z: p.pos.z,
-      yaw: p.yaw, pitch: p.pitch, hp: p.health,
+      yaw: p.yaw, pitch: p.pitch, hp: p.health, ar: p.armor,
       a: p.alive ? 1 : 0,
       vx: p.vel.x, vz: p.vel.z,
     });
@@ -1078,7 +1279,9 @@ export class Engine {
     if (this.disposed) return;
     if (msg.t === "st") this.applyRemoteState(from, msg);
     else if (msg.t === "sh") this.applyRemoteShot(msg);
-    else if (msg.t === "hit" && msg.to === this.cfg.net?.selfId) this.applyRemoteHit(from, msg.dmg, !!msg.head);
+    else if (msg.t === "hit" && msg.to === this.cfg.net?.selfId) this.applyRemoteHit(from, msg.dmg, !!msg.head, !!msg.g);
+    else if (msg.t === "nade") this.spawnNade(msg.x, msg.y, msg.z, msg.vx, msg.vy, msg.vz, false, msg.k);
+    else if (msg.t === "boom") this.boomFx(msg.x, msg.y, msg.z);
   }
 
   applyRemoteState(id: string, m: Extract<GameMsg, { t: "st" }>) {
@@ -1098,6 +1301,7 @@ export class Engine {
     }
     f.vel.set(m.vx, 0, m.vz);
     f.onGround = true;
+    f.armor = m.ar ?? 0;
     if (m.a) {
       if (!f.alive) {
         f.alive = true;
@@ -1116,9 +1320,9 @@ export class Engine {
     }
   }
 
-  applyRemoteHit(from: string, dmg: number, head: boolean) {
+  applyRemoteHit(from: string, dmg: number, head: boolean, pierce = false) {
     const attacker = this.netPlayers.get(from) || this.player;
-    this.damage(this.player, attacker, dmg, head);
+    this.damage(this.player, attacker, dmg, head, pierce);
   }
 
   applyRemoteShot(m: Extract<GameMsg, { t: "sh" }>) {
@@ -1446,6 +1650,8 @@ export class Engine {
       cooldown: this.fire.cd / this.weapon.cooldown,
       charge: this.fire.held && !this.fire.zoomed ? clamp(this.fire.t / ZOOM_DELAY, 0, 1) : this.fire.zoomed ? 1 : 0,
       protect: this.time < p.protectUntil && p.alive,
+      armor: Math.max(0, p.armor),
+      grenades: this.nadeCount,
       fps: this.fps,
       ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
     };
@@ -1491,6 +1697,15 @@ export class Engine {
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.releaseAll);
     sfx.stopAmbient();
+    this.armorPads.forEach((p) => {
+      p.mesh.geometry.dispose();
+      (p.mesh.material as THREE.Material).dispose();
+    });
+    this.nades.forEach((g) => {
+      g.mesh.geometry.dispose();
+      (g.mesh.material as THREE.Material).dispose();
+      this.scene.remove(g.mesh);
+    });
     this.fighters.forEach((f) => f.char?.dispose());
     this.fx.dispose();
     this.weather.dispose();
