@@ -5,7 +5,7 @@ import { getSkin, RARITY_COLOR } from "./skins";
 import { updateSave, useSave } from "./storage";
 import { useT } from "./i18n";
 import { sfx } from "./audio";
-import { useNetSession, type MatchConfig, type NetSession } from "./net";
+import { probeServer, useNetSession, type MatchConfig, type NetSession } from "./net";
 
 const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyText: string }) => {
   const [copied, setCopied] = useState(false);
@@ -57,7 +57,30 @@ export default function OnlineScreen({
   const t = useT();
   const save = useSave();
   const net = useNetSession(session);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("room");
+      return q ? q.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) : "";
+    } catch {
+      return "";
+    }
+  });
+  const [probe, setProbe] = useState<null | { ok: boolean; ms: number } | "busy">(null);
+  const [shared, setShared] = useState(false);
+
+  const runProbe = async () => {
+    sfx.click();
+    setProbe("busy");
+    const res = await probeServer();
+    setProbe(res);
+  };
+
+  const shareLink = () => {
+    const url = `${window.location.origin}${window.location.pathname}?room=${session.code}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setShared(true);
+    window.setTimeout(() => setShared(false), 1600);
+  };
   const map = getMap(save.map);
   const randomMap = isRandomMap(save.map);
 
@@ -91,7 +114,19 @@ export default function OnlineScreen({
 
   const err = net?.phase === "error" ? net.error : "";
   const errText =
-    err === "badCode" ? t("net.badCode") : err === "disconnected" ? t("net.disconnected") : err ? `${t("net.error")} (${err})` : "";
+    err === "badCode"
+      ? t("net.badCode")
+      : err === "hostGone"
+        ? t("net.hostGone")
+        : err === "full"
+          ? t("net.full")
+          : err === "network"
+            ? t("net.serverDown")
+            : err === "disconnected"
+              ? t("net.disconnected")
+              : err
+                ? `${t("net.error")} (${err})`
+                : "";
 
   const busy = net?.phase === "creating" || net?.phase === "connecting";
   const floating = (
@@ -152,17 +187,39 @@ export default function OnlineScreen({
                 <Btn variant="blue" className="mt-1.5 w-full py-1.5 text-lg" disabled={busy || code.trim().length < 4} onClick={doJoin}>
                   {busy ? t("net.connecting") : t("net.join")}
                 </Btn>
+                {errText && (
+                  <Btn variant="dark" className="mt-1.5 w-full py-1 text-sm" onClick={(err === "badCode" ? doJoin : err === "network" ? runProbe : startHosting)}>
+                    {err === "network" ? t("net.test") : t("net.retry")}
+                  </Btn>
+                )}
               </div>
             </div>
             <div className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-[12px] leading-snug text-sky-100/90">
               {t("net.wifiNote")}
             </div>
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={runProbe}
+                className="btn-3d rounded-lg border-2 border-white/20 bg-white/5 px-2.5 py-1 text-[12px] font-extrabold text-white/75"
+                style={{ touchAction: "manipulation" }}
+              >
+                🔌 {probe === "busy" ? t("net.testing") : t("net.test")}
+              </button>
+              {probe && probe !== "busy" && (
+                <span className={`rounded-lg px-2 py-1 text-[12px] font-extrabold ${probe.ok ? "bg-[#22c55e]/20 text-[#86efac]" : "bg-red-500/20 text-red-200"}`}>
+                  {probe.ok ? `✔ ${t("net.testOk", { ms: probe.ms })}` : `✖ ${t("net.testFail")}`}
+                </span>
+              )}
+            </div>
+            <div className="text-center text-[11px] font-bold text-white/40">{t("net.viaServer")}</div>
             <div className="text-center text-[11px] font-bold text-white/40">{t("net.botsOff")}</div>
           </div>
         ) : busy ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#ffb12e]" />
             <div className="font-display text-lg text-white/80">{t("net.connecting")}</div>
+            <div className="max-w-[320px] text-center text-[12px] font-bold leading-snug text-white/50">{t("net.slow")}</div>
             <Btn variant="dark" className="px-4 py-1 text-sm" onClick={leave}>
               {t("net.cancel")}
             </Btn>
@@ -170,7 +227,17 @@ export default function OnlineScreen({
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             {net.isHost ? (
-              <CodeBox code={net.code} label={t("net.code")} copyText={t("net.copy")} />
+              <div className="flex flex-col items-center gap-1">
+                <CodeBox code={net.code} label={t("net.code")} copyText={t("net.copy")} />
+                <button
+                  type="button"
+                  onClick={shareLink}
+                  className="btn-3d rounded-lg border-2 border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2.5 py-1 text-[11px] font-extrabold text-[#bae6fd]"
+                  style={{ touchAction: "manipulation" }}
+                >
+                  🔗 {shared ? t("net.shared") : t("net.share")}
+                </button>
+              </div>
             ) : (
               <div className="text-center text-[12px] font-bold text-[#ffe9a0]">
                 {t("net.code")}: <span className="font-display tracking-[0.3em]">{net.code}</span>
