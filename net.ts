@@ -1,23 +1,17 @@
 /**
  * Wi-Fi / online duel networking.
  *
- * Transport: Supabase Realtime (broadcast + presence) — the host and the guests
- * all join one Realtime channel named after the short room code, so no
- * peer-to-peer NAT traversal (STUN/TURN) is involved and the old public
- * PeerJS signalling server is no longer needed.
+ * Transport: MQTT over WebSocket on a public broker (no account, no quotas).
+ * Every room is a topic named after the short room code, so the host and the
+ * guests only need any internet connection — no NAT traversal, no signalling
+ * server and no third-party app backend.
  *
- * Topology: every client broadcasts its own packets to the channel; hit
- * messages carry a `to` field so only the target applies them.
+ * Because a public broker has no presence API we keep a small heartbeat:
+ * every client publishes a "hb" packet every 2 s, the host turns the peers it
+ * has seen recently into a roster, and guests treat a silent host as gone.
  */
 import { useEffect, useState } from "react";
-import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
-
-/* ------------------------------------------------------------------ */
-/* project credentials (public anon key – safe to ship in the client)  */
-/* ------------------------------------------------------------------ */
-export const SUPABASE_URL = "https://xorsueznslmcmkfqizqn.supabase.co";
-export const SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhvcnN1ZXpuc2xtY21rZnFpenFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxMDAxNTksImV4cCI6MjExMDY3NjE1OX0.9SE8NIOqDJ8juZOe4w5rzTAM1SPu4OotmU87fn_Va5I";
+import mqtt, { type MqttClient } from "mqtt";
 
 export type NetPlayerInfo = { id: string; name: string; skin: string };
 
@@ -35,10 +29,11 @@ export type GameMsg =
 
 /** lobby traffic */
 export type CtrlMsg =
-  | { t: "hello"; info: NetPlayerInfo }
+  | { t: "hello"; info: NetPlayerInfo; role: NetRole }
+  | { t: "hb"; id: string; name: string; skin: string; role: NetRole }
   | { t: "roster"; players: NetPlayerInfo[] }
   | { t: "start"; map: string; duration: number; players: NetPlayerInfo[] }
-  | { t: "bye" };
+  | { t: "bye"; id: string };
 
 export type NetMsg = GameMsg | CtrlMsg;
 
@@ -51,13 +46,23 @@ export interface MatchConfig {
   players: NetPlayerInfo[];
 }
 
-type Presence = { id: string; name: string; skin: string; role: NetRole; at: number };
+/** public brokers – none of them needs an account; tried in order */
+export const BROKERS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  // port 443 sneaks through networks that block other websocket ports
+  "wss://mqtt.eclipseprojects.io:443/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://test.mosquitto.org:8081/mqtt",
+];
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const CHANNEL_PREFIX = "raven-room-";
+const TOPIC_PREFIX = "raven-arena/v1/room/";
 const MAX_PLAYERS = 4;
-/** how long a guest waits for the host to show up before "room not found" */
-const JOIN_LOOKUP_MS = 5000;
+const HB_MS = 2000;
+const PEER_TTL_MS = 6500;
+const HOST_TTL_MS = 8000;
+const JOIN_LOOKUP_MS = 7000;
+const HOST_OPEN_MS = 12000;
 
 const randCode = (n = 5) => {
   let s = "";
@@ -66,22 +71,45 @@ const randCode = (n = 5) => {
 };
 
 /** quick reachability probe used by the "test connection" button */
-export async function probeServer(): Promise<{ ok: boolean; ms: number }> {
+export async function probeServer(broker = BROKERS[0]): Promise<{ ok: boolean; ms: number }> {
   const t0 = performance.now();
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 6000);
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}`, {
-      method: "GET",
-      signal: ctrl.signal,
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-    });
-    window.clearTimeout(timer);
-    return { ok: r.status < 500, ms: Math.round(performance.now() - t0) };
-  } catch {
-    return { ok: false, ms: Math.round(performance.now() - t0) };
-  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      resolve({ ok, ms: Math.round(performance.now() - t0) });
+    };
+    try {
+      const ws = new WebSocket(broker, "mqtt");
+      const timer = window.setTimeout(() => {
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+        finish(false);
+      }, 6000);
+      ws.onopen = () => {
+        window.clearTimeout(timer);
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+        finish(true);
+      };
+      ws.onerror = () => {
+        window.clearTimeout(timer);
+        finish(false);
+      };
+    } catch {
+      finish(false);
+    }
+  });
 }
+
+type Peer = NetPlayerInfo & { role: NetRole; seen: number };
 
 export class NetSession {
   role: NetRole = "host";
@@ -90,20 +118,28 @@ export class NetSession {
   error = "";
   self: NetPlayerInfo = { id: "host", name: "Player", skin: "rookie" };
   players: NetPlayerInfo[] = [];
-  /** true once the realtime channel is subscribed and messages can flow */
+  /** true once the broker connection + subscription are ready */
   live = false;
+  broker = "";
 
   onGame: ((from: string, msg: GameMsg) => void) | null = null;
   onStart: ((cfg: MatchConfig) => void) | null = null;
   onPeerGone: ((id: string) => void) | null = null;
 
-  private client: SupabaseClient | null = null;
-  private channel: RealtimeChannel | null = null;
+  private client: MqttClient | null = null;
+  private brokers: string[];
+  private topic = "";
   private subs = new Set<() => void>();
+  private peers = new Map<string, Peer>();
+  private hbTimer = 0;
   private joinTimer = 0;
-  private hostTimer = 0;
-  private lastState: { x: number; y: number; z: number; yaw: number; pitch: number; at: number } | null = null;
+  private openTimer = 0;
   private startSeen = false;
+  private lastState: { x: number; y: number; z: number; yaw: number; pitch: number; at: number } | null = null;
+
+  constructor(brokers: string[] = BROKERS) {
+    this.brokers = brokers.length ? brokers : BROKERS;
+  }
 
   get selfId() {
     return this.self.id;
@@ -144,103 +180,134 @@ export class NetSession {
   }
 
   /* ---------------------------------------------------------------- */
-  /* channel plumbing                                                  */
+  /* socket                                                            */
   /* ---------------------------------------------------------------- */
-  private makeChannel(code: string) {
-    if (!this.client) {
-      this.client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        realtime: { params: { eventsPerSecond: 40 } },
-      });
-    }
-    const ch = this.client.channel(`${CHANNEL_PREFIX}${code}`, {
-      config: {
-        broadcast: { self: false, ack: false },
-        presence: { key: this.self.id },
-      },
-    });
-    this.channel = ch;
+  private openSocket(onReady: () => void) {
+    this.topic = TOPIC_PREFIX + this.code;
+    let idx = 0;
 
-    ch.on("broadcast", { event: "m" }, ({ payload }) => this.handleData(payload as NetMsg));
-    ch.on("presence", { event: "sync" }, () => this.syncRoster());
-    return ch;
-  }
-
-  private subscribeChannel(onReady: () => void) {
-    const ch = this.channel;
-    if (!ch) return;
-    let attempts = 0;
-    const start = () => {
-      ch.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          this.live = true;
-          void ch.track({ ...this.self, role: this.role, at: Date.now() } satisfies Presence);
-          onReady();
-          return;
+    const attempt = () => {
+      if (this.phase === "idle" || this.phase === "closed") return;
+      const url = this.brokers[idx];
+      if (!url) {
+        this.fail("network");
+        return;
+      }
+      this.broker = url;
+      let connected = false;
+      let client: MqttClient;
+      try {
+        client = mqtt.connect(url, {
+          clientId: `raven_${this.self.id}_${Math.random().toString(16).slice(2, 8)}`,
+          clean: true,
+          keepalive: 30,
+          connectTimeout: 7000,
+          reconnectPeriod: 0, // we handle retries ourselves so we can switch brokers
+          protocolVersion: 4,
+        });
+      } catch {
+        idx += 1;
+        attempt();
+        return;
+      }
+      this.client = client;
+      const watchdog = window.setTimeout(() => {
+        if (connected) return;
+        try {
+          client.end(true);
+        } catch {
+          /* ignore */
         }
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          attempts += 1;
-          this.live = false;
-          if (attempts <= 4 && this.phase !== "idle") {
-            // a channel instance can only be joined once -> build a fresh one
-            try {
-              void this.client?.removeChannel(ch);
-            } catch {
-              /* ignore */
-            }
-            window.setTimeout(() => {
-              if (this.phase === "idle") return;
-              this.makeChannel(this.code);
-              this.subscribeChannel(onReady);
-            }, 900 * attempts);
+        idx += 1;
+        attempt();
+      }, 8000);
+
+      client.on("connect", () => {
+        connected = true;
+        window.clearTimeout(watchdog);
+        window.clearTimeout(this.openTimer);
+        client.subscribe(this.topic, { qos: 0 }, (err) => {
+          if (err) {
+            this.fail("network");
             return;
           }
-          if (this.phase !== "idle") this.fail("network");
+          this.live = true;
+          onReady();
+        });
+      });
+      client.on("message", (_topic, payload) => {
+        try {
+          this.handleData(JSON.parse(payload.toString()) as NetMsg);
+        } catch {
+          /* ignore malformed packets */
         }
       });
+      client.on("error", () => {
+        if (connected || this.live) return;
+        window.clearTimeout(watchdog);
+        // fall through to the next broker
+        try {
+          client.end(true);
+        } catch {
+          /* ignore */
+        }
+        idx += 1;
+        attempt();
+      });
     };
-    start();
+
+    attempt();
   }
 
-  /** rebuild the player list from the realtime presence state */
-  private syncRoster() {
-    const ch = this.channel;
-    if (!ch) return;
-    const state = ch.presenceState() as Record<string, Presence[]>;
-    const found: (NetPlayerInfo & { role: NetRole; at: number })[] = [];
-    Object.keys(state).forEach((key) => {
-      const first = state[key]?.[0];
-      if (!first) return;
-      const id = key || first.id;
-      found.push({ id, name: first.name || "Player", skin: first.skin || "rookie", role: first.role, at: first.at || 0 });
-    });
-    if (!found.length) return;
-    // host first, then the order in which players joined
-    found.sort((a, b) => (a.role === b.role ? a.at - b.at : a.role === "host" ? -1 : 1));
-    const before = this.players.map((p) => p.id);
-    this.players = found.slice(0, MAX_PLAYERS).map(({ id, name, skin }) => ({ id, name, skin }));
-    const after = this.players.map((p) => p.id);
-
-    if (this.role === "guest") {
-      const host = found.find((p) => p.role === "host");
-      if (!host && this.phase === "lobby" && before.length) {
-        this.fail("hostGone");
-        return;
-      }
-      if (host && this.phase === "connecting") {
-        this.phase = "lobby";
-        window.clearTimeout(this.joinTimer);
-      }
-      const myIndex = found.findIndex((p) => p.id === this.self.id);
-      if (myIndex >= MAX_PLAYERS) {
-        this.fail("full");
-        return;
-      }
+  private publish(msg: NetMsg) {
+    const c = this.client;
+    if (!c || !this.live) return;
+    try {
+      c.publish(this.topic, JSON.stringify(msg), { qos: 0, retain: false });
+    } catch {
+      /* ignore */
     }
-    before.forEach((id) => {
-      if (!after.includes(id)) this.onPeerGone?.(id);
+  }
+
+  private startHeartbeat() {
+    window.clearInterval(this.hbTimer);
+    const beat = () => {
+      this.publish({ t: "hb", id: this.self.id, name: this.self.name, skin: this.self.skin, role: this.role });
+      this.prunePeers();
+    };
+    beat();
+    this.hbTimer = window.setInterval(beat, HB_MS);
+  }
+
+  /** drop peers we have not heard from and refresh the roster (host only) */
+  private prunePeers() {
+    const now = Date.now();
+    let changed = false;
+    this.peers.forEach((p, id) => {
+      if (now - p.seen > PEER_TTL_MS) {
+        this.peers.delete(id);
+        changed = true;
+        this.onPeerGone?.(id);
+      }
     });
-    this.notify();
+    if (this.role === "host") {
+      void changed;
+      this.pushRoster();
+    } else if (this.phase === "lobby") {
+      const hostSeen = [...this.peers.values()].find((p) => p.role === "host");
+      if (!hostSeen || now - hostSeen.seen > HOST_TTL_MS) this.fail("hostGone");
+    }
+  }
+
+  private pushRoster() {
+    const list: NetPlayerInfo[] = [this.self, ...[...this.peers.values()].filter((p) => p.role !== "host").map((p) => ({ id: p.id, name: p.name, skin: p.skin }))]
+      .slice(0, MAX_PLAYERS);
+    const same = list.length === this.players.length && list.every((p, i) => p.id === this.players[i]?.id && p.name === this.players[i]?.name);
+    if (!same) {
+      this.players = list;
+      this.notify();
+    }
+    this.publish({ t: "roster", players: this.players });
   }
 
   /* ---------------------------------------------------------------- */
@@ -253,15 +320,14 @@ export class NetSession {
     this.self = { id: "host", name, skin };
     this.players = [this.self];
     this.code = randCode();
-    this.makeChannel(this.code);
-    this.subscribeChannel(() => {
+    this.openSocket(() => {
       if (this.phase === "creating") this.phase = "lobby";
+      this.startHeartbeat();
       this.notify();
     });
-    // safety net: if the channel never subscribes, tell the user instead of spinning forever
-    this.hostTimer = window.setTimeout(() => {
-      if (this.phase === "creating" && !this.live) this.fail("network");
-    }, 12000);
+    this.openTimer = window.setTimeout(() => {
+      if (!this.live && this.phase === "creating") this.fail("network");
+    }, HOST_OPEN_MS);
   }
 
   /* ---------------------------------------------------------------- */
@@ -274,13 +340,18 @@ export class NetSession {
     this.code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     this.self = { id: "g" + randCode(4), name, skin };
     this.players = [this.self];
-    this.makeChannel(this.code);
-    this.subscribeChannel(() => this.notify());
+    this.openSocket(() => {
+      this.startHeartbeat();
+      this.notify();
+    });
     this.joinTimer = window.setTimeout(() => {
       if (this.phase !== "connecting") return;
-      const state = this.channel?.presenceState() as Record<string, Presence[]> | undefined;
-      const hasHost = state ? Object.values(state).some((list) => list?.[0]?.role === "host") : false;
-      if (hasHost) return;
+      const host = [...this.peers.values()].find((p) => p.role === "host");
+      if (host) {
+        this.phase = "lobby";
+        this.notify();
+        return;
+      }
       this.fail(this.live ? "badCode" : "network");
     }, JOIN_LOOKUP_MS);
   }
@@ -288,23 +359,33 @@ export class NetSession {
   /* ---------------------------------------------------------------- */
   /* traffic                                                           */
   /* ---------------------------------------------------------------- */
-  private send(msg: NetMsg) {
-    const ch = this.channel;
-    if (!ch || !this.live) return;
-    void ch.send({ type: "broadcast", event: "m", payload: msg });
-  }
-
   private handleData(msg: NetMsg) {
     if (!msg || typeof msg !== "object" || !("t" in msg)) return;
 
-    if (msg.t === "hello") {
-      // presence already carries the roster, nothing else to do
+    if (msg.t === "hb" || msg.t === "hello") {
+      const info = msg.t === "hb" ? { id: msg.id, name: msg.name, skin: msg.skin, role: msg.role } : { ...msg.info, role: msg.role };
+      if (!info.id || info.id === this.self.id) return;
+      this.peers.set(info.id, { id: info.id, name: info.name || "Player", skin: info.skin || "rookie", role: info.role, seen: Date.now() });
+      if (this.role === "host") this.pushRoster();
+      else if (info.role === "host") {
+        window.clearTimeout(this.joinTimer);
+        if (this.phase === "connecting") {
+          this.phase = "lobby";
+          this.notify();
+        }
+      }
       return;
     }
 
     if (msg.t === "roster") {
-      if (Array.isArray(msg.players) && msg.players.length > this.players.length) {
+      if (this.role === "host") return;
+      if (Array.isArray(msg.players) && msg.players.length) {
         this.players = msg.players;
+        if (msg.players.length > MAX_PLAYERS && !msg.players.some((p) => p.id === this.self.id)) {
+          this.fail("full");
+          return;
+        }
+        if (this.phase === "connecting") this.phase = "lobby";
         this.notify();
       }
       return;
@@ -321,7 +402,13 @@ export class NetSession {
     }
 
     if (msg.t === "bye") {
-      // presence sync handles the roster update / hostGone detection
+      if (msg.id && msg.id !== this.self.id) {
+        const wasHost = this.peers.get(msg.id)?.role === "host";
+        this.peers.delete(msg.id);
+        this.onPeerGone?.(msg.id);
+        if (this.role === "host") this.pushRoster();
+        else if (wasHost) this.fail("hostGone");
+      }
       return;
     }
 
@@ -339,10 +426,10 @@ export class NetSession {
     if (this.role !== "host") return;
     const players = this.players.slice(0, MAX_PLAYERS);
     const packet = { t: "start", map, duration, players } satisfies CtrlMsg;
-    // a couple of repeats: broadcast is fire-and-forget
-    this.send(packet);
-    window.setTimeout(() => this.send(packet), 260);
-    window.setTimeout(() => this.send(packet), 620);
+    // public brokers are fire-and-forget: repeat the start packet a few times
+    this.publish(packet);
+    window.setTimeout(() => this.publish(packet), 250);
+    window.setTimeout(() => this.publish(packet), 700);
     this.onStart?.({ map, duration, players });
   }
 
@@ -361,45 +448,39 @@ export class NetSession {
       if (same && prev && now - prev.at < 400) return;
       this.lastState = { x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, pitch: msg.pitch, at: now };
     }
-    this.send(msg);
+    this.publish(msg);
   }
 
   leave() {
-    this.send({ t: "bye" });
+    this.publish({ t: "bye", id: this.self.id });
     this.reset();
     this.notify();
   }
 
   reset() {
     window.clearTimeout(this.joinTimer);
-    window.clearTimeout(this.hostTimer);
-    if (this.channel) {
-      try {
-        void this.channel.untrack();
-        void this.client?.removeChannel(this.channel);
-      } catch {
-        /* ignore */
-      }
-    }
+    window.clearTimeout(this.openTimer);
+    window.clearInterval(this.hbTimer);
     if (this.client) {
       try {
-        this.client.realtime.disconnect();
+        this.client.end(true);
       } catch {
         /* ignore */
       }
     }
-    this.channel = null;
     this.client = null;
     this.live = false;
+    this.topic = "";
+    this.peers.clear();
     this.lastState = null;
     this.startSeen = false;
     this.phase = "idle";
     this.error = "";
     this.code = "";
     this.players = [this.self];
-    this.onGame = null;
-    this.onStart = null;
-    this.onPeerGone = null;
+    // note: onGame/onStart/onPeerGone are owned by the screens and cleared
+    // there on unmount – reset() must not drop them, otherwise starting a
+    // hosted match would never reach the game screen.
   }
 }
 
