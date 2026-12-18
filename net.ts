@@ -2,11 +2,11 @@
  * Wi-Fi / online duel networking.
  *
  * Transport, in order of preference:
- *   1. the private relay (Cloudflare Worker + Durable Object, see /relay) when
- *      the player pasted its URL in the settings — lowest latency, no quota
- *   2. public MQTT brokers over WebSocket as a zero-setup fallback
- * Every room is addressed by the short room code, so the host and the guests
- * only need an internet connection — no NAT traversal and no accounts.
+ *   1. a private relay (Cloudflare Worker + Durable Object, see /relay) when one
+ *      is compiled in or passed with ?relay= — lowest latency, no quota
+ *   2. every public MQTT broker that answers, joined at once as a mesh
+ * Nobody has to configure anything: the room is a short code, the mesh removes
+ * single-broker outages, and packets are de-duplicated by (sender, sequence).
  *
  * Because a public broker has no presence API we keep a small heartbeat:
  * every client publishes a "hb" packet every 2 s, the host turns the peers it
@@ -69,12 +69,19 @@ function cleanRelay(url: string): string {
   return "https://" + v;
 }
 
-/** the private relay base url: ?relay=… wins, then the saved setting */
+/**
+ * The relay is optional: players never configure anything. Leave this empty and
+ * the game uses the public broker mesh; fill it in later (one shared address for
+ * everybody) and every client silently prefers it.
+ */
+export const DEFAULT_RELAY = "";
+
+/** relay url for this client: the ?relay= debug override wins over the default */
 export function relayBaseUrl(): string {
   try {
     const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("relay") : null;
     if (q) return cleanRelay(q);
-    const saved = localStorage.getItem(RELAY_KEY) || getSave().relayUrl;
+    const saved = localStorage.getItem(RELAY_KEY) || getSave().relayUrl || DEFAULT_RELAY;
     if (saved) return cleanRelay(saved);
   } catch {
     /* ignore */
@@ -92,6 +99,14 @@ export function setRelayBaseUrl(url: string) {
   }
 }
 const TOPIC_PREFIX = "raven-arena/v1/room/";
+/** how many public brokers we join at once */
+const MAX_BROKERS = 4;
+/** give up on a single broker after this long */
+const BROKER_OPEN_MS = 6000;
+const RELAY_OPEN_MS = 6000;
+/** a broker that dropped is re-attached this often, up to MAX_RETRY times */
+const RETRY_MS = 4000;
+const MAX_RETRY = 4;
 const MAX_PLAYERS = 4;
 const HB_MS = 2000;
 const PEER_TTL_MS = 6500;
@@ -106,51 +121,76 @@ const randCode = (n = 5) => {
 };
 
 /** quick reachability probe used by the "test connection" button */
-export async function probeServer(broker = BROKERS[0]): Promise<{ ok: boolean; ms: number; via: "relay" | "broker" }> {
+export async function probeServer(): Promise<{ ok: boolean; ms: number; via: "relay" | "mesh"; links: number }> {
   const t0 = performance.now();
   const relay = relayBaseUrl();
   if (relay) {
     try {
       const ctrl = new AbortController();
-      const timer = window.setTimeout(() => ctrl.abort(), 6000);
+      const timer = window.setTimeout(() => ctrl.abort(), RELAY_OPEN_MS);
       const res = await fetch(`${relay.replace(/^ws/, "http")}/health`, { signal: ctrl.signal });
       window.clearTimeout(timer);
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean };
-      if (res.ok && body?.ok) return { ok: true, ms: Math.round(performance.now() - t0), via: "relay" };
+      if (res.ok && body?.ok) return { ok: true, ms: Math.round(performance.now() - t0), via: "relay", links: 1 };
     } catch {
       /* fall back to the broker check below */
     }
   }
+  // the mesh is only as good as the fastest broker, so probe them all at once
+  const results = await Promise.all(BROKERS.map((url) => probeBroker(url)));
+  const alive = results.filter((r) => r.ok);
+  return {
+    ok: alive.length > 0,
+    ms: alive.length ? Math.min(...alive.map((r) => r.ms)) : Math.round(performance.now() - t0),
+    via: "mesh",
+    links: alive.length,
+  };
+}
+
+function probeBroker(url: string): Promise<{ ok: boolean; ms: number }> {
   return new Promise((resolve) => {
+    const t0 = performance.now();
     let done = false;
     const finish = (ok: boolean) => {
       if (done) return;
       done = true;
-      resolve({ ok, ms: Math.round(performance.now() - t0), via: "broker" });
+      resolve({ ok, ms: Math.round(performance.now() - t0) });
     };
     try {
-      const ws = new WebSocket(broker, "mqtt");
+      // mqtt.js is already in the bundle and speaks the broker handshake
+      const client = mqtt.connect(url, {
+        clientId: `raven_probe_${Math.random().toString(16).slice(2, 10)}`,
+        clean: true,
+        connectTimeout: BROKER_OPEN_MS,
+        reconnectPeriod: 0,
+        protocolVersion: 4,
+      });
       const timer = window.setTimeout(() => {
         try {
-          ws.close();
+          client.end(true);
         } catch {
           /* ignore */
         }
         finish(false);
-      }, 6000);
-      ws.onopen = () => {
+      }, BROKER_OPEN_MS);
+      client.on("connect", () => {
         window.clearTimeout(timer);
         try {
-          ws.close();
+          client.end(true);
         } catch {
           /* ignore */
         }
         finish(true);
-      };
-      ws.onerror = () => {
+      });
+      client.on("error", () => {
         window.clearTimeout(timer);
+        try {
+          client.end(true);
+        } catch {
+          /* ignore */
+        }
         finish(false);
-      };
+      });
     } catch {
       finish(false);
     }
@@ -174,9 +214,16 @@ export class NetSession {
   onStart: ((cfg: MatchConfig) => void) | null = null;
   onPeerGone: ((id: string) => void) | null = null;
 
-  private client: MqttClient | null = null;
+  /** every broker we are joined to, so packets reach the room even if one dies */
+  private clients = new Map<string, MqttClient>();
+  private active = new Set<string>();
+  private retries = new Set<number>();
+  private seen = new Map<string, number>();
+  private readySent = false;
+  private seq = 0;
+  /** bumped by reset() so late timers from an old room cannot touch a new one */
+  private gen = 0;
   private ws: WebSocket | null = null;
-  private fallbackTimer = 0;
   private brokers: string[];
   private topic = "";
   private subs = new Set<() => void>();
@@ -235,154 +282,200 @@ export class NetSession {
   /* ---------------------------------------------------------------- */
   /* socket                                                            */
   /* ---------------------------------------------------------------- */
-  /** try the private relay first, then the public brokers */
+  /** a configured relay is used on its own; otherwise we join every broker */
   private openSocket(onReady: () => void) {
     const relay = relayBaseUrl();
     if (relay) {
-      const base = relay.replace(/^http/, "ws");
-      const url = `${base}/room/${this.code}`;
-      this.broker = relay;
-      let opened = false;
-      try {
-        const ws = new WebSocket(url);
-        this.ws = ws;
-        const timer = window.setTimeout(() => {
-          if (opened) return;
-          try {
-            ws.close();
-          } catch {
-            /* ignore */
-          }
-          this.ws = null;
-          this.openMqtt(onReady);
-        }, 6000);
-        ws.onopen = () => {
-          opened = true;
-          window.clearTimeout(timer);
-          this.live = true;
-          this.broker = relay;
-          onReady();
-        };
-        ws.onmessage = (ev) => {
-          try {
-            this.handleData(JSON.parse(String(ev.data)) as NetMsg);
-          } catch {
-            /* ignore malformed packets */
-          }
-        };
-        const down = () => {
-          if (!opened) {
-            window.clearTimeout(timer);
-            this.ws = null;
-            this.openMqtt(onReady);
-            return;
-          }
-          if (this.phase === "lobby" || this.phase === "connecting") this.fail("network");
-        };
-        ws.onerror = down;
-        ws.onclose = down;
-        return;
-      } catch {
-        this.ws = null;
-      }
+      this.openRelay(relay, onReady);
+      return;
     }
-    this.openMqtt(onReady);
+    this.openMesh(onReady);
   }
 
-  private openMqtt(onReady: () => void) {
+  /** the relay already fans out to the whole room, so it needs no company */
+  private openRelay(relay: string, onReady: () => void) {
+    const base = relay.replace(/^http/, "ws");
+    const url = `${base}/room/${this.code}`;
+    const gen = this.gen;
+    let opened = false;
+    try {
+      const ws = new WebSocket(url);
+      this.ws = ws;
+      const timer = window.setTimeout(() => {
+        if (opened || gen !== this.gen) return;
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+        this.ws = null;
+        this.openMesh(onReady);
+      }, RELAY_OPEN_MS);
+      ws.onopen = () => {
+        if (gen !== this.gen) return;
+        opened = true;
+        window.clearTimeout(timer);
+        this.live = true;
+        this.broker = relay;
+        onReady();
+      };
+      ws.onmessage = (ev) => {
+        if (gen === this.gen) this.handleWire(String(ev.data));
+      };
+      const down = () => {
+        if (gen !== this.gen) return;
+        if (!opened) {
+          window.clearTimeout(timer);
+          this.ws = null;
+          this.openMesh(onReady);
+          return;
+        }
+        if (this.phase === "lobby" || this.phase === "connecting") this.fail("network");
+      };
+      ws.onerror = down;
+      ws.onclose = down;
+      return;
+    } catch {
+      this.ws = null;
+    }
+    this.openMesh(onReady);
+  }
+
+  /**
+   * Public brokers are best-effort, so we join all of them at once and mirror
+   * every packet: one that is down, slow or blocked by the player's network
+   * simply drops out of the mesh and the match never notices. Every packet
+   * carries (sender, sequence), so the copies that arrive from the other
+   * brokers are handled once and thrown away.
+   */
+  private openMesh(onReady: () => void) {
     this.topic = TOPIC_PREFIX + this.code;
-    let idx = 0;
+    this.readySent = false;
+    for (const url of this.brokers.slice(0, MAX_BROKERS)) this.attachBroker(url, onReady, 0);
+  }
 
-    const attempt = () => {
-      if (this.phase === "idle" || this.phase === "closed") return;
-      const url = this.brokers[idx];
-      if (!url) {
-        this.fail("network");
-        return;
-      }
-      this.broker = url;
-      let connected = false;
-      let client: MqttClient;
+  private attachBroker(url: string, onReady: () => void, attempt: number) {
+    const gen = this.gen;
+    if (this.phase === "idle" || this.phase === "closed" || this.clients.has(url)) return;
+    let client: MqttClient;
+    try {
+      client = mqtt.connect(url, {
+        clientId: `raven_${this.self.id}_${Math.random().toString(16).slice(2, 10)}`,
+        clean: true,
+        keepalive: 30,
+        connectTimeout: BROKER_OPEN_MS,
+        reconnectPeriod: 0, // retries are ours, so a dead broker never stalls the room
+        protocolVersion: 4,
+      });
+    } catch {
+      return;
+    }
+    this.clients.set(url, client);
+    let ready = false;
+
+    const later = () => {
+      if (gen !== this.gen) return;
+      this.clients.delete(url);
       try {
-        client = mqtt.connect(url, {
-          clientId: `raven_${this.self.id}_${Math.random().toString(16).slice(2, 8)}`,
-          clean: true,
-          keepalive: 30,
-          connectTimeout: 7000,
-          reconnectPeriod: 0, // we handle retries ourselves so we can switch brokers
-          protocolVersion: 4,
-        });
+        client.end(true);
       } catch {
-        idx += 1;
-        attempt();
-        return;
+        /* ignore */
       }
-      this.client = client;
-      const watchdog = window.setTimeout(() => {
-        if (connected) return;
-        try {
-          client.end(true);
-        } catch {
-          /* ignore */
-        }
-        idx += 1;
-        attempt();
-      }, 8000);
-
-      client.on("connect", () => {
-        connected = true;
-        window.clearTimeout(watchdog);
-        window.clearTimeout(this.openTimer);
-        client.subscribe(this.topic, { qos: 0 }, (err) => {
-          if (err) {
-            this.fail("network");
-            return;
-          }
-          this.live = true;
-          onReady();
-        });
-      });
-      client.on("message", (_topic, payload) => {
-        try {
-          this.handleData(JSON.parse(payload.toString()) as NetMsg);
-        } catch {
-          /* ignore malformed packets */
-        }
-      });
-      client.on("error", () => {
-        if (connected || this.live) return;
-        window.clearTimeout(watchdog);
-        // fall through to the next broker
-        try {
-          client.end(true);
-        } catch {
-          /* ignore */
-        }
-        idx += 1;
-        attempt();
-      });
+      if (attempt >= MAX_RETRY || this.phase === "idle" || this.phase === "closed") return;
+      const timer = window.setTimeout(() => {
+        this.retries.delete(timer);
+        if (gen !== this.gen) return;
+        this.attachBroker(url, onReady, attempt + 1);
+      }, RETRY_MS);
+      this.retries.add(timer);
     };
 
-    attempt();
+    client.on("connect", () => {
+      if (gen !== this.gen) return;
+      client.subscribe(this.topic, { qos: 0 }, (err) => {
+        if (gen !== this.gen) return;
+        if (err) {
+          later();
+          return;
+        }
+        ready = true;
+        this.active.add(url);
+        if (!this.broker) this.broker = url;
+        if (!this.readySent) {
+          this.readySent = true;
+          this.live = true;
+          window.clearTimeout(this.openTimer);
+          onReady();
+        }
+      });
+    });
+    client.on("message", (_topic, payload) => {
+      if (gen === this.gen) this.handleWire(payload.toString());
+    });
+    client.on("error", () => {
+      if (!ready) later();
+    });
+    client.on("close", () => {
+      this.active.delete(url);
+      ready = false;
+      later();
+    });
+  }
+
+  /** single entry point for relay frames and broker payloads, de-duplicated */
+  private handleWire(raw: string) {
+    let msg: NetMsg;
+    try {
+      msg = JSON.parse(raw) as NetMsg;
+    } catch {
+      return;
+    }
+    const from = (msg as { f?: string }).f ?? "";
+    const seq = (msg as { s?: number }).s;
+    if (from && typeof seq === "number") {
+      const key = `${from}#${seq}`;
+      if (this.seen.has(key)) return;
+      const now = Date.now();
+      this.seen.set(key, now);
+      if (this.seen.size > 600) {
+        this.seen.forEach((at, k) => {
+          if (now - at > 4000) this.seen.delete(k);
+        });
+      }
+    }
+    this.handleData(msg);
   }
 
   private publish(msg: NetMsg) {
     if (!this.live) return;
-    try {
-      if (this.ws && this.ws.readyState === 1) {
-        this.ws.send(JSON.stringify(msg));
-        return;
+    const out = { ...msg, f: (msg as { f?: string }).f || this.self.id, s: ++this.seq };
+    const data = JSON.stringify(out);
+    if (this.ws && this.ws.readyState === 1) {
+      try {
+        this.ws.send(data);
+      } catch {
+        /* ignore */
       }
-      const c = this.client;
-      if (c) c.publish(this.topic, JSON.stringify(msg), { qos: 0, retain: false });
-    } catch {
-      /* ignore */
+      return;
     }
+    this.clients.forEach((client, url) => {
+      if (!this.active.has(url)) return;
+      try {
+        client.publish(this.topic, data, { qos: 0, retain: false });
+      } catch {
+        /* ignore */
+      }
+    });
   }
 
-  /** "relay" or "broker" – shown in the online screen */
-  get transport(): "relay" | "broker" {
-    return this.ws ? "relay" : "broker";
+  /** which pipe the room uses right now */
+  get transport(): "relay" | "mesh" {
+    return this.ws ? "relay" : "mesh";
+  }
+
+  /** how many brokers we are currently joined to (1..MAX_BROKERS) */
+  get links(): number {
+    return this.active.size;
   }
 
   private startHeartbeat() {
@@ -590,16 +683,24 @@ export class NetSession {
   }
 
   reset() {
+    this.gen += 1;
     window.clearTimeout(this.joinTimer);
     window.clearTimeout(this.openTimer);
     window.clearInterval(this.hbTimer);
-    if (this.client) {
+    this.clients.forEach((client) => {
       try {
-        this.client.end(true);
+        client.end(true);
       } catch {
         /* ignore */
       }
-    }
+    });
+    this.clients.clear();
+    this.active.clear();
+    this.retries.forEach((id) => window.clearTimeout(id));
+    this.retries.clear();
+    this.seen.clear();
+    this.readySent = false;
+    this.broker = "";
     if (this.ws) {
       try {
         this.ws.close();
@@ -608,8 +709,6 @@ export class NetSession {
       }
     }
     this.ws = null;
-    window.clearTimeout(this.fallbackTimer);
-    this.client = null;
     this.live = false;
     this.topic = "";
     this.peers.clear();

@@ -10,7 +10,6 @@ import {
   DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
   type Difficulty, type Quality,
 } from "./storage";
-import { setRelayBaseUrl } from "./net";
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 
@@ -133,19 +132,6 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
               value={s.quality}
               options={[{ v: "low", label: t("set.quality.low") }, { v: "medium", label: t("set.quality.med") }, { v: "high", label: t("set.quality.high") }]}
               onChange={(v) => updateSettings({ quality: v })}
-            />
-          </Row>
-          <Row label={t("set.relay")} hint={t("set.relayHint")}>
-            <input
-              value={save.relayUrl}
-              placeholder="https://raven-relay.you.workers.dev"
-              dir="ltr"
-              onChange={(e) => {
-                const v = e.target.value.trim();
-                updateSave({ relayUrl: v });
-                setRelayBaseUrl(v);
-              }}
-              className="w-52 rounded-lg border-2 border-white/20 bg-black/50 px-2 py-1 text-[11px] font-bold text-white outline-none focus:border-[#ffb12e]"
             />
           </Row>
           <Row label={t("set.vivid")} hint={t("set.vividHint")}>
