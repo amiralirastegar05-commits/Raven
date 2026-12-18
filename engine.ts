@@ -286,6 +286,7 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = def.exposure;
+    const vivid = cfg.settings.vivid !== false;
     this.renderer.shadowMap.enabled = q !== "low";
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const cv = this.renderer.domElement;
@@ -300,13 +301,13 @@ export class Engine {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envTex = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = this.envTex;
-    this.scene.environmentIntensity = def.envIntensity;
+    this.scene.environmentIntensity = def.envIntensity * (vivid ? 1.15 : 1);
     this.scene.background = new THREE.Color(def.sky[1]);
     this.scene.fog = new THREE.Fog(def.fog, def.fogNear, def.fogFar);
 
-    this.scene.add(new THREE.HemisphereLight(def.hemi.sky, def.hemi.ground, def.hemi.intensity));
+    this.scene.add(new THREE.HemisphereLight(def.hemi.sky, def.hemi.ground, def.hemi.intensity * (vivid ? 1.12 : 1)));
     this.sunDir = new THREE.Vector3(...def.sun.dir).normalize();
-    this.sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity);
+    this.sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity * (vivid ? 1.08 : 1));
     this.sun.castShadow = q !== "low";
     const ms = q === "high" ? 2048 : 1024;
     this.sun.shadow.mapSize.set(ms, ms);
@@ -569,6 +570,24 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* main loop                                                        */
   /* ---------------------------------------------------------------- */
+  /** "vivid" colour grade – punchy saturation like a stylised poster */
+  private vividState: boolean | null = null;
+
+  private applyGrade() {
+    const vivid = this.cfg.settings.vivid !== false;
+    if (vivid === this.vividState) return;
+    this.vividState = vivid;
+    const cv = this.renderer.domElement;
+    // the CSS filter is skipped on the "low" preset to protect the frame rate;
+    // tone mapping + the palette boost still give the same look there
+    const cheap = this.cfg.settings.quality === "low";
+    cv.style.filter = vivid && !cheap ? "saturate(1.38) contrast(1.07) brightness(1.04)" : "";
+    // Neutral tone mapping keeps the punch that ACES washes out
+    this.renderer.toneMapping = vivid ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = this.cfg.map.exposure * (vivid ? 1.1 : 1);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
@@ -585,6 +604,7 @@ export class Engine {
       this.fpsFrames = 0;
     }
     if (!this.paused) this.update(dt);
+    this.applyGrade();
     this.renderer.render(this.scene, this.camera);
   };
 

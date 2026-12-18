@@ -134,6 +134,9 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
               onChange={(v) => updateSettings({ quality: v })}
             />
           </Row>
+          <Row label={t("set.vivid")} hint={t("set.vividHint")}>
+            <Toggle on={s.vivid !== false} onChange={(v) => updateSettings({ vivid: v })} />
+          </Row>
           <Row label={t("set.showFps")}>
             <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
           </Row>

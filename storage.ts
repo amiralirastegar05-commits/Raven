@@ -14,6 +14,8 @@ export interface Settings {
   aimAssist: boolean;
   ambient: boolean;
   showFps: boolean;
+  /** punchy saturated colour grade */
+  vivid: boolean;
 }
 
 export interface Stats {
@@ -78,6 +80,7 @@ function defaults(): SaveData {
       aimAssist: true,
       ambient: true,
       showFps: false,
+      vivid: true,
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
   };

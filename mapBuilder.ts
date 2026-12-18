@@ -51,6 +51,53 @@ interface TexSet {
   emissive?: THREE.CanvasTexture;
 }
 
+/** push a hex colour a little towards a saturated, bright cartoon palette */
+export function boostHex(hex: string, satMul = 1.22, lightMul = 1.06): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const int = parseInt(m[1], 16);
+  let r = ((int >> 16) & 255) / 255;
+  let g = ((int >> 8) & 255) / 255;
+  let b = (int & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  // neutral greys stay neutral, everything else gets punchier but never darker
+  const s2 = s < 0.05 ? s : Math.min(1, s * satMul);
+  const l2 = Math.min(1, l * lightMul);
+  const hue2rgb = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  let r2 = l2;
+  let g2 = l2;
+  let b2 = l2;
+  if (s2 > 0) {
+    const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2;
+    const p = 2 * l2 - q;
+    r2 = hue2rgb(p, q, h + 1 / 3);
+    g2 = hue2rgb(p, q, h);
+    b2 = hue2rgb(p, q, h - 1 / 3);
+  }
+  const to = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  return `#${((1 << 24) + (to(r2) << 16) + (to(g2) << 8) + to(b2)).toString(16).slice(1)}`;
+}
+
 function mkTex(size: number, draw: (c: CanvasRenderingContext2D, s: number) => void): THREE.CanvasTexture {
   const cv = document.createElement("canvas");
   cv.width = cv.height = size;
@@ -249,7 +296,10 @@ export class MapBuilder {
   }
 
   mat(name: string, spec: MatSpec) {
-    this.mats[name] = spec;
+    // every map shares one palette pass: a touch more saturation + brightness
+    this.mats[name] = spec.tex === "none" && spec.emissive
+      ? spec
+      : { ...spec, color: boostHex(spec.color) };
   }
 
   /** (x,z) is the centre, y is the BOTTOM of the box */
