@@ -290,6 +290,14 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
           </div>
         ))}
         {save.settings.showFps && <div className="rounded bg-black/50 px-1.5 text-[10px] font-bold text-green-300">{hud.fps} FPS</div>}
+        {hud.ping > 0 && (
+          <div
+            className="rounded bg-black/50 px-1.5 text-[10px] font-bold"
+            style={{ color: hud.ping < 90 ? "#86efac" : hud.ping < 200 ? "#fde68a" : "#fca5a5" }}
+          >
+            {hud.ping} ms
+          </div>
+        )}
       </div>
 
       {/* health + xp */}
@@ -625,7 +633,18 @@ export default function GameScreen({
           settings: s.settings,
           weapon: s.weapon,
           cb,
-          net: net ? { selfId: net.selfId, others: net.others, send: (msg) => net.sendGame(msg) } : undefined,
+          net: net
+            ? {
+                selfId: net.selfId,
+                others: net.others,
+                send: (msg) => net.sendGame(msg),
+                ping: () => {
+                  let worst = 0;
+                  net.pings.forEach((ms) => (worst = Math.max(worst, ms)));
+                  return worst || net.ping;
+                },
+              }
+            : undefined,
         });
         engine.setOverlayEls(scopeRef.current, hipRef.current);
         (window as unknown as { __bs?: Engine }).__bs = engine; // debug handle

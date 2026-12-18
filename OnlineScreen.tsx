@@ -5,7 +5,7 @@ import { getSkin, RARITY_COLOR } from "./skins";
 import { updateSave, useSave } from "./storage";
 import { useT } from "./i18n";
 import { sfx } from "./audio";
-import { probeServer, useNetSession, type MatchConfig, type NetSession } from "./net";
+import { probeServer, relayBaseUrl, useNetSession, type MatchConfig, type NetSession } from "./net";
 
 const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyText: string }) => {
   const [copied, setCopied] = useState(false);
@@ -65,7 +65,7 @@ export default function OnlineScreen({
       return "";
     }
   });
-  const [probe, setProbe] = useState<null | { ok: boolean; ms: number } | "busy">(null);
+  const [probe, setProbe] = useState<null | { ok: boolean; ms: number; via?: string } | "busy">(null);
   const [shared, setShared] = useState(false);
 
   const runProbe = async () => {
@@ -208,11 +208,15 @@ export default function OnlineScreen({
               </button>
               {probe && probe !== "busy" && (
                 <span className={`rounded-lg px-2 py-1 text-[12px] font-extrabold ${probe.ok ? "bg-[#22c55e]/20 text-[#86efac]" : "bg-red-500/20 text-red-200"}`}>
-                  {probe.ok ? `✔ ${t("net.testOk", { ms: probe.ms })}` : `✖ ${t("net.testFail")}`}
+                  {probe.ok
+                    ? `✔ ${t("net.testOk", { ms: probe.ms })}${probe.via === "relay" ? " · relay" : ""}`
+                    : `✖ ${t("net.testFail")}`}
                 </span>
               )}
             </div>
-            <div className="text-center text-[11px] font-bold text-white/40">{t("net.viaServer")}</div>
+            <div className="text-center text-[11px] font-bold text-white/40">
+              {relayBaseUrl() ? t("net.viaRelay") : t("net.viaServer")}
+            </div>
             <div className="text-center text-[11px] font-bold text-white/40">{t("net.botsOff")}</div>
           </div>
         ) : busy ? (
@@ -245,7 +249,12 @@ export default function OnlineScreen({
             )}
 
             <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-widest text-white/50">
-              <span>{t("net.players")} · {net.players.length}/4</span>
+              <span>
+                {t("net.players")} · {net.players.length}/4
+                <span className="ms-1.5 rounded bg-black/40 px-1 py-0.5 text-[10px] text-[#7dd3fc]">
+                  {net.transport === "relay" ? "relay" : "mqtt"}
+                </span>
+              </span>
               {net.isHost && <span className="text-[#86efac]">{t("net.waiting")}</span>}
             </div>
 
