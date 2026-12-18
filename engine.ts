@@ -39,6 +39,8 @@ export interface HudState {
   charge: number; // 0..1 hold-to-zoom charge
   protect: boolean;
   fps: number;
+  /** round-trip time of the worst online peer, 0 when offline */
+  ping: number;
 }
 
 export interface FeedEntry {
@@ -91,6 +93,8 @@ export interface NetHooks {
   selfId: string;
   others: NetPlayerInfo[];
   send: (msg: GameMsg) => void;
+  /** current round-trip time in ms (online only) */
+  ping?: () => number;
 }
 
 export interface EngineConfig {
@@ -215,6 +219,8 @@ export class Engine {
 
   fighters: Fighter[] = [];
   netPlayers = new Map<string, Fighter>();
+  /** recent state samples per remote player, used to smooth out latency */
+  private remoteTrail = new Map<string, { t: number; x: number; y: number; z: number; yaw: number; pitch: number }[]>();
   private netT = 0;
   player: Fighter;
   skill = SKILL.normal;
@@ -635,6 +641,7 @@ export class Engine {
     }
 
     this.updatePlayer(dt);
+    if (this.netPlayers.size) this.interpolateRemotes();
     for (const f of this.fighters) if (!f.isPlayer && !f.remoteId) this.updateBot(f, dt);
     if (this.cfg.net) this.netTick(dt);
     this.syncCharacters(dt);
@@ -649,6 +656,36 @@ export class Engine {
       this.hudT = 0.1;
       this.cb.onHud(this.hudState());
     }
+  }
+
+  /** render remote players ~110 ms in the past, lerping between samples */
+  private interpolateRemotes() {
+    const now = performance.now();
+    const delay = 110;
+    const target = now - delay;
+    this.netPlayers.forEach((f, id) => {
+      const trail = this.remoteTrail.get(id);
+      if (!trail || trail.length < 2) return;
+      while (trail.length > 2 && now - trail[0].t > 2000) trail.shift();
+      let a = trail[0];
+      let b = trail[trail.length - 1];
+      for (let i = 0; i < trail.length - 1; i++) {
+        if (trail[i].t <= target && trail[i + 1].t >= target) {
+          a = trail[i];
+          b = trail[i + 1];
+          break;
+        }
+      }
+      const span = b.t - a.t;
+      const k = span > 1 ? clamp((target - a.t) / span, 0, 1) : 1;
+      f.pos.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
+      // shortest way round for the yaw
+      let dy = b.yaw - a.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      f.yaw = a.yaw + dy * k;
+      f.pitch = a.pitch + (b.pitch - a.pitch) * k;
+    });
   }
 
   private updateSun() {
@@ -1047,10 +1084,19 @@ export class Engine {
   applyRemoteState(id: string, m: Extract<GameMsg, { t: "st" }>) {
     const f = this.netPlayers.get(id);
     if (!f) return;
-    f.pos.set(m.x, m.y, m.z);
+    // buffer the sample: the render position is interpolated a little in the
+    // past so a 150 ms link stops teleporting between packets
+    let trail = this.remoteTrail.get(id);
+    if (!trail) this.remoteTrail.set(id, (trail = []));
+    trail.push({ t: performance.now(), x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch });
+    if (trail.length > 24) trail.shift();
+    if (trail.length === 1 || Math.hypot(f.pos.x - m.x, f.pos.z - m.z) > 6) {
+      // first packet or a respawn: no point smoothing a teleport
+      f.pos.set(m.x, m.y, m.z);
+      f.yaw = m.yaw;
+      f.pitch = m.pitch;
+    }
     f.vel.set(m.vx, 0, m.vz);
-    f.yaw = m.yaw;
-    f.pitch = m.pitch;
     f.onGround = true;
     if (m.a) {
       if (!f.alive) {
@@ -1401,6 +1447,7 @@ export class Engine {
       charge: this.fire.held && !this.fire.zoomed ? clamp(this.fire.t / ZOOM_DELAY, 0, 1) : this.fire.zoomed ? 1 : 0,
       protect: this.time < p.protectUntil && p.alive,
       fps: this.fps,
+      ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
     };
   }
 

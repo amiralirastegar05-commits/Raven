@@ -1,10 +1,12 @@
 /**
  * Wi-Fi / online duel networking.
  *
- * Transport: MQTT over WebSocket on a public broker (no account, no quotas).
- * Every room is a topic named after the short room code, so the host and the
- * guests only need any internet connection — no NAT traversal, no signalling
- * server and no third-party app backend.
+ * Transport, in order of preference:
+ *   1. the private relay (Cloudflare Worker + Durable Object, see /relay) when
+ *      the player pasted its URL in the settings — lowest latency, no quota
+ *   2. public MQTT brokers over WebSocket as a zero-setup fallback
+ * Every room is addressed by the short room code, so the host and the guests
+ * only need an internet connection — no NAT traversal and no accounts.
  *
  * Because a public broker has no presence API we keep a small heartbeat:
  * every client publishes a "hb" packet every 2 s, the host turns the peers it
@@ -12,6 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import mqtt, { type MqttClient } from "mqtt";
+import { getSave } from "./storage";
 
 export type NetPlayerInfo = { id: string; name: string; skin: string };
 
@@ -30,7 +33,8 @@ export type GameMsg =
 /** lobby traffic */
 export type CtrlMsg =
   | { t: "hello"; info: NetPlayerInfo; role: NetRole }
-  | { t: "hb"; id: string; name: string; skin: string; role: NetRole }
+  | { t: "hb"; id: string; name: string; skin: string; role: NetRole; ts?: number }
+  | { t: "pong"; to: string; ts: number; id: string }
   | { t: "roster"; players: NetPlayerInfo[] }
   | { t: "start"; map: string; duration: number; players: NetPlayerInfo[] }
   | { t: "bye"; id: string };
@@ -56,6 +60,37 @@ export const BROKERS = [
 ];
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** trims a pasted url and adds the scheme when the player forgot it */
+function cleanRelay(url: string): string {
+  const v = url.trim().replace(/\/+$/, "");
+  if (!v) return "";
+  if (/^(https?|wss?):\/\//i.test(v)) return v;
+  return "https://" + v;
+}
+
+/** the private relay base url: ?relay=… wins, then the saved setting */
+export function relayBaseUrl(): string {
+  try {
+    const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("relay") : null;
+    if (q) return cleanRelay(q);
+    const saved = localStorage.getItem(RELAY_KEY) || getSave().relayUrl;
+    if (saved) return cleanRelay(saved);
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+export const RELAY_KEY = "raven.relay.url";
+
+export function setRelayBaseUrl(url: string) {
+  try {
+    if (cleanRelay(url)) localStorage.setItem(RELAY_KEY, cleanRelay(url));
+    else localStorage.removeItem(RELAY_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 const TOPIC_PREFIX = "raven-arena/v1/room/";
 const MAX_PLAYERS = 4;
 const HB_MS = 2000;
@@ -71,14 +106,27 @@ const randCode = (n = 5) => {
 };
 
 /** quick reachability probe used by the "test connection" button */
-export async function probeServer(broker = BROKERS[0]): Promise<{ ok: boolean; ms: number }> {
+export async function probeServer(broker = BROKERS[0]): Promise<{ ok: boolean; ms: number; via: "relay" | "broker" }> {
   const t0 = performance.now();
+  const relay = relayBaseUrl();
+  if (relay) {
+    try {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(`${relay.replace(/^ws/, "http")}/health`, { signal: ctrl.signal });
+      window.clearTimeout(timer);
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean };
+      if (res.ok && body?.ok) return { ok: true, ms: Math.round(performance.now() - t0), via: "relay" };
+    } catch {
+      /* fall back to the broker check below */
+    }
+  }
   return new Promise((resolve) => {
     let done = false;
     const finish = (ok: boolean) => {
       if (done) return;
       done = true;
-      resolve({ ok, ms: Math.round(performance.now() - t0) });
+      resolve({ ok, ms: Math.round(performance.now() - t0), via: "broker" });
     };
     try {
       const ws = new WebSocket(broker, "mqtt");
@@ -127,6 +175,8 @@ export class NetSession {
   onPeerGone: ((id: string) => void) | null = null;
 
   private client: MqttClient | null = null;
+  private ws: WebSocket | null = null;
+  private fallbackTimer = 0;
   private brokers: string[];
   private topic = "";
   private subs = new Set<() => void>();
@@ -136,6 +186,9 @@ export class NetSession {
   private openTimer = 0;
   private startSeen = false;
   private lastState: { x: number; y: number; z: number; yaw: number; pitch: number; at: number } | null = null;
+  /** round-trip time in ms per peer, plus the worst one for the HUD */
+  pings = new Map<string, number>();
+  ping = 0;
 
   constructor(brokers: string[] = BROKERS) {
     this.brokers = brokers.length ? brokers : BROKERS;
@@ -182,7 +235,61 @@ export class NetSession {
   /* ---------------------------------------------------------------- */
   /* socket                                                            */
   /* ---------------------------------------------------------------- */
+  /** try the private relay first, then the public brokers */
   private openSocket(onReady: () => void) {
+    const relay = relayBaseUrl();
+    if (relay) {
+      const base = relay.replace(/^http/, "ws");
+      const url = `${base}/room/${this.code}`;
+      this.broker = relay;
+      let opened = false;
+      try {
+        const ws = new WebSocket(url);
+        this.ws = ws;
+        const timer = window.setTimeout(() => {
+          if (opened) return;
+          try {
+            ws.close();
+          } catch {
+            /* ignore */
+          }
+          this.ws = null;
+          this.openMqtt(onReady);
+        }, 6000);
+        ws.onopen = () => {
+          opened = true;
+          window.clearTimeout(timer);
+          this.live = true;
+          this.broker = relay;
+          onReady();
+        };
+        ws.onmessage = (ev) => {
+          try {
+            this.handleData(JSON.parse(String(ev.data)) as NetMsg);
+          } catch {
+            /* ignore malformed packets */
+          }
+        };
+        const down = () => {
+          if (!opened) {
+            window.clearTimeout(timer);
+            this.ws = null;
+            this.openMqtt(onReady);
+            return;
+          }
+          if (this.phase === "lobby" || this.phase === "connecting") this.fail("network");
+        };
+        ws.onerror = down;
+        ws.onclose = down;
+        return;
+      } catch {
+        this.ws = null;
+      }
+    }
+    this.openMqtt(onReady);
+  }
+
+  private openMqtt(onReady: () => void) {
     this.topic = TOPIC_PREFIX + this.code;
     let idx = 0;
 
@@ -260,19 +367,28 @@ export class NetSession {
   }
 
   private publish(msg: NetMsg) {
-    const c = this.client;
-    if (!c || !this.live) return;
+    if (!this.live) return;
     try {
-      c.publish(this.topic, JSON.stringify(msg), { qos: 0, retain: false });
+      if (this.ws && this.ws.readyState === 1) {
+        this.ws.send(JSON.stringify(msg));
+        return;
+      }
+      const c = this.client;
+      if (c) c.publish(this.topic, JSON.stringify(msg), { qos: 0, retain: false });
     } catch {
       /* ignore */
     }
   }
 
+  /** "relay" or "broker" – shown in the online screen */
+  get transport(): "relay" | "broker" {
+    return this.ws ? "relay" : "broker";
+  }
+
   private startHeartbeat() {
     window.clearInterval(this.hbTimer);
     const beat = () => {
-      this.publish({ t: "hb", id: this.self.id, name: this.self.name, skin: this.self.skin, role: this.role });
+      this.publish({ t: "hb", id: this.self.id, name: this.self.name, skin: this.self.skin, role: this.role, ts: Date.now() });
       this.prunePeers();
     };
     beat();
@@ -366,6 +482,8 @@ export class NetSession {
       const info = msg.t === "hb" ? { id: msg.id, name: msg.name, skin: msg.skin, role: msg.role } : { ...msg.info, role: msg.role };
       if (!info.id || info.id === this.self.id) return;
       this.peers.set(info.id, { id: info.id, name: info.name || "Player", skin: info.skin || "rookie", role: info.role, seen: Date.now() });
+      const ts = (msg as { ts?: number }).ts;
+      if (typeof ts === "number") this.publish({ t: "pong", to: info.id, ts, id: this.self.id });
       if (this.role === "host") this.pushRoster();
       else if (info.role === "host") {
         window.clearTimeout(this.joinTimer);
@@ -398,6 +516,20 @@ export class NetSession {
       this.phase = "lobby";
       this.notify();
       this.onStart?.({ map: msg.map, duration: msg.duration, players: msg.players });
+      return;
+    }
+
+    if (msg.t === "pong") {
+      if (msg.to === this.self.id && typeof msg.ts === "number") {
+        const ms = Math.max(0, Math.min(9999, Date.now() - msg.ts));
+        if (msg.id && msg.id !== this.self.id) this.pings.set(msg.id, Math.round(ms));
+        this.ping = Math.round(ms);
+      }
+      return;
+    }
+
+    if ((msg as unknown as { t: string }).t === "full") {
+      this.fail("full");
       return;
     }
 
@@ -468,6 +600,15 @@ export class NetSession {
         /* ignore */
       }
     }
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.ws = null;
+    window.clearTimeout(this.fallbackTimer);
     this.client = null;
     this.live = false;
     this.topic = "";

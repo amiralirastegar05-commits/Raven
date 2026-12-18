@@ -43,6 +43,8 @@ export interface SaveData {
   lang: Lang;
   /** true once the player picked a language manually */
   langSet: boolean;
+  /** private relay base url (Cloudflare Worker); empty = public MQTT brokers */
+  relayUrl: string;
   botCount: number;
   lastDaily: number;
   /** creator-channel rewards already claimed: id -> timestamp */
@@ -68,6 +70,7 @@ function defaults(): SaveData {
     weapons: [...FREE_WEAPONS],
     lang: "en",
     langSet: false,
+    relayUrl: "",
     botCount: 7,
     lastDaily: 0,
     channels: {},
