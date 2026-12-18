@@ -4,11 +4,12 @@ import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, Ic
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
+import { FINISHES } from "./finishes";
 import AdminPanel from "./AdminPanel";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
+  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, resetSettings, setFinish, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
   type Difficulty, type Quality,
 } from "./storage";
 import { sfx } from "./audio";
@@ -85,6 +86,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   const s = save.settings;
   const [name, setName] = useState(save.name);
   const [confirm, setConfirm] = useState(false);
+  const [resetS, setResetS] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       {!compact && (
@@ -110,6 +112,9 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       </Row>
       <Row label={t("set.sensitivity")} hint={t("set.sensitivityHint")}>
         <Slider value={s.sensitivity} min={0.3} max={2.5} step={0.1} onChange={(v) => updateSettings({ sensitivity: v })} />
+      </Row>
+      <Row label={t("set.scopeSens")} hint={t("set.scopeSensHint")}>
+        <Slider value={s.scopeSens} min={0.4} max={1.8} step={0.1} onChange={(v) => updateSettings({ scopeSens: v })} />
       </Row>
       <Row label={t("set.volume")}>
         <Slider value={s.volume} min={0} max={1} step={0.1} onChange={(v) => { updateSettings({ volume: v }); sfx.setVolume(v); onVolume?.(v); }} />
@@ -169,6 +174,16 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
           </Row>
           <Row label={t("set.showFps")}>
             <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
+          </Row>
+          <Row label={t("set.resetSettings")} hint={t("set.resetSettingsHint")}>
+            {resetS ? (
+              <div className="flex gap-1">
+                <Btn variant="red" className="px-3 py-1 text-sm" onClick={() => { resetSettings(); setResetS(false); }}>{t("set.sure")}</Btn>
+                <Btn variant="dark" className="px-3 py-1 text-sm" onClick={() => setResetS(false)}>{t("set.no")}</Btn>
+              </div>
+            ) : (
+              <Btn variant="gray" className="px-3 py-1 text-sm" onClick={() => setResetS(true)}>{t("set.resetBtn")}</Btn>
+            )}
           </Row>
           <Row label={t("set.reset")} hint={t("set.resetHint")}>
             {confirm ? (
@@ -345,6 +360,32 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
                 >
                   <div className="font-display text-xl leading-none">{d.label}</div>
                   <div className="mt-0.5 text-[10px] font-bold uppercase text-white/55">{t(d.subKey)}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.mode")}</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["ffa", "tdm"] as const).map((m) => {
+              const on = (save.mode ?? "ffa") === m;
+              const col = m === "tdm" ? "#38bdf8" : "#ffb12e";
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => { sfx.click(); updateSave({ mode: m }); }}
+                  className="btn-3d rounded-xl border-[3px] py-1.5 text-center transition-all"
+                  style={{
+                    touchAction: "manipulation",
+                    borderColor: on ? col : "rgba(255,255,255,0.15)",
+                    background: on ? `${col}22` : "rgba(255,255,255,0.05)",
+                    boxShadow: on ? `0 0 18px ${col}66` : "none",
+                  }}
+                >
+                  <div className="font-display text-base leading-none" style={{ color: on ? col : "#fff" }}>
+                    {m === "tdm" ? `🔵🔴 ${t("setup.mode.tdm")}` : `⚔️ ${t("setup.mode.ffa")}`}
+                  </div>
+                  <div className="mt-0.5 text-[10px] font-bold uppercase text-white/55">{t(m === "tdm" ? "setup.mode.tdmHint" : "setup.mode.ffaHint")}</div>
                 </button>
               );
             })}
@@ -548,6 +589,27 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </Btn>
               )}
             </div>
+            {owned && (
+              <div className="mt-1.5">
+                <div className="mb-1 text-[10px] font-extrabold tracking-wide text-white/45">{t("weapons.finish")}</div>
+                <div className="flex flex-wrap justify-center gap-1">
+                  {FINISHES.map((f) => {
+                    const on = (save.finishes?.[w.id] ?? "stock") === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        onClick={() => { sfx.click(); setFinish(w.id, f.id); }}
+                        className={`h-6 rounded-md border px-1.5 text-[9px] font-extrabold uppercase tracking-wide text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] ${on ? "border-white ring-1 ring-white/60" : "border-white/20 opacity-80"}`}
+                        style={{ background: `linear-gradient(135deg, ${f.swatch[0]}, ${f.swatch[1]})` }}
+                        title={fa ? f.fa : f.name}
+                      >
+                        {fa ? f.fa : f.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
           </div>
         </div>

@@ -11,6 +11,8 @@ import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./sto
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
+import { applyFinish } from "./finishes";
+import { TEAM_SCORE_LIMIT, teamOf, type MatchMode } from "./teams";
 
 /* ------------------------------------------------------------------ */
 /* public types                                                        */
@@ -24,6 +26,8 @@ export interface ScoreRow {
   isPlayer: boolean;
   alive: boolean;
   streak: number;
+  /** team index in team deathmatch, -1 in free for all */
+  team: number;
 }
 
 export interface HudState {
@@ -43,6 +47,11 @@ export interface HudState {
   armor: number;
   /** grenades left */
   grenades: number;
+  mode: MatchMode;
+  /** my team index (-1 in free for all) */
+  myTeam: number;
+  /** [blue, red] kills */
+  teamKills: [number, number];
   fps: number;
   /** round-trip time of the worst online peer, 0 when offline */
   ping: number;
@@ -80,6 +89,10 @@ export interface MatchResult {
   xp: number;
   won: boolean;
   duration: number;
+  mode: MatchMode;
+  /** [blue, red] kills in team deathmatch */
+  teamKills: [number, number];
+  myTeam: number;
 }
 
 export interface EngineCallbacks {
@@ -116,6 +129,11 @@ export interface EngineConfig {
   cb: EngineCallbacks;
   /** set for networked duels: no bots, remote players instead */
   net?: NetHooks;
+  mode?: MatchMode;
+  /** my team in team deathmatch (0 blue, 1 red) */
+  team?: number;
+  /** cosmetic weapon finish id (see finishes.ts) */
+  finish?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -208,6 +226,10 @@ class Fighter {
   ai: BotAI | null = null;
   /** set for fighters driven by the network instead of local AI */
   remoteId: string | null = null;
+  /** 0 = blue, 1 = red, -1 = free for all */
+  team = -1;
+  /** coloured ring under the feet in team deathmatch */
+  teamRing: THREE.Mesh | null = null;
   constructor(public id: string, public name: string, public skin: SkinDef, public isPlayer: boolean) {}
 }
 
@@ -238,6 +260,7 @@ export class Engine {
   private netT = 0;
   player: Fighter;
   skill = SKILL.normal;
+  mode: MatchMode = "ffa";
   weapon: WeaponDef = getWeapon("awm");
   freePoints: { x: number; y: number; z: number }[] = [];
 
@@ -303,6 +326,7 @@ export class Engine {
     this.cb = cfg.cb;
     this.timeLeft = cfg.duration;
     this.skill = SKILL[cfg.difficulty] || SKILL.normal;
+    this.mode = cfg.mode === "tdm" ? "tdm" : "ffa";
     this.weapon = getWeapon(cfg.weapon);
     const q = cfg.settings.quality;
     const def = cfg.map;
@@ -368,6 +392,7 @@ export class Engine {
 
     // viewmodel
     this.vm = createViewmodel(cfg.skin, this.weapon.id);
+    applyFinish(this.vm.gun, cfg.finish);
     this.camera.add(this.vm.group);
 
     this.computeFreePoints();
@@ -375,6 +400,7 @@ export class Engine {
 
     // fighters
     this.player = new Fighter("player", cfg.name, cfg.skin, true);
+    this.player.team = this.mode === "tdm" ? (cfg.team === 1 ? 1 : 0) : -1;
     this.fighters.push(this.player);
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
@@ -387,6 +413,7 @@ export class Engine {
         const skin = SKINS.find((sk) => sk.id === other.skin) || shuffled[netIndex++ % shuffled.length];
         const f = new Fighter(other.id, other.name, skin, false);
         f.remoteId = other.id;
+        f.team = this.mode === "tdm" ? (other.team === 1 ? 1 : 0) : -1;
         f.char = new Character(skin, other.name, q !== "low");
         f.char.root.visible = false;
         this.scene.add(f.char.root);
@@ -398,6 +425,8 @@ export class Engine {
     for (let i = 0; i < nBots; i++) {
       const skin = shuffled[i % shuffled.length];
       const f = new Fighter("bot" + i, names[i % names.length], skin, false);
+      // team deathmatch splits everybody evenly: player is blue, bots alternate
+      f.team = this.mode === "tdm" ? (i % 2 === 0 ? 1 : 0) : -1;
       f.char = new Character(skin, f.name, q !== "low");
       f.char.root.visible = false;
       this.scene.add(f.char.root);
@@ -408,6 +437,7 @@ export class Engine {
       };
       this.fighters.push(f);
     }
+    if (this.mode === "tdm") for (const f of this.fighters) this.addTeamRing(f);
     for (const f of this.fighters) this.spawn(f, true);
     this.player.protectUntil = 0;
 
@@ -485,6 +515,27 @@ export class Engine {
     return best;
   }
 
+  /** soft coloured ring under a team-mate / enemy so teams read at a glance */
+  private addTeamRing(f: Fighter) {
+    if (!f.char || f.isPlayer || f.team < 0) return;
+    const t = teamOf(f.team);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.64, 24),
+      new THREE.MeshBasicMaterial({ color: t.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    f.char.root.add(ring);
+    f.teamRing = ring;
+  }
+
+  /** total kills per team (only counts fighters that are on a team) */
+  teamKills(): [number, number] {
+    const k: [number, number] = [0, 0];
+    for (const f of this.fighters) if (f.team === 0 || f.team === 1) k[f.team] += f.kills;
+    return k;
+  }
+
   private spawn(f: Fighter, initial = false) {
     const s = this.pickSpawn(f);
     f.pos.set(s.x, s.y + 0.02, s.z);
@@ -524,8 +575,10 @@ export class Engine {
     this.joy.y = y;
   }
   addLook(dx: number, dy: number) {
-    this.pendingYaw += dx;
-    this.pendingPitch += dy;
+    // scoped shots need a slower camera, and the player can tune that separately
+    const k = this.scopeT > 0.5 ? (this.cfg.settings.scopeSens ?? 1) : 1;
+    this.pendingYaw += dx * k;
+    this.pendingPitch += dy * k;
   }
   get canAct() {
     return this.phase === "playing" && this.player.alive && !this.paused;
@@ -682,6 +735,9 @@ export class Engine {
       if (this.timeLeft <= 0) {
         this.timeLeft = 0;
         this.finish();
+      } else if (this.mode === "tdm") {
+        const tk = this.teamKills();
+        if (Math.max(tk[0], tk[1]) >= TEAM_SCORE_LIMIT) this.finish();
       }
     }
 
@@ -1166,6 +1222,8 @@ export class Engine {
   private damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean, pierce = false) {
     if (!victim.alive || this.phase === "ended") return;
     if (this.time < victim.protectUntil) return;
+    // team deathmatch: no friendly fire (your own grenade still hurts you)
+    if (this.mode === "tdm" && victim !== attacker && victim.team >= 0 && victim.team === attacker.team) return;
     // armor eats body damage; a headshot or a grenade goes straight through
     const soak = soakArmor(victim.armor, dmg, head, pierce);
     victim.armor = soak.armor;
@@ -1629,7 +1687,7 @@ export class Engine {
   rows(): ScoreRow[] {
     return this.fighters
       .map((f) => ({
-        id: f.id, name: f.name, kills: f.kills, deaths: f.deaths, skinId: f.skin.id, isPlayer: f.isPlayer, alive: f.alive, streak: f.streak,
+        id: f.id, name: f.name, kills: f.kills, deaths: f.deaths, skinId: f.skin.id, isPlayer: f.isPlayer, alive: f.alive, streak: f.streak, team: f.team,
       }))
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
   }
@@ -1652,6 +1710,9 @@ export class Engine {
       protect: this.time < p.protectUntil && p.alive,
       armor: Math.max(0, p.armor),
       grenades: this.nadeCount,
+      mode: this.mode,
+      myTeam: p.team,
+      teamKills: this.teamKills(),
       fps: this.fps,
       ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
     };
@@ -1665,8 +1726,12 @@ export class Engine {
     this.aimHeld = false;
     const rows = this.rows();
     const rank = rows.findIndex((r) => r.isPlayer) + 1;
-    const won = rank === 1 && rows[0].kills > 0;
-    const bonus = rank === 1 ? 100 : rank === 2 ? 60 : rank === 3 ? 40 : 0;
+    const teamKills = this.teamKills();
+    const myTeam = this.player.team;
+    const tdm = this.mode === "tdm" && myTeam >= 0;
+    // team deathmatch is won by the team, not by the individual
+    const won = tdm ? teamKills[myTeam] > teamKills[1 - myTeam] : rank === 1 && rows[0].kills > 0;
+    const bonus = tdm ? (won ? 100 : teamKills[myTeam] === teamKills[1 - myTeam] ? 60 : 30) : rank === 1 ? 100 : rank === 2 ? 60 : rank === 3 ? 40 : 0;
     const coins = 20 + bonus;
     const xp = 20 + (won ? 30 : 0);
     addCoins(coins);
@@ -1684,6 +1749,7 @@ export class Engine {
       this.cb.onEnd({
         rows, rank, kills: p.kills, deaths: p.deaths, headshots: p.headshots, bestStreak: this.bestStreak,
         coins: this.earned, xp: this.xpEarned, won, duration: this.cfg.duration,
+        mode: this.mode, teamKills, myTeam,
       });
     }, 1800);
   }

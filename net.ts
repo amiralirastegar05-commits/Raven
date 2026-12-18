@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import mqtt, { type MqttClient } from "mqtt";
 import { getSave } from "./storage";
 
-export type NetPlayerInfo = { id: string; name: string; skin: string };
+export type NetPlayerInfo = { id: string; name: string; skin: string; /** 0 blue / 1 red in team deathmatch */ team?: number };
 
 /** high frequency gameplay traffic */
 export type GameMsg =
@@ -40,7 +40,7 @@ export type CtrlMsg =
   | { t: "hb"; id: string; name: string; skin: string; role: NetRole; ts?: number }
   | { t: "pong"; to: string; ts: number; id: string }
   | { t: "roster"; players: NetPlayerInfo[] }
-  | { t: "start"; map: string; duration: number; players: NetPlayerInfo[] }
+  | { t: "start"; map: string; duration: number; players: NetPlayerInfo[]; mode?: "ffa" | "tdm" }
   | { t: "bye"; id: string };
 
 export type NetMsg = GameMsg | CtrlMsg;
@@ -52,6 +52,8 @@ export interface MatchConfig {
   map: string;
   duration: number;
   players: NetPlayerInfo[];
+  /** free-for-all or team deathmatch */
+  mode: "ffa" | "tdm";
 }
 
 /** public brokers – none of them needs an account; tried in order */
@@ -240,6 +242,11 @@ export class NetSession {
   private startSeen = false;
   private lastState: { x: number; y: number; z: number; yaw: number; pitch: number; at: number } | null = null;
   /** round-trip time in ms per peer, plus the worst one for the HUD */
+  /** true while a dropped relay socket is being re-attached */
+  reconnecting = false;
+  /** true from the moment a match starts until the room is reset: a dropped
+   *  socket here must be repaired, never turned into a failed match */
+  inMatch = false;
   pings = new Map<string, number>();
   ping = 0;
 
@@ -299,11 +306,20 @@ export class NetSession {
   }
 
   /** the relay already fans out to the whole room, so it needs no company */
-  private openRelay(relay: string, onReady: () => void) {
+  private openRelay(relay: string, onReady: () => void, attempt = 0) {
     const base = relay.replace(/^http/, "ws");
     const url = `${base}/room/${this.code}`;
     const gen = this.gen;
     let opened = false;
+    /** a relay that blinked mid-match is re-attached on the same room code */
+    const retryLater = () => {
+      this.reconnecting = true;
+      this.notify();
+      window.setTimeout(() => {
+        if (gen !== this.gen || this.phase === "idle" || this.phase === "closed") return;
+        this.openRelay(relay, onReady, attempt + 1);
+      }, 500 * (attempt + 1));
+    };
     try {
       const ws = new WebSocket(url);
       this.ws = ws;
@@ -323,6 +339,14 @@ export class NetSession {
         window.clearTimeout(timer);
         this.live = true;
         this.broker = relay;
+        this.reconnecting = false;
+        if (attempt > 0) {
+          // re-announce ourselves right away so the room's roster heals fast
+          onReady();
+          this.publish({ t: "hb", id: this.self.id, name: this.self.name, skin: this.self.skin, role: this.role, ts: Date.now() });
+          this.notify();
+          return;
+        }
         onReady();
       };
       ws.onmessage = (ev) => {
@@ -333,7 +357,19 @@ export class NetSession {
         if (!opened) {
           window.clearTimeout(timer);
           this.ws = null;
+          if (attempt > 0 || this.inMatch) {
+            // the relay stopped answering while we were already playing: keep
+            // trying on the same code instead of throwing the match away
+            if (attempt < MAX_RETRY) retryLater();
+            else this.fail("network");
+            return;
+          }
           this.openMesh(onReady);
+          return;
+        }
+        // during a match a blip must not end the round: re-attach instead
+        if (this.inMatch && attempt < MAX_RETRY) {
+          retryLater();
           return;
         }
         if (this.phase === "lobby" || this.phase === "connecting") this.fail("network");
@@ -634,10 +670,11 @@ export class NetSession {
     if (msg.t === "start") {
       if (this.role === "host" || this.startSeen) return;
       this.startSeen = true;
+      this.inMatch = true;
       this.players = msg.players;
       this.phase = "lobby";
       this.notify();
-      this.onStart?.({ map: msg.map, duration: msg.duration, players: msg.players });
+      this.onStart?.({ map: msg.map, duration: msg.duration, players: msg.players, mode: msg.mode === "tdm" ? "tdm" : "ffa" });
       return;
     }
 
@@ -677,15 +714,17 @@ export class NetSession {
   /* ---------------------------------------------------------------- */
   /* public API used by the game                                       */
   /* ---------------------------------------------------------------- */
-  startMatch(map: string, duration: number) {
+  startMatch(map: string, duration: number, mode: "ffa" | "tdm" = "ffa") {
     if (this.role !== "host") return;
-    const players = this.players.slice(0, MAX_PLAYERS);
-    const packet = { t: "start", map, duration, players } satisfies CtrlMsg;
+    this.inMatch = true;
+    // the host owns the team split, so both phones agree on who is blue / red
+    const players = this.players.slice(0, MAX_PLAYERS).map((p, i) => (mode === "tdm" ? { ...p, team: i % 2 } : { ...p, team: undefined }));
+    const packet = { t: "start", map, duration, players, mode } satisfies CtrlMsg;
     // public brokers are fire-and-forget: repeat the start packet a few times
     this.publish(packet);
     window.setTimeout(() => this.publish(packet), 250);
     window.setTimeout(() => this.publish(packet), 700);
-    this.onStart?.({ map, duration, players });
+    this.onStart?.({ map, duration, players, mode });
   }
 
   sendGame(msg: GameMsg) {
@@ -745,6 +784,8 @@ export class NetSession {
     this.lastState = null;
     this.startSeen = false;
     this.phase = "idle";
+    this.inMatch = false;
+    this.reconnecting = false;
     this.error = "";
     this.code = "";
     this.players = [this.self];

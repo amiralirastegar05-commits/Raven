@@ -10,6 +10,7 @@ import { useT } from "./i18n";
 import type { MatchConfig, NetSession } from "./net";
 import { stageRect, toStage, toStageDelta } from "./stage";
 import { getLens } from "./lens";
+import { TEAMS, teamOf } from "./teams";
 
 type EngineRef = RefObject<Engine | null>;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -284,6 +285,28 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
     <div className="pointer-events-none absolute inset-0 z-[8]">
       {/* top center */}
       <div className="absolute left-1/2 top-[max(4px,env(safe-area-inset-top))] flex -translate-x-1/2 flex-col items-center gap-1">
+        {hud.mode === "tdm" && (
+          <div className="flex items-center gap-1">
+            {TEAMS.map((tm) => (
+              <div
+                key={tm.id}
+                className="font-display text-outline flex items-center gap-1.5 rounded-lg border-2 px-2 leading-none"
+                style={{
+                  borderColor: tm.color,
+                  background: tm.soft,
+                  color: tm.color,
+                  height: "clamp(20px,5.6vh,28px)",
+                  outline: hud.myTeam === tm.id ? `2px solid ${tm.color}` : "none",
+                  fontSize: "clamp(11px,3.4vh,16px)",
+                  order: hud.myTeam === 1 ? (tm.id === 1 ? 0 : 2) : tm.id,
+                }}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: tm.color }} />
+                {tm.id === hud.myTeam ? "YOU" : ""} {hud.teamKills[tm.id]}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           <Chip border="#f59e0b" className="text-[#ffd9a0]"><IconFlame size={16} />{t("game.streak")}:{hud.streak}</Chip>
           <Chip border="#facc15" className={low ? "animate-pulse text-[#ff8a8a]" : "text-white"}>
@@ -295,7 +318,10 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
           {hud.rows.slice(0, 9).map((r, i) => (
             <div key={r.id} className="flex flex-col items-center" style={{ width: aw }}>
               <div className="w-full truncate text-center font-extrabold leading-none text-outline" style={{ fontSize: "clamp(6px,1.9vh,9px)", color: r.isPlayer ? "#4ade80" : "#fff", marginBottom: 1 }}>{r.name}</div>
-              <div className="relative" style={{ width: aw, height: aw }}>
+              <div
+                className="relative rounded-full"
+                style={{ width: aw, height: aw, boxShadow: r.team >= 0 ? `0 0 0 2px ${TEAMS[r.team].color}` : undefined }}
+              >
                 <img
                   src={avatarSrc(r.skinId)}
                   alt=""
@@ -468,6 +494,19 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
       <div className="flex w-[40%] max-w-[360px] flex-col items-center gap-[1.4vh] text-center">
         <div className="font-display" style={{ fontSize: "clamp(28px,11vh,56px)", color: r.won ? "#ffd34d" : "#fff", textShadow: r.won ? "0 0 30px #ffb800aa, 0 4px 0 #7a4a00" : "0 4px 0 #000" }}>{title}</div>
         <div className="text-sm font-bold text-white/70">{mapName} · {t("game.placed")} <span className="font-display text-lg text-[#ffd34d]">#{r.rank}</span></div>
+        {r.mode === "tdm" && (
+          <div className="flex items-center gap-2">
+            {TEAMS.map((tm) => (
+              <div
+                key={tm.id}
+                className="font-display flex items-center gap-1 rounded-lg border-2 px-2 py-0.5 text-lg"
+                style={{ borderColor: tm.color, background: tm.soft, color: tm.color }}
+              >
+                {tm.id === r.myTeam ? "YOU" : ""} {r.teamKills[tm.id]}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="grid w-full grid-cols-3 gap-1.5">
           {[[t("menu.kills"), r.kills], [t("game.deaths"), r.deaths], [t("game.bestStreak"), r.bestStreak]].map(([l, v]) => (
             <div key={String(l)} className="rounded-lg bg-white/10 py-1">
@@ -490,7 +529,7 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
           <div key={p.id} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${p.isPlayer ? "bg-[#22c55e]/25 ring-1 ring-[#22e07a]" : i % 2 ? "bg-white/5" : ""}`}>
             <span className="font-display w-6 text-center text-lg text-white/80">{i === 0 ? "🏆" : i + 1}</span>
             <Avatar skinId={p.skinId} size={30} />
-            <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{p.name}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: p.team >= 0 ? teamOf(p.team).color : undefined }}>{p.name}</span>
             <span className="font-display w-8 text-right text-lg text-[#ffd34d]">{p.kills}</span>
             <span className="w-8 text-right text-xs font-bold text-white/50">{p.deaths}D</span>
           </div>
@@ -608,6 +647,7 @@ export default function GameScreen({
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
 
   // "random" is resolved once per match so the arena never changes mid-game
   const mapIdRef = useRef(pickMapId(match?.map ?? save.map));
@@ -622,7 +662,10 @@ export default function GameScreen({
       setNotice(t("net.opponentLeft"));
       window.setTimeout(() => setNotice(null), 4200);
     };
+    // the relay may blink mid-round; the net layer repairs it, we just say so
+    const watch = window.setInterval(() => setReconnecting(!!net.reconnecting), 600);
     return () => {
+      window.clearInterval(watch);
       if (net) {
         net.onGame = null;
         net.onPeerGone = null;
@@ -680,6 +723,9 @@ export default function GameScreen({
           botCount: s.botCount,
           settings: s.settings,
           weapon: s.weapon,
+          finish: s.finishes?.[s.weapon],
+          mode: match?.mode ?? s.mode,
+          team: match ? Math.max(0, match.players.findIndex((p) => p.id === net?.selfId)) % 2 : 0,
           cb,
           net: net
             ? {
@@ -812,6 +858,11 @@ export default function GameScreen({
       {net && !result && (
         <div className="pointer-events-none absolute right-[max(8px,env(safe-area-inset-right))] top-[max(6px,env(safe-area-inset-top))] z-30 rounded-full border border-sky-400/50 bg-black/60 px-2 py-0.5 text-[10px] font-black tracking-widest text-sky-200">
           {t("net.inGame")} · {net.players.length}/4
+        </div>
+      )}
+      {reconnecting && !result && (
+        <div className="pointer-events-none absolute left-1/2 top-[10%] z-30 -translate-x-1/2 rounded-xl border border-amber-300/60 bg-black/75 px-3 py-1.5 text-sm font-extrabold text-amber-200">
+          ↻ {t("net.reconnecting")}
         </div>
       )}
       {notice && (
