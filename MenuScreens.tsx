@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
+import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import AdminPanel from "./AdminPanel";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
@@ -122,7 +123,36 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
             <Toggle on={s.aimAssist} onChange={(v) => updateSettings({ aimAssist: v })} />
           </Row>
           <Row label={t("set.controlSize")} hint={t("set.controlSizeHint")}>
-            <Slider value={s.controlScale} min={0.8} max={1.3} step={0.1} onChange={(v) => updateSettings({ controlScale: v })} />
+            <Slider value={s.controlScale} min={0.7} max={1.5} step={0.05} onChange={(v) => updateSettings({ controlScale: v })} />
+          </Row>
+          <Row label={t("set.padX")} hint={t("set.padHint")}>
+            <Slider value={s.padX} min={-14} max={14} step={1} onChange={(v) => updateSettings({ padX: v })} />
+          </Row>
+          <Row label={t("set.padY")}>
+            <Slider value={s.padY} min={-14} max={14} step={1} onChange={(v) => updateSettings({ padY: v })} />
+          </Row>
+          <Row label={t("set.leftHanded")} hint={t("set.leftHandedHint")}>
+            <Toggle on={s.leftHanded === true} onChange={(v) => updateSettings({ leftHanded: v })} />
+          </Row>
+          <Row label={t("set.lens")} hint={t("set.lensHint")}>
+            <div className="flex flex-wrap justify-end gap-1">
+              {LENSES.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => { sfx.click(); updateSettings({ lens: l.id }); }}
+                  title={lang === "fa" ? l.fa : l.name}
+                  className="h-7 w-7 rounded-full border-2 transition-transform"
+                  style={{
+                    background: l.ink,
+                    borderColor: s.lens === l.id ? "#ffb12e" : "rgba(255,255,255,0.25)",
+                    boxShadow: `inset 0 0 0 3px ${l.glass}, 0 0 10px ${l.glass}`,
+                    transform: s.lens === l.id ? "scale(1.15)" : "scale(1)",
+                    touchAction: "manipulation",
+                  }}
+                />
+              ))}
+            </div>
           </Row>
           <Row label={t("set.ambient")}>
             <Toggle on={s.ambient} onChange={(v) => { updateSettings({ ambient: v }); sfx.ambientEnabled = v; }} />

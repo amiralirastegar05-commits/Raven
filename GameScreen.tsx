@@ -9,6 +9,7 @@ import { SettingsPanel } from "./MenuScreens";
 import { useT } from "./i18n";
 import type { MatchConfig, NetSession } from "./net";
 import { stageRect, toStage, toStageDelta } from "./stage";
+import { getLens } from "./lens";
 
 type EngineRef = RefObject<Engine | null>;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -156,7 +157,25 @@ function useHold(engineRef: EngineRef, down: () => void, up: () => void, setPres
   };
 }
 
-const ActionButtons = memo(function ActionButtons({ engineRef, scale, cooldown }: { engineRef: EngineRef; scale: number; cooldown: number }) {
+const ActionButtons = memo(function ActionButtons({
+  engineRef,
+  scale,
+  cooldown,
+  grenades,
+}: {
+  engineRef: EngineRef;
+  scale: number;
+  cooldown: number;
+  grenades: number;
+}) {
+  const save = useSave();
+  const s = save.settings;
+  const left = s.leftHanded === true;
+  // the whole pad can be nudged around the screen and mirrored for left-handers
+  const pad: React.CSSProperties = {
+    transform: `translate(${s.padX || 0}%, ${-(s.padY || 0)}%)`,
+  };
+  const padEdge = left ? "left" : "right";
   const tt = useT();
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
@@ -172,12 +191,12 @@ const ActionButtons = memo(function ActionButtons({ engineRef, scale, cooldown }
   const S = scale;
   const fireSize = 92 * S;
   return (
-    <>
+    <div className="pointer-events-none absolute inset-0" style={pad}>
       {/* FIRE */}
       <div
         {...fireH}
-        className="absolute z-20 select-none"
-        style={{ right: `max(${5.5}%, env(safe-area-inset-right))`, bottom: "27%", width: fireSize, height: fireSize, touchAction: "none", transform: firePressed ? "scale(0.94)" : "scale(1)", transition: "transform 0.08s" }}
+        className="pointer-events-auto absolute z-20 select-none"
+        style={{ [padEdge]: `max(${5.5}%, env(safe-area-inset-${padEdge}))`, bottom: "27%", width: fireSize, height: fireSize, touchAction: "none", transform: firePressed ? "scale(0.94)" : "scale(1)", transition: "transform 0.08s" }}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full border-[4px] border-[#ff8a8a]/70 shadow-[0_6px_0_#6b0f0f,0_0_26px_rgba(255,40,40,0.5)]" style={{ background: "radial-gradient(circle at 35% 30%, #ff5a5a, #c01818 60%, #7a0b0b)" }}>
           <div className="absolute inset-x-0 bottom-0 bg-black/55 transition-[height] duration-100" style={{ height: `${clamp(cooldown, 0, 1) * 100}%` }} />
@@ -194,8 +213,8 @@ const ActionButtons = memo(function ActionButtons({ engineRef, scale, cooldown }
       {/* AIM */}
       <div
         {...aimH}
-        className="absolute z-20 select-none"
-        style={{ right: `calc(max(5.5%, env(safe-area-inset-right)) + ${fireSize + 14}px)`, bottom: "20%", width: 62 * S, height: 62 * S, touchAction: "none", transform: aimPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
+        className="pointer-events-auto absolute z-20 select-none"
+        style={{ [padEdge]: `calc(max(5.5%, env(safe-area-inset-${padEdge})) + ${fireSize + 14}px)`, bottom: "20%", width: 62 * S, height: 62 * S, touchAction: "none", transform: aimPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
       >
         <div className={`absolute inset-0 rounded-full border-[3px] backdrop-blur-[1px] ${aimPressed ? "border-[#7dd3fc] bg-[#0ea5e9]/55" : "border-white/55 bg-black/40"}`} />
         <svg viewBox="0 0 48 48" className="pointer-events-none absolute inset-0">
@@ -205,10 +224,26 @@ const ActionButtons = memo(function ActionButtons({ engineRef, scale, cooldown }
         </svg>
         <div className="font-display text-outline pointer-events-none absolute inset-x-0 -bottom-4 text-center text-[11px] text-white/90">{tt("game.aim")}</div>
       </div>
+      {/* GRENADE */}
+      <div
+        className="pointer-events-auto absolute z-20 select-none"
+        style={{ [padEdge]: `max(3%, env(safe-area-inset-${padEdge}))`, bottom: "47%", width: 62 * S, height: 62 * S, touchAction: "none", opacity: grenades > 0 ? 1 : 0.45 }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          sfx.resume();
+          engineRef.current?.throwGrenade();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="absolute inset-0 rounded-full border-[3px] border-[#f59e0b]/70 bg-black/50" />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[26px]" style={{ fontSize: 26 * S }}>💣</div>
+        <div className="font-display text-outline pointer-events-none absolute -right-0.5 -top-1 rounded-full bg-black/70 px-1 text-[10px] leading-tight text-[#fde68a]">{grenades}</div>
+      </div>
       {/* JUMP */}
       <div
-        className="absolute z-20 select-none"
-        style={{ right: `max(2.5%, env(safe-area-inset-right))`, bottom: "5%", width: 72 * S, height: 72 * S, touchAction: "none", transform: jumpPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
+        className="pointer-events-auto absolute z-20 select-none"
+        style={{ [padEdge]: `max(2.5%, env(safe-area-inset-${padEdge}))`, bottom: "5%", width: 72 * S, height: 72 * S, touchAction: "none", transform: jumpPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -224,7 +259,7 @@ const ActionButtons = memo(function ActionButtons({ engineRef, scale, cooldown }
         <div className={`absolute inset-0 rounded-full border-[3px] ${jumpPressed ? "border-white bg-white/35" : "border-white/45 bg-black/40"}`} />
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90"><IconUp size={34 * S} /></div>
       </div>
-    </>
+    </div>
   );
 });
 
@@ -306,6 +341,12 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
           <div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${hud.health}%`, background: hud.health > 50 ? "linear-gradient(#6ee7a0,#16a34a)" : hud.health > 25 ? "linear-gradient(#fde68a,#f59e0b)" : "linear-gradient(#fca5a5,#dc2626)" }} />
           <span className="absolute inset-0 flex items-center justify-center text-[9px] font-black leading-none text-white text-outline">{Math.ceil(hud.health)}</span>
         </div>
+        {hud.armor > 0 && (
+          <div className="relative h-[clamp(6px,2vh,10px)] overflow-hidden rounded-full border-2 border-black/70 bg-black/60">
+            <div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${hud.armor}%`, background: "linear-gradient(#bae6fd,#0284c7)" }} />
+            <span className="absolute inset-0 flex items-center justify-center text-[8px] font-black leading-none text-white text-outline">🛡 {Math.ceil(hud.armor)}</span>
+          </div>
+        )}
         <div className="flex items-end justify-between px-0.5 text-[9px] font-extrabold leading-none text-[#ffe9a0] text-outline">
           <span>{t("menu.level")} {lv.level}</span>
           <span>{lv.cur} / {lv.need} XP</span>
@@ -337,30 +378,37 @@ function avatarSrc(id: string) {
 /* overlays                                                            */
 /* ================================================================== */
 function ScopeOverlay({ scopeRef, hipRef }: { scopeRef: RefObject<HTMLDivElement | null>; hipRef: RefObject<HTMLDivElement | null> }) {
+  const save = useSave();
+  const lens = getLens(save.settings.lens);
   const D = "min(90vh, 90vw)";
   return (
     <>
       <div ref={scopeRef} className="pointer-events-none absolute inset-0 z-[7] overflow-hidden" style={{ opacity: 0, visibility: "hidden" }}>
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{ width: D, height: D, boxShadow: "0 0 0 100vmax #000, inset 0 0 60px 14px rgba(0,0,0,0.55)" }}
+          style={{
+            width: D,
+            height: D,
+            background: `radial-gradient(circle at 50% 46%, ${lens.glass} 0%, ${lens.glass} 55%, transparent 78%)`,
+            boxShadow: `0 0 0 100vmax ${lens.rim}, inset 0 0 60px 14px ${lens.rim}`,
+          }}
         >
-          {/* crosshair */}
-          <div className="absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 bg-black/90" />
-          <div className="absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 bg-black/90" />
-          <div className="absolute left-1/2 top-1/2 h-[26%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/50" />
+          {/* crosshair — tinted with the chosen lens */}
+          <div className="absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2" style={{ background: lens.ink, opacity: 0.92 }} />
+          <div className="absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2" style={{ background: lens.ink, opacity: 0.92 }} />
+          <div className="absolute left-1/2 top-1/2 h-[26%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border" style={{ borderColor: lens.ink, opacity: 0.5 }} />
           {[-3, -2, -1, 1, 2, 3].map((k) => (
             <div key={"h" + k}>
-              <div className="absolute top-1/2 h-[9px] w-[2px] -translate-y-1/2 bg-black/90" style={{ left: `${50 + k * 4.2}%` }} />
-              <div className="absolute left-1/2 h-[2px] w-[9px] -translate-x-1/2 bg-black/90" style={{ top: `${50 + k * 4.2}%` }} />
+              <div className="absolute top-1/2 h-[9px] w-[2px] -translate-y-1/2" style={{ left: `${50 + k * 4.2}%`, background: lens.ink }} />
+              <div className="absolute left-1/2 h-[2px] w-[9px] -translate-x-1/2" style={{ top: `${50 + k * 4.2}%`, background: lens.ink }} />
             </div>
           ))}
           <div className="absolute left-1/2 top-1/2 h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rotate-45 border border-red-500 bg-red-500/70" />
           {/* thick posts */}
-          <div className="absolute left-0 top-1/2 h-[5px] w-[24%] -translate-y-1/2 bg-black" />
-          <div className="absolute right-0 top-1/2 h-[5px] w-[24%] -translate-y-1/2 bg-black" />
-          <div className="absolute left-1/2 top-0 h-[24%] w-[5px] -translate-x-1/2 bg-black" />
-          <div className="absolute bottom-0 left-1/2 h-[24%] w-[5px] -translate-x-1/2 bg-black" />
+          <div className="absolute left-0 top-1/2 h-[5px] w-[24%] -translate-y-1/2" style={{ background: lens.ink }} />
+          <div className="absolute right-0 top-1/2 h-[5px] w-[24%] -translate-y-1/2" style={{ background: lens.ink }} />
+          <div className="absolute left-1/2 top-0 h-[24%] w-[5px] -translate-x-1/2" style={{ background: lens.ink }} />
+          <div className="absolute bottom-0 left-1/2 h-[24%] w-[5px] -translate-x-1/2" style={{ background: lens.ink }} />
         </div>
       </div>
       <div ref={hipRef} className="pointer-events-none absolute left-1/2 top-1/2 z-[7] -translate-x-1/2 -translate-y-1/2">
@@ -710,7 +758,7 @@ export default function GameScreen({
             className="font-display text-outline absolute whitespace-nowrap"
             style={{
               left: 0, top: 0, fontSize: p.kind === "coin" ? "clamp(18px,6vh,28px)" : "clamp(20px,7vh,34px)",
-              color: p.kind === "coin" ? "#ffd34d" : p.kind === "head" ? "#ff5a5a" : "#ff9a3a",
+              color: p.kind === "coin" ? "#ffd34d" : p.kind === "head" ? "#ff5a5a" : p.kind === "armor" ? "#7dd3fc" : "#ff9a3a",
               marginTop: p.kind === "coin" ? 0 : p.kind === "head" ? -34 : -68,
               animation: "popup 1.3s ease-out forwards",
             }}
@@ -744,7 +792,7 @@ export default function GameScreen({
         <>
           <Joystick engineRef={engineRef} scale={scale} />
           <LookZone engineRef={engineRef} />
-          <ActionButtons engineRef={engineRef} scale={scale} cooldown={hud?.cooldown ?? 0} />
+          <ActionButtons engineRef={engineRef} scale={scale} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} />
         </>
       )}
       {!result && (

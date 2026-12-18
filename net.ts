@@ -26,9 +26,13 @@ export type GameMsg =
       x: number; y: number; z: number;
       yaw: number; pitch: number; hp: number;
       a: number; vx: number; vz: number;
+      /** armor left (0..100) */
+      ar?: number;
     }
   | { t: "sh"; f: string; ox: number; oy: number; oz: number; ex: number; ey: number; ez: number }
-  | { t: "hit"; f: string; to: string; dmg: number; head: number };
+  | { t: "hit"; f: string; to: string; dmg: number; head: number; /** 1 = ignores armor (grenade) */ g?: number }
+  | { t: "nade"; f: string; k: string; x: number; y: number; z: number; vx: number; vy: number; vz: number }
+  | { t: "boom"; f: string; k: string; x: number; y: number; z: number };
 
 /** lobby traffic */
 export type CtrlMsg =
@@ -109,8 +113,8 @@ const RETRY_MS = 4000;
 const MAX_RETRY = 4;
 const MAX_PLAYERS = 4;
 const HB_MS = 2000;
-const PEER_TTL_MS = 6500;
-const HOST_TTL_MS = 8000;
+const PEER_TTL_MS = 8000;
+const HOST_TTL_MS = 10000;
 const JOIN_LOOKUP_MS = 7000;
 const HOST_OPEN_MS = 12000;
 
@@ -218,7 +222,9 @@ export class NetSession {
   private clients = new Map<string, MqttClient>();
   private active = new Set<string>();
   private retries = new Set<number>();
-  private seen = new Map<string, number>();
+  private lastSeq = new Map<string, number>();
+  /** brokers that carry the high frequency packets — same pair on every client */
+  private primary = new Set<string>();
   private readySent = false;
   private seq = 0;
   /** bumped by reset() so late timers from an old room cannot touch a new one */
@@ -400,6 +406,7 @@ export class NetSession {
         }
         ready = true;
         this.active.add(url);
+        this.refreshPrimary();
         if (!this.broker) this.broker = url;
         if (!this.readySent) {
           this.readySent = true;
@@ -417,9 +424,20 @@ export class NetSession {
     });
     client.on("close", () => {
       this.active.delete(url);
+      this.refreshPrimary();
       ready = false;
       later();
     });
+  }
+
+  /**
+   * The configured order is the same on every phone, so "the first two brokers
+   * we are joined to" is a deterministic pair: everybody publishes the busy
+   * packets to it and everybody listens on all of them.
+   */
+  private refreshPrimary() {
+    const pair = this.brokers.slice(0, 2).filter((u) => this.active.has(u));
+    this.primary = new Set(pair.length ? pair : [...this.active]);
   }
 
   /** single entry point for relay frames and broker payloads, de-duplicated */
@@ -433,15 +451,20 @@ export class NetSession {
     const from = (msg as { f?: string }).f ?? "";
     const seq = (msg as { s?: number }).s;
     if (from && typeof seq === "number") {
-      const key = `${from}#${seq}`;
-      if (this.seen.has(key)) return;
-      const now = Date.now();
-      this.seen.set(key, now);
-      if (this.seen.size > 600) {
-        this.seen.forEach((at, k) => {
-          if (now - at > 4000) this.seen.delete(k);
-        });
+      // Brokers have very different latencies, so the same packet can arrive
+      // twice and an older one can arrive after a newer one — the roster is a
+      // snapshot, so applying it out of order made the opponent vanish. Keep
+      // one high-water mark per sender and drop anything that is not newer.
+      const last = this.lastSeq.get(from);
+      if (last !== undefined) {
+        if (seq === last) return; // the same packet from another broker
+        if (seq < last) {
+          // a client restart counts `s` again from 1 — treat that as a new stream
+          const restart = seq <= 2 && last > 4;
+          if (!restart) return;
+        }
       }
+      this.lastSeq.set(from, seq);
     }
     this.handleData(msg);
   }
@@ -458,8 +481,12 @@ export class NetSession {
       }
       return;
     }
+    const gameplay = out.t === "st" || out.t === "sh" || out.t === "hit" || out.t === "nade" || out.t === "boom";
     this.clients.forEach((client, url) => {
       if (!this.active.has(url)) return;
+      // state packets are frequent: keep them on the primary pair so the public
+      // brokers stay happy, while lobby traffic goes everywhere
+      if (gameplay && this.primary.size && !this.primary.has(url)) return;
       try {
         client.publish(this.topic, data, { qos: 0, retain: false });
       } catch {
@@ -591,11 +618,13 @@ export class NetSession {
     if (msg.t === "roster") {
       if (this.role === "host") return;
       if (Array.isArray(msg.players) && msg.players.length) {
-        this.players = msg.players;
-        if (msg.players.length > MAX_PLAYERS && !msg.players.some((p) => p.id === this.self.id)) {
-          this.fail("full");
+        // A snapshot without us was built before the host saw our heartbeat —
+        // applying it made the guest look like it had been kicked.
+        if (!msg.players.some((p) => p.id === this.self.id)) {
+          if (msg.players.length >= MAX_PLAYERS) this.fail("full");
           return;
         }
+        this.players = msg.players.slice(0, MAX_PLAYERS);
         if (this.phase === "connecting") this.phase = "lobby";
         this.notify();
       }
@@ -630,6 +659,7 @@ export class NetSession {
       if (msg.id && msg.id !== this.self.id) {
         const wasHost = this.peers.get(msg.id)?.role === "host";
         this.peers.delete(msg.id);
+        this.lastSeq.delete(msg.id);
         this.onPeerGone?.(msg.id);
         if (this.role === "host") this.pushRoster();
         else if (wasHost) this.fail("hostGone");
@@ -698,7 +728,7 @@ export class NetSession {
     this.active.clear();
     this.retries.forEach((id) => window.clearTimeout(id));
     this.retries.clear();
-    this.seen.clear();
+    this.lastSeq.clear();
     this.readySent = false;
     this.broker = "";
     if (this.ws) {
