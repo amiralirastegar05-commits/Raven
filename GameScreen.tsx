@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, 
 import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "./engine";
 import { getMap, pickMapId } from "./maps";
 import { faceURL, getSkin } from "./skins";
-import { getSave, levelInfo, updateSave, useSave, type Difficulty } from "./storage";
+import { CONTROL_BASE, controlLayout, getSave, levelInfo, updateSave, useSave, type ControlId, type Difficulty } from "./storage";
 import { sfx } from "./audio";
 import { Avatar, Btn, Coin, IconFlame, IconPause, IconSkull, IconUp, fmtTime } from "./common";
 import { SettingsPanel } from "./MenuScreens";
@@ -160,24 +160,29 @@ function useHold(engineRef: EngineRef, down: () => void, up: () => void, setPres
 
 const ActionButtons = memo(function ActionButtons({
   engineRef,
-  scale,
   cooldown,
   grenades,
 }: {
   engineRef: EngineRef;
-  scale: number;
   cooldown: number;
   grenades: number;
 }) {
   const save = useSave();
   const s = save.settings;
-  const left = s.leftHanded === true;
-  // the whole pad can be nudged around the screen and mirrored for left-handers
-  const pad: React.CSSProperties = {
-    transform: `translate(${s.padX || 0}%, ${-(s.padY || 0)}%)`,
-  };
-  const padEdge = left ? "left" : "right";
   const tt = useT();
+  // free-form layout: every button has its own centre (fraction of the screen)
+  // and its own size, both set by the player in the layout editor
+  const L = controlLayout(s);
+  const size = (id: ControlId) => CONTROL_BASE[id] * L[id].size * (s.controlScale || 1);
+  const box = (id: ControlId, on = false): React.CSSProperties => ({
+    left: `${L[id].x * 100}%`,
+    top: `${L[id].y * 100}%`,
+    width: size(id),
+    height: size(id),
+    touchAction: "none",
+    transform: `translate(-50%, -50%) scale(${on ? 0.93 : 1})`,
+    transition: "transform 0.08s",
+  });
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
@@ -189,15 +194,14 @@ const ActionButtons = memo(function ActionButtons({
   );
   const fireH = useHold(engineRef, () => { sfx.resume(); engineRef.current?.fireDown(); }, () => engineRef.current?.fireUp(), setFirePressed);
   const aimH = useHold(engineRef, () => engineRef.current?.aimDown(), () => engineRef.current?.aimUp(), setAimPressed);
-  const S = scale;
-  const fireSize = 92 * S;
+  const fireSize = size("fire");
   return (
-    <div className="pointer-events-none absolute inset-0" style={pad}>
+    <div className="pointer-events-none absolute inset-0">
       {/* FIRE */}
       <div
         {...fireH}
         className="pointer-events-auto absolute z-20 select-none"
-        style={{ [padEdge]: `max(${5.5}%, env(safe-area-inset-${padEdge}))`, bottom: "27%", width: fireSize, height: fireSize, touchAction: "none", transform: firePressed ? "scale(0.94)" : "scale(1)", transition: "transform 0.08s" }}
+        style={box("fire", firePressed)}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full border-[4px] border-[#ff8a8a]/70 shadow-[0_6px_0_#6b0f0f,0_0_26px_rgba(255,40,40,0.5)]" style={{ background: "radial-gradient(circle at 35% 30%, #ff5a5a, #c01818 60%, #7a0b0b)" }}>
           <div className="absolute inset-x-0 bottom-0 bg-black/55 transition-[height] duration-100" style={{ height: `${clamp(cooldown, 0, 1) * 100}%` }} />
@@ -209,13 +213,13 @@ const ActionButtons = memo(function ActionButtons({
             <circle cx="50" cy="50" r="45" fill="none" stroke="#ffe27a" strokeWidth="5" strokeLinecap="round" strokeDasharray="283" transform="rotate(-90 50 50)" style={{ animation: "chargeRing 0.25s linear forwards" }} />
           )}
         </svg>
-        <div className="font-display text-outline pointer-events-none absolute inset-0 flex items-center justify-center text-white" style={{ fontSize: 19 * S }}>{tt("game.fire")}</div>
+        <div className="font-display text-outline pointer-events-none absolute inset-0 flex items-center justify-center text-white" style={{ fontSize: fireSize * 0.21 }}>{tt("game.fire")}</div>
       </div>
-      {/* AIM */}
+      {/* SCOPE */}
       <div
         {...aimH}
         className="pointer-events-auto absolute z-20 select-none"
-        style={{ [padEdge]: `calc(max(5.5%, env(safe-area-inset-${padEdge})) + ${fireSize + 14}px)`, bottom: "20%", width: 62 * S, height: 62 * S, touchAction: "none", transform: aimPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
+        style={box("aim", aimPressed)}
       >
         <div className={`absolute inset-0 rounded-full border-[3px] backdrop-blur-[1px] ${aimPressed ? "border-[#7dd3fc] bg-[#0ea5e9]/55" : "border-white/55 bg-black/40"}`} />
         <svg viewBox="0 0 48 48" className="pointer-events-none absolute inset-0">
@@ -228,7 +232,7 @@ const ActionButtons = memo(function ActionButtons({
       {/* GRENADE */}
       <div
         className="pointer-events-auto absolute z-20 select-none"
-        style={{ [padEdge]: `max(3%, env(safe-area-inset-${padEdge}))`, bottom: "47%", width: 62 * S, height: 62 * S, touchAction: "none", opacity: grenades > 0 ? 1 : 0.45 }}
+        style={{ ...box("nade"), opacity: grenades > 0 ? 1 : 0.45 }}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -238,13 +242,13 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="absolute inset-0 rounded-full border-[3px] border-[#f59e0b]/70 bg-black/50" />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[26px]" style={{ fontSize: 26 * S }}>💣</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("nade") * 0.42 }}>💣</div>
         <div className="font-display text-outline pointer-events-none absolute -right-0.5 -top-1 rounded-full bg-black/70 px-1 text-[10px] leading-tight text-[#fde68a]">{grenades}</div>
       </div>
       {/* JUMP */}
       <div
         className="pointer-events-auto absolute z-20 select-none"
-        style={{ [padEdge]: `max(2.5%, env(safe-area-inset-${padEdge}))`, bottom: "5%", width: 72 * S, height: 72 * S, touchAction: "none", transform: jumpPressed ? "scale(0.92)" : "scale(1)", transition: "transform 0.08s" }}
+        style={box("jump", jumpPressed)}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -258,7 +262,7 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className={`absolute inset-0 rounded-full border-[3px] ${jumpPressed ? "border-white bg-white/35" : "border-white/45 bg-black/40"}`} />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90"><IconUp size={34 * S} /></div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90"><IconUp size={size("jump") * 0.47} /></div>
       </div>
     </div>
   );
@@ -838,7 +842,7 @@ export default function GameScreen({
         <>
           <Joystick engineRef={engineRef} scale={scale} />
           <LookZone engineRef={engineRef} />
-          <ActionButtons engineRef={engineRef} scale={scale} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} />
+          <ActionButtons engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} />
         </>
       )}
       {!result && (

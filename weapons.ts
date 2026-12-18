@@ -1,5 +1,5 @@
 /** Sniper rifle definitions. All of them kill in one shot — they differ in feel. */
-export type WeaponId = "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "havoc" | "ghost";
+export type WeaponId = "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "havoc" | "ghost" | "breacher" | "sidearm";
 export type WeaponRarity = "Common" | "Rare" | "Epic" | "Legendary";
 
 export interface WeaponDef {
@@ -19,6 +19,14 @@ export interface WeaponDef {
   /** shop price in coins (0 = free / starting kit) */
   price: number;
   rarity: WeaponRarity;
+  /** body damage per pellet (default 100 = a sniper one-tap) */
+  damage?: number;
+  /** head damage per pellet (default 150) */
+  headDamage?: number;
+  /** pellets per trigger pull (default 1) */
+  pellets?: number;
+  /** hip-fire / shotgun cone in radians (default 0.022) */
+  spread?: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -56,13 +64,25 @@ export const WEAPONS: WeaponDef[] = [
     id: "ghost", icon: "👻", name: "Ghost DMR", fa: "گوست", tagline: "Silent marksman · light kick", taglineFa: "تیرانداز بی‌صدا · لگد کم",
     cooldown: 0.58, scopeFov: 13, recoil: 0.75, accent: "#a3e635", price: 1200, rarity: "Rare",
   },
+  {
+    // close range: eight pellets, always in your pocket
+    id: "breacher", icon: "🔫", name: "Breacher 12g", fa: "شاتگان", tagline: "Eight pellets · clears a room", taglineFa: "هشت ساچمه · اتاق را پاک می‌کند",
+    cooldown: 0.85, scopeFov: 38, recoil: 2.6, accent: "#fb923c", price: 900, rarity: "Rare",
+    pellets: 8, damage: 19, headDamage: 30, spread: 0.062,
+  },
+  {
+    // the fallback everyone has: light, fast, three body shots or one clean head
+    id: "sidearm", icon: "🔫", name: "Sidearm .45", fa: "کلت", tagline: "Light pistol · always with you", taglineFa: "کلت سبک · همیشه همراهش",
+    cooldown: 0.3, scopeFov: 44, recoil: 0.85, accent: "#cbd5e1", price: 0, rarity: "Common",
+    damage: 45, headDamage: 105, spread: 0.03,
+  },
 ];
 
 /** ranks used by the shop, cheapest first */
 export const WEAPON_ORDER: WeaponId[] = WEAPONS.slice().sort((a, b) => a.price - b.price).map((w) => w.id);
 
 /** weapons every player starts with */
-export const FREE_WEAPONS: WeaponId[] = ["awm", "rail", "heavy"];
+export const FREE_WEAPONS: WeaponId[] = ["awm", "rail", "heavy", "sidearm"];
 
 export const getWeapon = (id?: string | null): WeaponDef => WEAPONS.find((w) => w.id === id) || WEAPONS[0];
 

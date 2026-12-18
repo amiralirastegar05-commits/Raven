@@ -1171,43 +1171,60 @@ export class Engine {
 
   private shootPlayer(scoped: boolean) {
     const p = this.player;
-    this.fire.cd = this.weapon.cooldown;
+    const w = this.weapon;
+    this.fire.cd = w.cooldown;
+    // a shotgun fires a cone of pellets, a pistol or a sniper fires one bullet
+    const pellets = Math.max(1, w.pellets ?? 1);
+    const bodyDmg = w.damage ?? SHOT_DAMAGE;
+    const headDmg = w.headDamage ?? (bodyDmg >= SHOT_DAMAGE ? HEAD_DAMAGE : Math.round(bodyDmg * 2));
+    // a multi-pellet gun always sprays, a rifle is pinpoint while scoped
+    const cone = pellets > 1 ? (w.spread ?? 0.06) : scoped ? 0 : (w.spread ?? 0.022);
     const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
-    let dx = -Math.sin(p.yaw) * cp, dy = sp, dz = -Math.cos(p.yaw) * cp;
-    if (!scoped) {
-      const e = 0.022;
-      dx += (Math.random() * 2 - 1) * e;
-      dy += (Math.random() * 2 - 1) * e;
-      dz += (Math.random() * 2 - 1) * e;
-      const l = Math.hypot(dx, dy, dz);
-      dx /= l; dy /= l; dz /= l;
-    }
+    const bx = -Math.sin(p.yaw) * cp, by = sp, bz = -Math.cos(p.yaw) * cp;
     const ox = this.camera.position.x, oy = this.camera.position.y, oz = this.camera.position.z;
-    const res = this.hitscan(p, ox, oy, oz, dx, dy, dz);
     // muzzle position for tracer
     this.camera.updateMatrixWorld(true);
     const mv = this.tmpV;
     this.vm.group.visible = true;
     this.vm.muzzle.getWorldPosition(mv);
-    const ex = ox + dx * res.t, ey = oy + dy * res.t, ez = oz + dz * res.t;
-    if (this.scopeT > 0.35) this.fx.tracer(ox + dx * 1.2, oy + dy * 1.2 - 0.12, oz + dz * 1.2, ex, ey, ez, "#fff1b8", 0.05, 0.16);
-    else this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#fff1b8", 0.035, 0.14);
-    this.sendShot(ox + dx * 0.6, oy + dy * 0.6 - 0.1, oz + dz * 0.6, ex, ey, ez);
     this.vm.flash.visible = true;
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
-    this.recoilPitch += (scoped ? 0.03 : 0.05) * this.weapon.recoil;
+    this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil;
     sfx.shot(0, 0, true);
 
-    if (res.target) {
-      this.impactBody(res.target, ex, ey, ez);
-      const dmg = res.head ? HEAD_DAMAGE : SHOT_DAMAGE;
-      this.damage(res.target, p, dmg, res.head);
-      if (res.target.remoteId && this.cfg.net) {
-        this.cfg.net.send({ t: "hit", f: this.cfg.net.selfId, to: res.target.remoteId, dmg, head: res.head ? 1 : 0 });
+    for (let i = 0; i < pellets; i++) {
+      let dx = bx, dy = by, dz = bz;
+      if (cone > 0) {
+        dx += (Math.random() * 2 - 1) * cone;
+        dy += (Math.random() * 2 - 1) * cone;
+        dz += (Math.random() * 2 - 1) * cone;
+        const l = Math.hypot(dx, dy, dz) || 1;
+        dx /= l; dy /= l; dz /= l;
       }
-    } else if (res.wall) {
-      this.impactWall(ex, ey, ez, res.wall.nx, res.wall.ny, res.wall.nz);
+      const res = this.hitscan(p, ox, oy, oz, dx, dy, dz);
+      const ex = ox + dx * res.t, ey = oy + dy * res.t, ez = oz + dz * res.t;
+      if (pellets === 1) {
+        if (this.scopeT > 0.35) this.fx.tracer(ox + dx * 1.2, oy + dy * 1.2 - 0.12, oz + dz * 1.2, ex, ey, ez, "#fff1b8", 0.05, 0.16);
+        else this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#fff1b8", 0.035, 0.14);
+        this.sendShot(ox + dx * 0.6, oy + dy * 0.6 - 0.1, oz + dz * 0.6, ex, ey, ez);
+      } else if (i === 0) {
+        // one network tracer for the whole blast, thin tracers for the rest
+        this.sendShot(ox + bx * 0.6, oy + by * 0.6 - 0.1, oz + bz * 0.6, ex, ey, ez);
+        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#ffd9a0", 0.03, 0.1);
+      } else if (i < 4) {
+        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#ffd9a0", 0.022, 0.09);
+      }
+      if (res.target) {
+        if (i < 2) this.impactBody(res.target, ex, ey, ez);
+        const dmg = res.head ? headDmg : bodyDmg;
+        this.damage(res.target, p, dmg, res.head);
+        if (res.target.remoteId && this.cfg.net) {
+          this.cfg.net.send({ t: "hit", f: this.cfg.net.selfId, to: res.target.remoteId, dmg, head: res.head ? 1 : 0 });
+        }
+      } else if (res.wall && i < 2) {
+        this.impactWall(ex, ey, ez, res.wall.nx, res.wall.ny, res.wall.nz);
+      }
     }
   }
 
