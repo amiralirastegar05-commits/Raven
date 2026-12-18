@@ -282,7 +282,7 @@ export default function OnlineScreen({
                 onClick={() => {
                   sfx.click();
                   updateSave({ map: save.map, duration: save.duration });
-                  net.startMatch(pickMapId(save.map), save.duration);
+                  net.startMatch(pickMapId(save.map), save.duration, save.mode);
                 }}
               >
                 <span className="flex items-center justify-center gap-2"><IconPlay size={22} /> {t("net.start")}</span>

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS } from "./weapons";
+import type { MatchMode } from "./teams";
 
 export type Quality = "low" | "medium" | "high";
 export type Difficulty = "easy" | "normal" | "hard";
@@ -23,6 +24,8 @@ export interface Settings {
   padY: number;
   /** mirror the action buttons to the left side */
   leftHanded: boolean;
+  /** how fast the camera turns while scoped (0.4 - 1.8) */
+  scopeSens: number;
 }
 
 export interface Stats {
@@ -44,6 +47,10 @@ export interface SaveData {
   map: string;
   duration: number; // seconds
   difficulty: Difficulty;
+  /** free-for-all or team deathmatch */
+  mode: MatchMode;
+  /** cosmetic weapon finish per weapon id */
+  finishes: Record<string, string>;
   weapon: string;
   /** sniper rifles owned by the player */
   weapons: string[];
@@ -73,6 +80,8 @@ function defaults(): SaveData {
     map: "city",
     duration: 120,
     difficulty: "normal",
+    mode: "ffa",
+    finishes: {},
     weapon: "awm",
     weapons: [...FREE_WEAPONS],
     lang: "en",
@@ -95,6 +104,7 @@ function defaults(): SaveData {
       padX: 0,
       padY: 0,
       leftHanded: false,
+      scopeSens: 1,
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
   };
@@ -120,6 +130,8 @@ function load(): SaveData {
       // fresh installs / never-chosen profiles start in English
       lang: p.langSet && p.lang === "fa" ? "fa" : "en",
       langSet: !!p.langSet,
+      mode: p.mode === "tdm" ? "tdm" : "ffa",
+      finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
     };
   } catch {
     return d;
@@ -149,6 +161,16 @@ export function updateSave(patch: Partial<SaveData>) {
 
 export function updateSettings(patch: Partial<Settings>) {
   updateSave({ settings: { ...state.settings, ...patch } });
+}
+
+/** settings only — coins, weapons, skins and stats are untouched */
+export function resetSettings() {
+  updateSave({ settings: { ...defaults().settings } });
+}
+
+/** pick the cosmetic finish for a weapon */
+export function setFinish(weapon: string, finish: string) {
+  updateSave({ finishes: { ...state.finishes, [weapon]: finish } });
 }
 
 export function addCoins(n: number) {

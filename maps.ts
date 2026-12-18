@@ -703,6 +703,186 @@ function buildJungle(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 7. HARBOR DOCKS                                                     */
+/* ------------------------------------------------------------------ */
+function buildHarbor(b: MapBuilder) {
+  b.size(38, 34);
+  b.mat("plank", { color: "#8a6238", tex: "stripes", tile: 3, rough: 0.85 });
+  b.mat("deck", { color: "#6f4f2c", tex: "stripes", tile: 5, rough: 0.9 });
+  b.mat("cRed", { color: "#b5472f", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cBlue", { color: "#2f6fb0", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("cTeal", { color: "#2f8f86", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
+  b.mat("steel", { color: "#7b828c", tex: "tile", rough: 0.4, metal: 0.7 });
+  b.mat("rust", { color: "#9a5b34", tex: "metal", tile: 2, rough: 0.7, metal: 0.3 });
+  b.mat("lamp", { color: "#000", emissive: "#ffcf8a", emissiveIntensity: 2.6, tex: "none" });
+  b.floor("plank");
+
+  b.perimeter(2.2, 2.6, 2.7, ["deck"], 6);
+
+  // stacked containers
+  const cont = (x: number, z: number, mat: string, y = 0) => b.box(x, y, z, 2.6, 2.6, 12, mat);
+  const cm = ["cRed", "cBlue", "cTeal", "rust"];
+  let ci = 0;
+  for (const sx of [-1, 1])
+    for (const z of [-24, -6, 12]) {
+      cont(sx * 26, z, cm[ci++ % 4]);
+      if (z === -6) cont(sx * 26.3, z, cm[ci++ % 4], 2.6);
+    }
+  for (const x of [-16, 0, 16]) b.box(x, 0, -27, 12, 2.6, 2.6, cm[ci++ % 4]);
+  b.stairs(-26.3, 12.6, "px", 2, 5, 0.52, 1.0, "rust");
+
+  // cranes
+  for (const sx of [-1, 1]) {
+    b.box(sx * 33, 0, 0, 2.2, 16, 2.2, "steel");
+    b.box(sx * 33, 16, 0, 2.4, 0.6, 2.4, "rust", { solid: false });
+    b.box(sx * 25, 15.2, 0, 16, 0.8, 1.4, "rust");
+    b.box(sx * 25, 10.4, 0, 2.4, 2.0, 2.4, "cBlue");
+  }
+
+  // warehouse with a climbable roof
+  b.box(0, 0, 22, 24, 6.2, 12, "deck");
+  b.box(0, 6.2, 22, 25, 0.4, 13, "steel", { solid: false });
+  for (const x of [-9, 0, 9]) b.box(x, 0, 15.8, 4, 4.2, 0.3, "cTeal");
+  b.stairs(-13.2, 22, "px", 2.4, 7, 0.66, 0.95, "rust");
+  for (const x of [-9, -3, 3, 9]) b.box(x, 6.6, 22, 1.6, 0.9, 1.6, "rust", { solid: false });
+
+  // crates, bollards, drums
+  for (const [x, z, sz2] of [[-20, -14, 1.6], [-18.4, -14.4, 1.6], [-19, -12.6, 1.4], [20, -14, 1.6], [21.6, -14.4, 1.4], [-18, 2, 1.6], [18, -2, 1.6], [4, -14, 1.6], [-4, 6, 1.6]]) crate(b, x, z, sz2, "rust");
+  for (const x of [-30, -20, -10, 10, 20, 30]) for (const z of [-30, 30]) b.box(x, 0, z, 0.7, 0.9, 0.7, "steel");
+  for (let i = 0; i < 3; i++) b.box(-6 + i * 1.3, 0, 8, 1, 1.4, 1, i % 2 ? "cRed" : "cBlue");
+
+  // the tower everybody fights over
+  tower(b, 18, 10, "steel", "rust", "deck");
+
+  for (const x of [-24, 0, 24]) {
+    b.box(x, 0, -2, 0.5, 8, 0.5, "steel");
+    b.box(x, 8, -2, 1.6, 0.3, 1.6, "lamp", { solid: false, cast: false, preview: false });
+    b.light("#ffcf8a", 55, x, 7.4, -2, 48, 1.6);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. TWIN CITADEL                                                     */
+/* ------------------------------------------------------------------ */
+function buildCitadel(b: MapBuilder) {
+  b.size(34, 34);
+  b.mat("stone", { color: "#c8b48c", tex: "tile", tile: 4, rough: 0.9 });
+  b.mat("stoneD", { color: "#a8926a", tex: "tile", tile: 3, rough: 0.92 });
+  b.mat("sand", { color: "#d9c49a", tex: "sand", tile: 5, rough: 0.95 });
+  b.mat("trim", { color: "#e8d9b6", tex: "stripes", tile: 2, rough: 0.8 });
+  b.mat("banner", { color: "#b23a3a", tex: "plain", rough: 0.9 });
+  b.mat("gold", { color: "#e0b64a", tex: "none", rough: 0.35, metal: 0.6 });
+  b.mat("moss", { color: "#7f9460", tex: "plain", rough: 1 });
+  b.mat("lamp", { color: "#000", emissive: "#ffb35c", emissiveIntensity: 2.4, tex: "none" });
+  b.floor("sand");
+
+  // outer wall with four gates
+  const H = 7.5;
+  const gap = 5;
+  for (const zs of [-1, 1]) {
+    b.box(-(gap + 12), 0, zs * 34, 24, H, 2.4, "stone");
+    b.box(gap + 12, 0, zs * 34, 24, H, 2.4, "stone");
+    b.box(0, 4.4, zs * 34, gap * 2, H - 4.4, 2.4, "stoneD");
+  }
+  for (const xs of [-1, 1]) {
+    b.box(xs * 34, 0, -(gap + 12), 2.4, H, 24, "stone");
+    b.box(xs * 34, 0, gap + 12, 2.4, H, 24, "stone");
+    b.box(xs * 34, 4.4, 0, 2.4, H - 4.4, gap * 2, "stoneD");
+  }
+
+  // battlements
+  for (let i = -32; i <= 32; i += 4) {
+    b.box(i, H, -34, 1.6, 1.2, 2.6, "trim", { solid: false });
+    b.box(i, H, 34, 1.6, 1.2, 2.6, "trim", { solid: false });
+    b.box(-34, H, i, 2.6, 1.2, 1.6, "trim", { solid: false });
+    b.box(34, H, i, 2.6, 1.2, 1.6, "trim", { solid: false });
+  }
+
+  // central dais with four stairways
+  b.box(0, 0, 0, 14, 1.5, 14, "stoneD");
+  b.box(0, 1.5, 0, 12, 0.2, 12, "trim", { solid: false });
+  for (const s of [-1, 1]) {
+    b.stairs(s * 7, 0, s > 0 ? "px" : "nx", 3, 4, 0.375, 1.0, "stone");
+    b.stairs(0, s * 7, s > 0 ? "pz" : "nz", 3, 4, 0.375, 1.0, "stone");
+  }
+  for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) {
+    b.pillar(sx * 5, sz2 * 5, 1.2, 6, "stone", 1.5);
+    b.box(sx * 5, 7.5, sz2 * 5, 1.6, 0.6, 1.6, "gold", { solid: false });
+    b.box(sx * 5, 1.5, sz2 * 5, 2.2, 1.4, 2.2, "stoneD");
+  }
+  b.box(0, 6.6, 0, 11, 1.4, 11, "banner", { solid: false, cast: false });
+  b.box(0, 8.0, 0, 3, 0.4, 3, "gold", { solid: false });
+
+  // the two citadel towers
+  tower(b, -20, -20, "stoneD", "stone", "trim");
+  tower(b, 20, 20, "stoneD", "stone", "trim");
+
+  // cover: broken walls and tents
+  for (const [x, z, w, d] of [[-14, 4, 1.2, 9], [14, -4, 1.2, 9], [4, -16, 10, 1.2], [-4, 16, 10, 1.2]]) {
+    b.box(x, 0, z, w, 2.4, d, "stone");
+    b.box(x, 2.4, z, w + 0.2, 0.3, d + 0.2, "moss", { solid: false });
+  }
+  for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) {
+    b.box(sx * 12, 0, sz2 * 12, 4, 0.3, 4, "sand", { solid: false });
+    b.box(sx * 12, 2.6, sz2 * 12, 4.4, 0.3, 4.4, "banner", { solid: false });
+    for (const px of [-1.6, 1.6]) b.box(sx * 12 + px, 0, sz2 * 12 + 1.8, 0.18, 2.6, 0.18, "gold");
+    b.box(sx * 8, 0, sz2 * 8, 1, 1.4, 1, "stoneD");
+  }
+  for (const [x, z] of [[-26, 26], [26, -26], [0, -24], [0, 24], [-26, 0], [26, 0]]) {
+    b.box(x, 0, z, 1.4, 1.6, 1.4, "stoneD");
+    b.box(x, 1.6, z, 1.0, 0.3, 1.0, "lamp", { solid: false, cast: false, preview: false });
+    b.light("#ffb35c", 40, x, 2.0, z, 26, 1.8);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* walkable sniper tower                                               */
+/* ------------------------------------------------------------------ */
+/**
+ * A tower you can actually use: a ground room with a door on the north side,
+ * a staircase inside along the east wall, and an open rooftop deck with a low
+ * parapet at 4.2 m. Returns the spots a test (or a spawn point) may need.
+ */
+export function tower(b: MapBuilder, cx: number, cz: number, mat: string, trim: string, rail: string) {
+  const W = 10;           // outer footprint
+  const T = 0.7;          // wall thickness
+  const H = 4.2;          // ground room height == deck height
+  const half = W / 2;     // 5
+  const inner = half - T; // 4.3
+  const door = 1.4;       // half width of the north door
+
+  // ground walls: north side is split so the door gap stays open
+  b.box(cx, 0, cz - half, W, H, T, mat);
+  b.box(cx - half, 0, cz, T, H, W, mat);
+  b.box(cx + half, 0, cz, T, H, W, mat);
+  b.box(cx - (door + (W / 2 - door) / 2), 0, cz + half, W / 2 - door, H, T, mat);
+  b.box(cx + (door + (W / 2 - door) / 2), 0, cz + half, W / 2 - door, H, T, mat);
+  b.box(cx, 2.6, cz + half, door * 2, H - 2.6, T, mat); // lintel over the door
+
+  // interior staircase: starts by the south wall and climbs north along the east side
+  const run = 0.86;
+  const steps = 10;
+  const sx = cx + 3.15;
+  b.stairs(sx, cz + inner, "nz", 2.2, steps, H / steps, run, trim);
+
+  // rooftop deck, leaving the staircase corridor open
+  b.box(cx - 1.15, H, cz, inner + 2.0, 0.3, inner * 2, trim);
+  // parapet ring
+  const ph = 1.05;
+  b.box(cx, H + 0.3, cz - half + 0.25, W, ph, 0.5, rail);
+  b.box(cx, H + 0.3, cz + half - 0.25, W, ph, 0.5, rail);
+  b.box(cx - half + 0.25, H + 0.3, cz, 0.5, ph, W, rail);
+  b.box(cx + half - 0.25, H + 0.3, cz, 0.5, ph, W, rail);
+  // corner posts
+  for (const sx2 of [-1, 1])
+    for (const sz2 of [-1, 1]) b.box(cx + sx2 * (half - 0.4), 0, cz + sz2 * (half - 0.4), 0.8, H + 3.2, 0.8, trim, { cast: true });
+  // ground floor furniture so the inside is not empty
+  b.box(cx - 2.6, 0, cz - 2.8, 1.8, 1.1, 1.8, rail);
+  b.box(cx - 2.6, 1.1, cz - 2.8, 1.4, 0.9, 1.4, trim, { solid: false });
+  return { cx, cz, deck: H + 0.3, stairBase: { x: sx, z: cz + inner - 0.4 } };
+}
+
+/* ------------------------------------------------------------------ */
 /* definitions                                                         */
 /* ------------------------------------------------------------------ */
 export const MAPS: MapDef[] = [
@@ -759,6 +939,24 @@ export const MAPS: MapDef[] = [
     hemi: { sky: "#6a6cff", ground: "#1a1033", intensity: 0.9 }, envIntensity: 0.4, exposure: 1.1,
     weather: { kind: "sparks", color: "#7ef0ff", count: 360, size: 0.12, speed: 0.9, wind: 0.2 },
     ambient: "cyber", stars: true, build: buildCyber,
+  },
+  {
+    id: "harbor", name: "Harbor Docks", tagline: "Cranes and containers", emoji: "⚓", accent: "#38bdf8", difficulty: "Vertical",
+    desc: "A sea port at dusk: stacked containers, two cranes, a warehouse roof and a steel tower with a rooftop deck.",
+    seed: 91, sky: ["#123a5e", "#4d90c0", "#cfe6f5"], fog: "#a9c9dd", fogNear: 42, fogFar: 165,
+    sun: { color: "#ffd9a8", intensity: 2.3, dir: [-0.5, 0.6, 0.4] },
+    hemi: { sky: "#bcd9ec", ground: "#5c7286", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.02,
+    weather: { kind: "motes", color: "#ffe6c2", count: 220, size: 0.1, speed: 0.18, wind: 0.3 },
+    ambient: "wind", clouds: true, sunDisc: "#ffd29a", build: buildHarbor,
+  },
+  {
+    id: "citadel", name: "Twin Citadel", tagline: "Siege of the two towers", emoji: "🏰", accent: "#e0b64a", difficulty: "Balanced",
+    desc: "A sun-baked fortress with two climbable towers, a raised central dais and banners everywhere.",
+    seed: 63, sky: ["#3c7fc4", "#ffd9a0", "#ffeccc"], fog: "#efd6ab", fogNear: 45, fogFar: 160,
+    sun: { color: "#fff1cf", intensity: 2.9, dir: [0.45, 0.8, -0.35] },
+    hemi: { sky: "#ffe9c4", ground: "#b99a6a", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.04,
+    weather: { kind: "dust", color: "#f0d6a5", count: 320, size: 0.11, speed: 0.12, wind: 2.0 },
+    ambient: "desert", clouds: true, sunDisc: "#fff3cf", build: buildCitadel,
   },
 ];
 
