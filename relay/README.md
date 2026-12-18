@@ -16,16 +16,18 @@ npx wrangler login        # opens the browser, log in with your Cloudflare accou
 npx wrangler deploy       # prints the https://raven-relay.<you>.workers.dev url
 ```
 
-Copy the printed URL, open the game → **Settings → Private relay**, paste it and
-you are done. Every player who joins with the same build uses the same relay
-automatically, and the invite link carries it too:
+Copy the printed URL into `DEFAULT_RELAY` at the top of `net.ts` once, rebuild
+and everyone uses it automatically — players never see or configure anything.
+For a quick experiment without a rebuild you can also append it to the link:
 
 ```
 https://amiralirastegar05-commits.github.io/Raven/?room=ABCDE&relay=https://raven-relay.you.workers.dev
 ```
 
-If the relay is unreachable (or the URL is empty) the game silently falls back to
-the public MQTT brokers, so online play keeps working.
+`DEFAULT_RELAY` is empty today, which means the game runs on the public broker
+mesh (every reachable broker joined at once, packets de-duplicated by sender +
+sequence). If the relay is unreachable the game falls back to that mesh, so
+online play keeps working either way.
 
 ## Endpoints
 
