@@ -500,7 +500,8 @@ export class Engine {
     this.fighters.push(this.player);
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
-    const nBots = cfg.net ? 0 : clamp(cfg.botCount, 3, 9);
+    // a duel is exactly one rival; every other solo mode fills the lobby
+    const nBots = cfg.net ? 0 : this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
     let netIndex = 0;
     const remoteSkins: Fighter[] = [];
     const shuffled = [...skins].sort(() => Math.random() - 0.5);
@@ -1179,6 +1180,10 @@ export class Engine {
       } else if (this.mode === "tdm") {
         const tk = this.teamKills();
         if (Math.max(tk[0], tk[1]) >= TEAM_SCORE_LIMIT) this.finish();
+      } else if (this.mode === "duel") {
+        let best = 0;
+        for (const f of this.fighters) if (f.kills > best) best = f.kills;
+        if (best >= 5) this.finish();
       }
     }
 
@@ -2535,6 +2540,9 @@ export class Engine {
     } else if (this.mode === "deliver") {
       obj = `📦 ${this.delivered}/3${this.carrying ? " · CARRY" : ""}`;
       pct = this.delivered / 3;
+    } else if (this.mode === "duel") {
+      obj = `🥊 ${p.kills}/5`;
+      pct = p.kills / 5;
     } else if (this.mode === "story") {
       obj = `📖 ${this.storyStep + 1}/3`;
       pct = this.storyStep === 0 ? clamp(this.storyKills / 6, 0, 1) : this.storyStep === 2 ? clamp(this.storyT / 40, 0, 1) : 0;

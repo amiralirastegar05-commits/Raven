@@ -1,6 +1,6 @@
 /** every match type the game knows about */
 
-export type MatchMode = "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story";
+export type MatchMode = "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story" | "duel";
 
 export interface ModeDef {
   id: MatchMode | string;
@@ -25,6 +25,12 @@ export const MODES: ModeDef[] = [
     desc: "Everyone against everyone. Most kills when the clock runs out wins.",
     faDesc: "همه با همه. کسی که تا پایان وقت بیشترین کشته را دارد برنده است.",
     rule: "solo · most kills", faRule: "تکنفره · بیشترین کشته",
+  },
+  {
+    id: "duel", live: true, map: "shipment", name: "Duel", fa: "دوئل", icon: "🥊", color: "#e879f9",
+    desc: "One on one, first to five eliminations. Works solo against a rival or online against a friend.",
+    faDesc: "یک به یک، اولین نفر به پنج کشته. آفلاین با یک حریف یا آنلاین با دوستت.",
+    rule: "1v1 · first to 5", faRule: "یک‌به‌یک · اول به ۵",
   },
   {
     id: "tdm", live: true, map: "harbor", name: "Team Fight", fa: "مبارزه تیمی", icon: "🔵", color: "#38bdf8",
