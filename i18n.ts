@@ -7,7 +7,7 @@ export type Lang = "fa" | "en";
 /* dictionaries                                                        */
 /* ------------------------------------------------------------------ */
 const en = {
-  "app.title": "BLOCK STRIKE",
+  "app.title": "RAVEN",
   "app.tagline": "3D SNIPER ARENA",
 
   "nav.play": "PLAY",
@@ -279,7 +279,7 @@ const en = {
   "game.fire": "FIRE",
   "game.aim": "AIM",
   "game.rotate": "ROTATE YOUR DEVICE",
-  "game.rotateHint": "Block Strike plays best in landscape mode.",
+  "game.rotateHint": "Raven plays best in landscape mode.",
   "game.backMenu": "Back to menu",
   "game.building": "BUILDING ARENA…",
   "game.engineError": "Couldn't start the 3D engine",
@@ -451,7 +451,7 @@ const fa: Record<StrKey, string> = {
   "shop.gemsHint": "الماس ارز ویژه است و از فروشگاه قابل خرید نیست.",
   "shop.needGems": "الماس کافی نداری",
   "shop.exchanged": "الماس به سکه تبدیل شد",
-  "app.title": "بلوک استرایک",
+  "app.title": "ریون",
   "app.tagline": "میدان تک‌تیرانداز سه‌بعدی",
 
   "nav.play": "بازی",

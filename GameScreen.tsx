@@ -190,7 +190,6 @@ const ActionButtons = memo(function ActionButtons({
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
-  const [proneOn, setProneOn] = useState(false);
   const [slidePressed, setSlidePressed] = useState(false);
   useEffect(
     () => () => {
@@ -308,24 +307,6 @@ const ActionButtons = memo(function ActionButtons({
         <div className={`absolute inset-0 rounded-full border-[3px] ${slidePressed ? "border-[#a3e635] bg-[#65a30d]/60" : "border-[#a3e635]/60 bg-black/45"}`} />
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#d9f99d]">
           <Icon name="slide" size={size("slide") * 0.5} fill color="#d9f99d" />
-        </div>
-      </div>
-      {/* PRONE */}
-      <div
-        className="pointer-events-auto absolute z-20 select-none"
-        style={box("prone")}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const next = !proneOn;
-          setProneOn(next);
-          engineRef.current?.toggleProne();
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <div className={`absolute inset-0 rounded-full border-[3px] ${proneOn ? "border-[#c4b5fd] bg-[#7c3aed]/60" : "border-[#c4b5fd]/55 bg-black/45"}`} />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#ddd6fe]">
-          <Icon name="prone" size={size("prone") * 0.52} stroke={1.9} />
         </div>
       </div>
       {/* DANCE — signature emote for the selected character */}

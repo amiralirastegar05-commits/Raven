@@ -32,7 +32,7 @@ export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   dance: { en: "Dance", fa: "رقص" },
 };
 
-export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "prone", "dance"];
+export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "dance"];
 
 /** right-handed defaults, mirrored for left-handed players */
 function baseLayout(s: Settings): Record<ControlId, BtnBox> {
