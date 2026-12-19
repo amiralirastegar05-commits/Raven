@@ -11,6 +11,7 @@ import {
   addFriend, authUser, claimGrants, cloudMe, cloudKnown, friendList, removeFriend, signIn, signOut, signUp,
   type FriendRow, type MeInfo,
 } from "./cloud";
+import { syncNow } from "./sync";
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                          */
@@ -438,6 +439,8 @@ export function AccountScreen({ back }: { back: () => void }) {
     try {
       const u = mode === "in" ? await signIn(email.trim(), pass) : await signUp(email.trim(), pass);
       setUser(u);
+      // pull the account copy of the wallet / inventory into this device
+      void syncNow();
       const g = await claimGrants();
       if (g.coins || g.gems) setInfo(`${g.coins ? `+${g.coins} coins ` : ""}${g.gems ? `+${g.gems} gems` : ""}`);
       setPass("");
@@ -473,11 +476,14 @@ export function AccountScreen({ back }: { back: () => void }) {
                 {t("acct.signout")}
               </Btn>
             </div>
-            <div className="glass-dark rounded-xl px-3 py-2 text-[10px] font-bold text-white/60">{t("acct.guest")}</div>
+            <div className="glass-dark flex items-start gap-1.5 rounded-xl px-3 py-2 text-[10px] font-bold text-[#a7f3d0]">
+              <Icon name="check" size={12} stroke={3} color="#6ee7b7" />
+              <span>{t("acct.syncOn")}</span>
+            </div>
           </>
         ) : (
           <>
-            <div className="glass rounded-xl px-3 py-2 text-[11px] font-bold text-white/70">{t("acct.guest")}</div>
+            <div className="glass rounded-xl px-3 py-2 text-[11px] font-bold text-white/70">{t("acct.syncOff")}</div>
             <div className="glass flex flex-col gap-1 rounded-xl p-2">
               <label className="text-[9px] font-extrabold uppercase tracking-widest text-white/45">{t("acct.email")}</label>
               <input

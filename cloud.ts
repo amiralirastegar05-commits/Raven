@@ -259,6 +259,28 @@ export async function linkAccount(token?: string): Promise<boolean> {
 }
 
 /* ------------------------------------------------------------------ */
+/* cross-device progress (wallet, inventory, level …)                   */
+/* ------------------------------------------------------------------ */
+/** the whole save blob, stored per account once the device is linked */
+export async function progressGet(): Promise<Record<string, unknown> | null> {
+  try {
+    const out = await rpc<Record<string, unknown>>("raven_progress_get", { p_key: playerKey() }, 9000);
+    return out && typeof out === "object" ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function progressPut(data: unknown): Promise<boolean> {
+  try {
+    await rpc("raven_progress_put", { p_key: playerKey(), p_data: data }, 9000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* friends / gifts / periods                                            */
 /* ------------------------------------------------------------------ */
 export interface MeInfo {

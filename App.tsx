@@ -9,6 +9,7 @@ import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
 import { addCoins, addGems, getSave } from "./storage";
 import { claimGrants } from "./cloud";
+import { startProgressSync } from "./sync";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
 import { Icon } from "./icons";
@@ -163,6 +164,9 @@ export default function App() {
       setGift({ coins: g.coins, gems: g.gems, id: Date.now() });
     });
   }, []);
+
+  /* wallet + inventory follow the signed-in account */
+  useEffect(() => startProgressSync(), []);
 
   useEffect(() => {
     syncDay();
