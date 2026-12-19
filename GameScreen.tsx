@@ -9,6 +9,8 @@ import { Avatar, Btn, Coin, IconFlame, IconPause, IconSkull, IconUp, fmtTime } f
 import { SettingsPanel } from "./MenuScreens";
 import { useLang, useT } from "./i18n";
 import { getMode } from "./modes";
+import { getWeapon } from "./weapons";
+import WeaponArt from "./WeaponArt";
 import type { MatchConfig, NetSession } from "./net";
 import { stageRect, toStage, toStageDelta } from "./stage";
 import { getLens } from "./lens";
@@ -814,6 +816,17 @@ export default function GameScreen({
   const [count, setCount] = useState<{ id: number; text: string } | null>(null);
   const [death, setDeath] = useState<DeathInfo | null>(null);
   const [showDeath, setShowDeath] = useState(false);
+  /** two rifles carried into the match; the HUD flicks between them */
+  const [gun, setGun] = useState(() => {
+    const s = getSave();
+    return getSkin(s.skin).gun ?? s.weapon;
+  });
+  const otherGun = (() => {
+    const s = getSave();
+    const first = getSkin(s.skin).gun ?? s.weapon;
+    const owned = [s.secondary, ...s.weapons, "sidearm", "awm"].filter((x) => x && x !== first);
+    return owned[0] ?? first;
+  })();
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -885,7 +898,7 @@ export default function GameScreen({
         const s = getSave();
         const cos = getSkin(s.skin);
         // guest characters always carry their signature weapon
-        const gun = cos.gun ?? s.weapon;
+        const ownGun = cos.gun ?? s.weapon;
         engine = new Engine({
           container: hostRef.current,
           map: getMap(mapIdRef.current),
@@ -895,9 +908,9 @@ export default function GameScreen({
           difficulty: s.difficulty,
           botCount: s.botCount,
           settings: s.settings,
-          weapon: gun,
-          finish: s.finishes?.[gun],
-          weaponLevel: s.weaponLevels?.[gun] ?? 1,
+          weapon: ownGun,
+          finish: s.finishes?.[ownGun],
+          weaponLevel: s.weaponLevels?.[ownGun] ?? 1,
           mode: match?.mode ?? s.mode,
           team: match ? Math.max(0, match.players.findIndex((p) => p.id === net?.selfId)) % 2 : 0,
           cb,
@@ -945,8 +958,26 @@ export default function GameScreen({
     if (e) e.cfg.settings = save.settings;
   }, [save.settings]);
 
+
   const scale = save.settings.controlScale;
   const playing = !!hud && hud.phase !== "ended" && !result;
+  useEffect(() => {
+    if (!playing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyQ" && e.code !== "Digit2") return;
+      e.preventDefault();
+      const s = getSave();
+      const first = getSkin(s.skin).gun ?? s.weapon;
+      const other = [s.secondary, ...s.weapons].find((x) => x && x !== gun) ?? "sidearm";
+      const next = gun === first ? other : first;
+      engineRef.current?.setWeapon(next);
+      setGun(next);
+      updateSave({ secondary: gun });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playing, gun]);
+
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-black" onContextMenu={(e) => e.preventDefault()}>
@@ -954,6 +985,41 @@ export default function GameScreen({
       <ScopeOverlay scopeRef={scopeRef} hipRef={hipRef} />
 
       {hud && <Hud hud={hud} feed={feed} />}
+
+      {/* two-rifle loadout: tap to flick, or press Q */}
+      {playing && (
+        <div className="pointer-events-auto absolute left-[max(6px,env(safe-area-inset-left))] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1">
+          {[
+            { id: gun, active: true },
+            { id: otherGun, active: false },
+          ].map((slot, i) => {
+            const def = getWeapon(slot.id);
+            return (
+              <button
+                key={`${slot.id}-${i}`}
+                type="button"
+                onClick={() => {
+                  if (slot.active) return;
+                  engineRef.current?.setWeapon(slot.id);
+                  setGun(slot.id);
+                  updateSave({ secondary: gun });
+                }}
+                className="grid h-[clamp(30px,9vh,44px)] w-[clamp(34px,10.5vh,54px)] place-items-center rounded-lg border-2"
+                style={{
+                  touchAction: "manipulation",
+                  borderColor: slot.active ? def.accent : "rgba(255,255,255,.22)",
+                  background: slot.active ? `${def.accent}2e` : "rgba(0,0,0,.5)",
+                  boxShadow: slot.active ? `0 0 12px ${def.accent}66` : "none",
+                  opacity: slot.active ? 1 : 0.72,
+                }}
+                aria-label={def.name}
+              >
+                <WeaponArt id={def.id} className="h-[70%] w-[86%]" />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* effects */}
       {hit && (

@@ -127,6 +127,8 @@ export interface SaveData {
   /** cosmetic weapon finish per weapon id */
   finishes: Record<string, string>;
   weapon: string;
+  /** the rifle you flick to with the swap button mid-match */
+  secondary: string;
   /** sniper rifles owned by the player */
   weapons: string[];
   /** upgrade tier per weapon id, 1..WEAPON_MAX_LEVEL */
@@ -173,6 +175,7 @@ function defaults(): SaveData {
     dance: "classic",
     finishes: {},
     weapon: "awm",
+    secondary: "sidearm",
     weapons: [...FREE_WEAPONS],
     weaponLevels: {},
     lang: "en",
@@ -231,6 +234,7 @@ function load(): SaveData {
       map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,
       weapons: Array.from(new Set<string>([...FREE_WEAPONS, ...(Array.isArray(p.weapons) ? p.weapons.filter((w: unknown) => typeof w === "string") : [])])),
       weapon: (Array.isArray(p.weapons) ? p.weapons : FREE_WEAPONS).includes(p.weapon) || FREE_WEAPONS.includes(p.weapon) ? p.weapon : d.weapon,
+      secondary: typeof p.secondary === "string" && p.secondary ? p.secondary : d.secondary,
       // fresh installs / never-chosen profiles start in English
       lang: p.langSet && p.lang === "fa" ? "fa" : "en",
       langSet: !!p.langSet,
