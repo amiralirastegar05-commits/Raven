@@ -121,6 +121,9 @@ export interface SaveData {
   difficulty: Difficulty;
   /** free-for-all or team deathmatch */
   mode: MatchMode;
+  /** emotes owned and the one that is worn */
+  dances: string[];
+  dance: string;
   /** cosmetic weapon finish per weapon id */
   finishes: Record<string, string>;
   weapon: string;
@@ -166,6 +169,8 @@ function defaults(): SaveData {
     duration: 120,
     difficulty: "normal",
     mode: "ffa",
+    dances: ["classic"],
+    dance: "classic",
     finishes: {},
     weapon: "awm",
     weapons: [...FREE_WEAPONS],
@@ -231,6 +236,8 @@ function load(): SaveData {
       langSet: !!p.langSet,
       mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
+      dances: Array.isArray(p.dances) ? Array.from(new Set(["classic", ...p.dances.filter((d: unknown) => typeof d === "string")])) : d.dances,
+      dance: typeof p.dance === "string" ? p.dance : d.dance,
       weaponLevels: p.weaponLevels && typeof p.weaponLevels === "object" ? p.weaponLevels : {},
     };
   } catch {

@@ -156,6 +156,8 @@ export interface AnimState {
   time: number;
   /** seconds into an emote dance, -1 (or missing) when not dancing */
   dance?: number;
+  /** which emote is playing (see dances.ts) */
+  danceKind?: string;
 }
 
 /* ---------- character ---------- */
@@ -460,26 +462,106 @@ export class Character {
     this.body.position.y = 0;
     this.root.visible = true;
 
-    // signature dance: arms up, hips swinging, gun tucked away
+    // emote: the chosen dance drives the whole rig, gun tucked away
     if (st.dance !== undefined && st.dance >= 0) {
       const d = st.dance;
+      const kind = st.danceKind || "classic";
       const b1 = Math.sin(d * 8.4);
       const b2 = Math.cos(d * 4.2);
       const b3 = Math.sin(d * 4.2);
       this.phase += dt * 8;
-      this.upper.position.y = 0.7 + Math.abs(b3) * 0.05;
-      this.upper.rotation.x = -0.06 + b2 * 0.1;
-      this.upper.rotation.y = b3 * 0.3;
-      this.head.rotation.x = 0.05 + b1 * 0.08;
-      this.head.rotation.y = -b3 * 0.35;
-      this.legL.rotation.x = b2 * 0.16;
-      this.legR.rotation.x = -b2 * 0.16;
-      this.armR.rotation.x = Math.PI / 2 - 1.15 + b1 * 0.85;
-      this.armL.rotation.x = Math.PI / 2 - 1.15 - b1 * 0.85;
       this.gunPivot.position.z = -0.3;
       this.gunPivot.rotation.x = 0;
       this.recoil = 0;
-      this.body.position.x = b3 * 0.04;
+      this.body.position.x = 0;
+      this.body.position.z = 0;
+      this.body.rotation.y = 0;
+      this.upper.position.set(0, 0.7, 0);
+      this.upper.rotation.set(0, 0, 0);
+      this.head.rotation.set(0, 0, 0);
+      this.legL.rotation.set(0, 0, 0);
+      this.legR.rotation.set(0, 0, 0);
+      this.armL.rotation.set(0, 0, 0);
+      this.armR.rotation.set(0, 0, 0);
+
+      switch (kind) {
+        case "robot": {
+          // staccato steps: quantised angles instead of smooth sines
+          const q = Math.round(Math.sin(d * 5) * 2) / 2;
+          const q2 = Math.round(Math.cos(d * 5) * 2) / 2;
+          this.upper.position.y = 0.7 + Math.abs(q) * 0.03;
+          this.head.rotation.y = q * 0.5;
+          this.upper.rotation.z = q2 * 0.08;
+          this.armR.rotation.set(Math.PI / 2 - 1.4 + q * 0.9, 0.2, q2 * 0.5);
+          this.armL.rotation.set(Math.PI / 2 - 1.4 - q * 0.9, -0.2, -q2 * 0.5);
+          this.legL.rotation.x = q * 0.25;
+          this.legR.rotation.x = -q * 0.25;
+          break;
+        }
+        case "floss": {
+          // arms sweep side to side, hips counter-swing
+          const sw = Math.sin(d * 9);
+          this.body.rotation.y = sw * 0.35;
+          this.upper.rotation.y = -sw * 0.55;
+          this.upper.position.y = 0.7 + Math.abs(sw) * 0.04;
+          this.armR.rotation.set(0.2, 0, -1.2 + sw * 0.9);
+          this.armL.rotation.set(0.2, 0, 1.2 + sw * 0.9);
+          this.head.rotation.y = sw * 0.25;
+          break;
+        }
+        case "spin": {
+          this.body.rotation.y = d * 6;
+          this.upper.rotation.z = Math.sin(d * 6) * 0.1;
+          this.armR.rotation.set(Math.PI / 2 - 1.5, 0, -0.6);
+          this.armL.rotation.set(Math.PI / 2 - 1.5, 0, 0.6);
+          this.body.position.y = Math.abs(Math.sin(d * 6)) * 0.06;
+          break;
+        }
+        case "guitar": {
+          const strum = Math.sin(d * 12);
+          this.upper.rotation.x = 0.12;
+          this.armL.rotation.set(Math.PI / 2 - 0.9, 0.1, 1.1);
+          this.armR.rotation.set(Math.PI / 2 - 0.55 + strum * 0.28, 0.05, -0.7);
+          this.head.rotation.x = 0.18 + strum * 0.06;
+          this.legR.rotation.x = -0.12;
+          this.body.rotation.y = Math.sin(d * 3) * 0.12;
+          break;
+        }
+        case "kick": {
+          const k = Math.max(0, Math.sin(d * 7));
+          this.legR.rotation.x = -k * 1.5;
+          this.upper.rotation.x = -0.18 + k * 0.2;
+          this.armR.rotation.set(Math.PI / 2 - 1.2 - k * 0.9, 0.3, 0);
+          this.armL.rotation.set(Math.PI / 2 - 1.2 + k * 0.9, -0.3, 0);
+          this.body.position.z = -k * 0.12;
+          break;
+        }
+        case "moonwalk": {
+          const m = Math.sin(d * 6);
+          this.body.position.z = -0.35 + ((d * 0.35) % 0.7);
+          this.legL.rotation.x = 0.28 + m * 0.3;
+          this.legR.rotation.x = -0.28 - m * 0.3;
+          this.upper.rotation.x = 0.1;
+          this.armR.rotation.set(Math.PI / 2 - 0.3, 0, -0.9);
+          this.armL.rotation.set(Math.PI / 2 - 0.3, 0, 0.9);
+          this.head.rotation.y = m * 0.2;
+          break;
+        }
+        default: {
+          // the original signature move
+          this.upper.position.y = 0.7 + Math.abs(b3) * 0.05;
+          this.upper.rotation.x = -0.06 + b2 * 0.1;
+          this.upper.rotation.y = b3 * 0.3;
+          this.head.rotation.x = 0.05 + b1 * 0.08;
+          this.head.rotation.y = -b3 * 0.35;
+          this.legL.rotation.x = b2 * 0.16;
+          this.legR.rotation.x = -b2 * 0.16;
+          this.armR.rotation.x = Math.PI / 2 - 1.15 + b1 * 0.85;
+          this.armL.rotation.x = Math.PI / 2 - 1.15 - b1 * 0.85;
+          this.body.position.x = b3 * 0.04;
+          break;
+        }
+      }
       return;
     }
     this.upper.rotation.y = 0;

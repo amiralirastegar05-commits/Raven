@@ -5,11 +5,16 @@ import { Character } from "./character";
 import type { SkinDef } from "./skins";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean }) {
+export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<{ setSkin: (s: SkinDef) => void } | null>(null);
   const skinRef = useRef(skin);
   skinRef.current = skin;
+  /** when set, the rig plays this emote from the moment the value arrives */
+  const danceRef = useRef<{ kind: string; start: number } | null>(null);
+  useEffect(() => {
+    danceRef.current = dance ? { kind: dance, start: -1 } : null;
+  }, [dance]);
 
   useEffect(() => {
     const el = host.current;
@@ -120,7 +125,13 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
       }
       holder.rotation.y = angle;
       if (char) {
-        char.update(dt, { speed: walk ? 4 : 0, onGround: true, pitch: 0, dir: 1, dead: false, time: t });
+        const dm = danceRef.current;
+        if (dm && dm.start < 0) dm.start = t;
+        char.update(dt, {
+          speed: walk ? 4 : 0, onGround: true, pitch: 0, dir: 1, dead: false, time: t,
+          dance: dm ? t - dm.start : -1,
+          danceKind: dm?.kind,
+        });
         if (t > nextShot) {
           char.fire();
           nextShot = t + 3.2;

@@ -302,8 +302,10 @@ export class Engine {
   slideCd = 0;
   /** lying flat on the floor */
   prone = false;
-  /** seconds into the signature dance emote, -1 when not dancing */
+  /** seconds into the dance emote, -1 when not dancing */
   danceT = -1;
+  /** which owned emote plays (see dances.ts) */
+  danceKind = "classic";
   /** 0 = standing, 1 = fully down (smoothed) */
   crouch = 0;
   /* ---- mode state ---- */
@@ -1039,8 +1041,9 @@ export class Engine {
   }
 
   /** signature dance: third-person emote, cancelled as soon as you move or shoot */
-  dance() {
+  dance(kind?: string) {
     if (!this.canAct) return;
+    if (kind) this.danceKind = kind;
     this.danceT = 0;
     this.prone = false;
     this.slideT = 0;
@@ -2534,6 +2537,7 @@ export class Engine {
       c.update(dt, {
         speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
         dance: f.isPlayer ? this.danceT : -1,
+        danceKind: f.isPlayer ? this.danceKind : undefined,
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;

@@ -334,7 +334,7 @@ const ActionButtons = memo(function ActionButtons({
           e.preventDefault();
           e.stopPropagation();
           sfx.resume();
-          engineRef.current?.dance();
+          engineRef.current?.dance(getSave().dance);
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
