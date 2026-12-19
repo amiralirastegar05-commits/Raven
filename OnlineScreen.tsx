@@ -3,6 +3,7 @@ import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./commo
 import { getMap, isRandomMap, pickMapId } from "./maps";
 import { Icon } from "./icons";
 import { getSkin, RARITY_COLOR } from "./skins";
+import { CreatorBadge, useCreatorSet } from "./badges";
 import { updateSave, useSave } from "./storage";
 import { useLang, useT } from "./i18n";
 import { getMode } from "./modes";
@@ -38,13 +39,19 @@ const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyT
   );
 };
 
-const PlayerRow = ({ name, skin, tag }: { name: string; skin: string; tag?: string }) => (
+const PlayerRow = ({ name, skin, tag }: { name: string; skin: string; tag?: string }) => {
+  const creators = useCreatorSet();
+  return (
   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-1">
     <Avatar skinId={skin} size={30} ring={RARITY_COLOR[getSkin(skin).rarity]} />
-    <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{name}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <span className="truncate text-sm font-extrabold">{name}</span>
+      {creators.has((name || "").trim().toLowerCase()) && <CreatorBadge />}
+    </span>
     {tag && <span className="rounded bg-[#ffb12e] px-1.5 text-[10px] font-black text-[#3a1d00]">{tag}</span>}
   </div>
-);
+  );
+};
 
 export default function OnlineScreen({
   session,

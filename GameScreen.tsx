@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "./engine";
 import { Icon } from "./icons";
+import { CreatorBadge, useCreatorSet } from "./badges";
 import { getMap, pickMapId } from "./maps";
 import { faceURL, getSkin } from "./skins";
 import { CONTROL_BASE, controlLayout, getSave, levelInfo, updateSave, useSave, type ControlId, type Difficulty } from "./storage";
@@ -593,6 +594,7 @@ function DeathScreen({ info, onRespawn, score }: { info: DeathInfo; onRespawn: (
 }
 
 function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: string; onReplay: (() => void) | null; onExit: () => void }) {
+  const creators = useCreatorSet();
   const t = useT();
   const fa = useLang() === "fa";
   const md = getMode(r.mode);
@@ -682,7 +684,10 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
               {i === 0 ? <Icon name="trophy" size={16} color="#ffd34d" /> : i + 1}
             </span>
             <Avatar skinId={p.skinId} size={30} />
-            <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: p.team >= 0 ? teamOf(p.team).color : undefined }}>{p.name}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              <span className="truncate text-sm font-extrabold" style={{ color: p.team >= 0 ? teamOf(p.team).color : undefined }}>{p.name}</span>
+              {creators.has((p.name || "").trim().toLowerCase()) && <CreatorBadge />}
+            </span>
             <span className="font-display w-8 text-right text-lg text-[#ffd34d]">{p.kills}</span>
             <span className="w-8 text-right text-xs font-bold text-white/50">{p.deaths}D</span>
           </div>

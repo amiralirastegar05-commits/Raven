@@ -13,6 +13,7 @@ import {
   type FriendRow, type MeInfo,
 } from "./cloud";
 import { syncNow } from "./sync";
+import { CreatorBadge, useCreatorSet } from "./badges";
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                          */
@@ -311,6 +312,7 @@ export function WheelScreen({ back }: { back: () => void }) {
 export function FriendsScreen({ back }: { back: () => void }) {
   const t = useT();
   const lang = useLang();
+  const creators = useCreatorSet();
   const [me, setMe] = useState<MeInfo | null>(null);
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [code, setCode] = useState("");
@@ -457,7 +459,10 @@ export function FriendsScreen({ back }: { back: () => void }) {
                 <Icon name="back" size={14} color="#cfe0ff" />
               </button>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-extrabold text-white">{open.name}</span>
+                <span className="flex items-center gap-1">
+                  <span className="truncate text-[12px] font-extrabold text-white">{open.name}</span>
+                  {creators.has(open.name.trim().toLowerCase()) && <CreatorBadge />}
+                </span>
                 <span className="block truncate text-[8px] font-bold text-[#fca5a5]">{t("chat.wipe")}</span>
               </span>
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: open.online ? "#34d399" : "#64748b" }} />
@@ -507,7 +512,10 @@ export function FriendsScreen({ back }: { back: () => void }) {
                   <span className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border border-black/60" style={{ background: r.online ? "#34d399" : "#64748b" }} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-extrabold text-white">{r.name}</span>
+                  <span className="flex items-center gap-1">
+                    <span className="truncate text-[12px] font-extrabold text-white">{r.name}</span>
+                    {creators.has(r.name.trim().toLowerCase()) && <CreatorBadge />}
+                  </span>
                   <span className="block truncate text-[9px] font-bold text-white/40">
                     {inbox[r.name]?.last ? inbox[r.name].last : r.online ? t("friends.online") : t("friends.offline")}
                   </span>

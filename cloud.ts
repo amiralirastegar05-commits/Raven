@@ -369,6 +369,16 @@ export async function chatList(withName: string): Promise<ChatMsg[]> {
   }
 }
 
+/** names flagged as game creators (see raven_players.is_creator) */
+export async function fetchCreators(): Promise<string[]> {
+  try {
+    const out = await rpc<string[] | null>("raven_creators", {}, 6000);
+    return Array.isArray(out) ? out.filter((n): n is string => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** server-side purge of everything older than 24 hours */
 export async function chatWipe(): Promise<void> {
   try {

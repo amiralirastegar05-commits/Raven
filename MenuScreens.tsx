@@ -32,6 +32,7 @@ import {
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 import { LOW_END, REDUCED_MOTION } from "./perf";
+import { CreatorBadge, useIsCreator } from "./badges";
 
 export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "board" | "missions" | "wheel" | "friends" | "account" | "game";
 
@@ -1432,6 +1433,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const t = useT();
   const lang = useLang();
   const save = useSave();
+  const myCreator = useIsCreator(save.name);
   const [askName, setAskName] = useState(!save.nameSet);
   const [admin, setAdmin] = useState(false);
   const [creators, setCreators] = useState(false);
@@ -1626,7 +1628,10 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               <Avatar skinId={skin.id} size={36} />
             </span>
             <span className="flex min-w-0 flex-col justify-center gap-[3px]">
-              <span className="max-w-[26vw] truncate text-[clamp(10px,3vh,15px)] font-black leading-none text-white">{save.name}</span>
+              <span className="flex items-center gap-1">
+                <span className="max-w-[26vw] truncate text-[clamp(10px,3vh,15px)] font-black leading-none text-white">{save.name}</span>
+                {myCreator && <CreatorBadge compact />}
+              </span>
               <span className="flex items-center gap-1">
                 <span className="font-display text-[clamp(8px,2.4vh,11px)] leading-none text-[#ffd34d]">Lv.{lv.level}</span>
                 <span className="relative h-[clamp(5px,1.5vh,9px)] w-[clamp(48px,11vw,132px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.9)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
@@ -1984,6 +1989,7 @@ export function ProfileScreen({ back }: { back: () => void }) {
   const t = useT();
   const lang = useLang();
   const save = useSave();
+  const myCreator = useIsCreator(save.name);
   const lv = levelInfo(save.xp);
   const st = save.stats;
   const skin = getSkin(save.skin);
@@ -2005,7 +2011,10 @@ export function ProfileScreen({ back }: { back: () => void }) {
         <div className="flex items-center gap-3 rounded-2xl border-2 border-white/12 bg-white/5 p-2.5">
           <Avatar skinId={skin.id} size={58} ring={RARITY_COLOR[skin.rarity]} />
           <div className="min-w-0 flex-1">
-            <div className="font-display truncate text-lg leading-tight">{save.name}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-display truncate text-lg leading-tight">{save.name}</span>
+              {myCreator && <CreatorBadge />}
+            </div>
             <div className="flex items-center gap-1.5">
               <span className="rounded bg-[#ffb12e] px-1.5 text-[11px] font-black text-[#3a1d00]">{t("menu.level")} {lv.level}</span>
               <span className="relative h-2 w-24 overflow-hidden rounded-full bg-white/15">

@@ -6,6 +6,7 @@ import { getSkin } from "./skins";
 import { claimPeriodPrize, fetchPeriodBoard, fetchCloudStats, formatBoardValue, type BoardPeriod, type BoardRow, type CloudStats } from "./cloud";
 import { addCoins, addGems } from "./storage";
 import { useLang, useT } from "./i18n";
+import { CreatorBadge, useIsCreator } from "./badges";
 import { sfx } from "./audio";
 
 const RANK_COLOR = ["#ffd34d", "#cbd5e1", "#e08a4b"];
@@ -34,6 +35,7 @@ function ModeChip({ id, active, onClick }: { id: MatchMode | string; active: boo
 
 function Row({ r, mode, fa }: { r: BoardRow; mode: MatchMode; fa: boolean }) {
   const t = useT();
+  const creator = useIsCreator(r.name);
   const md = getMode(mode);
   const accent = md?.color ?? "#38bdf8";
   const skin = getSkin(r.avatar ?? "rookie");
@@ -64,6 +66,7 @@ function Row({ r, mode, fa }: { r: BoardRow; mode: MatchMode; fa: boolean }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1">
           <span className="truncate text-[12px] font-extrabold leading-tight text-white">{r.name}</span>
+          {creator && <CreatorBadge />}
           {r.isMe && <span className="rounded bg-[#fbbf24] px-1 text-[8px] font-black text-[#3a1d00]">{t("board.you")}</span>}
         </span>
         <span className="flex items-center gap-1.5 text-[9px] font-bold text-white/45">
