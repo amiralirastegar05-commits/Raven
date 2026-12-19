@@ -505,6 +505,12 @@ export class Engine {
     // fighters
     this.player = new Fighter("player", cfg.name, cfg.skin, true);
     this.player.team = isTeamMode(this.mode) ? (cfg.team === 1 ? 1 : 0) : -1;
+    // the local player owns a body too: it is hidden in first person and only
+    // shown while the emote camera orbits around it
+    this.player.char = new Character(cfg.skin, cfg.name, q !== "low");
+    this.player.char.tag.visible = false;
+    this.player.char.root.visible = false;
+    this.scene.add(this.player.char.root);
     this.fighters.push(this.player);
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
@@ -1546,7 +1552,11 @@ export class Engine {
       if (this.danceT > 5.5 || !p.alive || (committed && (wantMove || this.fire.held || this.jumpQueued > 0))) this.danceT = -1;
     }
     // the emote camera is third person, so the body has to be there for it
-    if (this.player.char && this.danceT >= 0) this.player.char.root.visible = true;
+    if (this.player.char && this.danceT >= 0) {
+      this.player.char.root.visible = true;
+      this.player.char.root.position.copy(p.pos);
+      this.player.char.root.rotation.y = p.yaw;
+    }
 
     // --- camera ---
     this.recoilPitch *= Math.exp(-dt * 8);
@@ -2592,15 +2602,17 @@ export class Engine {
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
-      if (f.alive) c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
-      // the emote swings the camera around the player: the body must never be
-      // culled by the spawn blink or a stale visibility flag while it plays
-      if (f.isPlayer && this.danceT >= 0) c.root.visible = true;
+      if (f.isPlayer) {
+        // first person camera: the own body only exists for the emote shot
+        c.root.visible = this.danceT >= 0;
+      } else if (f.alive) {
+        c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
+      }
       const teamMode = isTeamMode(this.mode);
       const sameTeam = teamMode && f.team >= 0 && f.team === this.player.team;
       c.setTagStyle(f.isPlayer ? "self" : sameTeam ? "ally" : teamMode ? "enemy" : "self");
       const dist = f.pos.distanceTo(cam);
-      c.tag.visible = f.alive && dist < (sameTeam ? 170 : 110);
+      c.tag.visible = !f.isPlayer && f.alive && dist < (sameTeam ? 170 : 110);
       const k = Math.max(1.25, dist / 5.5) * (this.camera.fov / BASE_FOV);
       c.setTagScale(k);
     }

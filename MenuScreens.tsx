@@ -1472,22 +1472,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 <div className="absolute inset-x-[8%] bottom-[16%] h-[64%] rounded-[50%] ring-spin-rev" style={{ border: "1px solid rgba(255,190,60,.35)" }} />
                 <div className="absolute inset-x-[26%] bottom-[38%] h-[30%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,232,170,.55), rgba(255,180,40,.05) 70%)", filter: "blur(2px)" }} />
               </div>
-              <CharacterPreview skin={skin} accent="#ffc857" platform={false} paused={covered} className="absolute inset-x-0 top-0 bottom-[13%]"  />
-              {/* dance + profile chips under the pedestal */}
-              <div className="absolute inset-x-0 bottom-[1%] flex items-center justify-center gap-1">
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.click();
-                    go("characters");
-                  }}
-                  className="flex items-center gap-1 rounded-full px-2 py-[2px] text-[clamp(7px,2.1vh,10px)] font-extrabold text-white"
-                  style={{ background: "rgba(6,14,32,.8)", border: "1px solid rgba(140,180,255,.4)", touchAction: "manipulation" }}
-                >
-                  <Icon name="shirt" size={11} color="#8ee6ff" /> {fa ? skin.fa ?? skin.name : skin.name}
-                </button>
-              </div>
+              <CharacterPreview skin={skin} accent="#ffc857" platform={false} paused={covered} drop={0.082} className="absolute inset-x-0 top-0 bottom-[13%]" />
             </div>
 
             {/* logo, tagline, play */}
@@ -1523,10 +1508,23 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                   sfx.click();
                   go("play");
                 }}
-                className="relative mt-[clamp(5px,1.8vh,14px)] flex w-[90%] items-center justify-center"
-                style={{ touchAction: "manipulation", filter: "drop-shadow(0 8px 0 #8a4a00) drop-shadow(0 16px 26px rgba(0,0,0,.55))" }}
+                className="relative mt-[clamp(5px,1.8vh,14px)] flex w-[92%] items-center justify-center active:translate-y-[2px]"
+                style={{ touchAction: "manipulation" }}
               >
-                <span className="cta-gold absolute inset-0" style={{ clipPath: "polygon(4% 0,100% 0,96% 100%,0 100%)", borderRadius: 2 }} />
+                {/* dark socket: the plate is a slanted shape, not a flat bar */}
+                <span
+                  aria-hidden
+                  className="absolute inset-x-[-1.2%] -bottom-[7px] top-[4px]"
+                  style={{
+                    background: "linear-gradient(180deg,#3d2100 0%,#1c0e00 55%,#080401 100%)",
+                    clipPath: "polygon(4.5% 0,100% 0,95.5% 100%,0 100%)",
+                    boxShadow: "0 14px 26px rgba(0,0,0,.7), 0 0 26px rgba(255,150,20,.35)",
+                  }}
+                />
+                <span
+                  className="cta-gold absolute inset-0"
+                  style={{ clipPath: "polygon(4.5% 0,100% 0,95.5% 100%,0 100%)", boxShadow: "none" }}
+                />
                 <span className="relative flex items-center gap-[clamp(5px,1.2vw,12px)] py-[clamp(5px,2.4vh,15px)]">
                   <span
                     className="grid place-items-center rounded-full"
@@ -1541,7 +1539,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                   </span>
                   <span
                     className="font-display"
-                    style={{ fontSize: "clamp(15px,5.2vh,34px)", color: "#4a2600", textShadow: "0 2px 0 rgba(255,255,255,.55), 0 -1px 0 rgba(120,60,0,.5)" }}
+                    style={{ fontSize: "clamp(15px,5.2vh,34px)", color: "#4a2600", textShadow: "0 1px 0 rgba(255,248,214,.7), 0 -1px 0 rgba(96,48,0,.45)" }}
                   >
                     {fa ? "شروع بازی" : "START GAME"}
                   </span>
@@ -1629,8 +1627,10 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               className="lux lux-red glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[14px]"
               style={{ touchAction: "manipulation" }}
             >
-              <img src={eventRed} alt="" draggable={false} className="h-full w-[46%] select-none object-contain object-center" />
-              <span className="pointer-events-none absolute inset-y-0 left-[30%] w-[36%]" style={{ background: "linear-gradient(90deg, rgba(40,6,8,.9), rgba(40,6,8,0))" }} />
+              {/* the artwork fills the whole card; the shade keeps the text legible */}
+              <img src={eventRed} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover object-[38%_center]" />
+              <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(28,4,6,.1) 0%, rgba(24,4,6,.5) 46%, rgba(22,3,5,.92) 100%)" }} />
+              <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 20% 100%, rgba(255,60,40,.22), transparent 62%)" }} />
               <span dir="rtl" className="relative flex min-w-0 flex-1 flex-col justify-center gap-[2px] pe-1.5 text-right">
                 <span className="flex items-center justify-end gap-1">
                   <span className="truncate text-[clamp(10px,3vh,15px)] font-black text-white">{fa ? "رویداد ویژه" : "Special event"}</span>

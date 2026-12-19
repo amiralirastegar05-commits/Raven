@@ -431,7 +431,8 @@ html[dir="rtl"] .text-outline {
 
 /* glossy gold call-to-action */
 .cta-gold {
-  position: relative;
+  /* no `position` here: the class is applied to absolutely placed plates and
+     an equal-specificity rule would beat Tailwind's `.absolute` */
   overflow: hidden;
   isolation: isolate;
   background: linear-gradient(180deg, #ffe98d 0%, #ffcb39 34%, #f39a08 78%, #c96f00 100%);
