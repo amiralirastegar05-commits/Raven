@@ -1189,7 +1189,134 @@ export function tower(b: MapBuilder, cx: number, cz: number, mat: string, trim: 
 /* ------------------------------------------------------------------ */
 /* definitions                                                         */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* Milad Tower — the Tehran landmark at dusk                           */
+/* ------------------------------------------------------------------ */
+function buildMilad(b: MapBuilder) {
+  b.size(34, 34);
+  b.mat("mRoad", { color: "#3a3d45", tex: "tile", tile: 4, rough: 0.95 });
+  b.mat("mWalk", { color: "#8e8b84", tex: "tile", tile: 2, rough: 0.9 });
+  b.mat("mGrass", { color: "#3d5a3a", tex: "tile", tile: 5, rough: 1 });
+  b.mat("mConcrete", { color: "#b9b6ad", tex: "tile", tile: 3, rough: 0.85 });
+  b.mat("mConcrete2", { color: "#a29e94", tex: "tile", tile: 3, rough: 0.85 });
+  b.mat("mSteel", { color: "#cfd4da", tex: "none", rough: 0.45, metal: 0.6 });
+  b.mat("mGlass", { color: "#8fc7de", tex: "none", rough: 0.12, metal: 0.3 });
+  b.mat("mDark", { color: "#2c3138", tex: "plain", rough: 0.8 });
+  b.mat("mLamp", { color: "#000", emissive: "#ffd9a0", emissiveIntensity: 3.2, tex: "none" });
+  b.mat("mNeon", { color: "#000", emissive: "#38bdf8", emissiveIntensity: 3.6, tex: "none" });
+  b.mat("mRed", { color: "#000", emissive: "#ff3b3b", emissiveIntensity: 4, tex: "none" });
+  b.mat("mPlanter", { color: "#7a6a52", tex: "plain", rough: 0.95 });
+  b.mat("mLeaf", { color: "#2f6b39", tex: "plain", rough: 0.95 });
+  b.floor("mWalk");
+
+  /* ---------- the plaza: a wide ring of paving around the tower ---------- */
+  for (const r of [8, 16, 24]) {
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      b.deco(Math.cos(a) * r, 0.02, Math.sin(a) * r, 0.9, 0.04, 0.9, "mConcrete", false);
+    }
+  }
+
+  /* ---------- the tower itself ---------- */
+  // three-legged base, tapering into the shaft
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    const x = Math.cos(a) * 3.4;
+    const z = Math.sin(a) * 3.4;
+    b.pillar(x, z, 2.6, 9, "mConcrete");
+  }
+  b.box(0, 8.4, 0, 7.4, 1.6, 7.4, "mConcrete2");
+  // shaft: stacked rings that get narrower as they climb
+  for (let i = 0; i < 9; i++) {
+    const y = 10 + i * 2.6;
+    const w = 3.6 - i * 0.22;
+    b.box(0, y, 0, w, 2.5, w, i % 3 === 0 ? "mGlass" : "mConcrete");
+    if (i % 2 === 0) {
+      b.box(0, y + 2.5, 0, w + 0.35, 0.16, w + 0.35, "mSteel", { cast: false });
+    }
+    if (i % 4 === 1) b.light("#9bd8ff", 1.1, 0, y + 1, 0, 16);
+  }
+  // the pod: the famous inverted-Y head
+  b.box(0, 33.2, 0, 11, 3.2, 11, "mConcrete");
+  b.box(0, 36.4, 0, 13.4, 2.6, 13.4, "mGlass");
+  b.box(0, 39, 0, 12.4, 1.4, 12.4, "mConcrete2");
+  b.box(0, 40.4, 0, 8.2, 1.2, 8.2, "mSteel");
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    b.deco(Math.cos(a) * 6.9, 36.8, Math.sin(a) * 6.9, 0.9, 1.8, 0.9, "mNeon", false);
+  }
+  // antenna with the blinking aviation light (drawn as a red beacon)
+  b.box(0, 42.4, 0, 0.5, 6, 0.5, "mSteel");
+  b.box(0, 48.6, 0, 0.9, 0.9, 0.9, "mRed");
+  b.light("#ff5b5b", 2.2, 0, 48.6, 0, 26);
+  b.light("#bde9ff", 2.6, 0, 37, 0, 34);
+
+  /* ---------- the park that surrounds it ---------- */
+  b.mat("mPath", { color: "#c8bda6", tex: "tile", tile: 2, rough: 0.92 });
+  for (const [x, z] of [[-18, -18], [18, -18], [-18, 18], [18, 18]]) {
+    b.deco(x, 0.03, z, 9, 0.06, 9, "mPath", false);
+  }
+  // planters with trees, four of them, giving cover on every lane
+  for (const [x, z] of [[-11, 0], [11, 0], [0, -11], [0, 11]]) {
+    b.box(x, 0, z, 3.4, 0.7, 3.4, "mPlanter");
+    b.box(x, 0.7, z, 0.6, 4.6, 0.6, "mDark");
+    b.box(x, 4.4, z, 3.6, 1.6, 3.6, "mLeaf", { solid: false });
+  }
+  // low benches and bollards as waist-high cover
+  for (const [x, z, w, d] of [[-6, 5, 3.2, 0.7], [6, -5, 3.2, 0.7], [5, 6, 0.7, 3.2], [-5, -6, 0.7, 3.2]]) {
+    b.box(x, 0, z, w, 0.55, d, "mConcrete2");
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    b.box(Math.cos(a) * 13.4, 0, Math.sin(a) * 13.4, 0.45, 1.05, 0.45, "mSteel");
+  }
+  // lamp posts around the ring
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const x = Math.cos(a) * 20;
+    const z = Math.sin(a) * 20;
+    b.box(x, 0, z, 0.3, 5.2, 0.3, "mSteel");
+    b.box(x, 5.2, z, 1.1, 0.35, 1.1, "mLamp", { solid: false });
+    b.light("#ffd9a0", 1.4, x, 5.4, z, 20);
+  }
+
+  /* ---------- edge: a ring road with barriers ---------- */
+  b.perimeter(1.1, 2.6, 3.4, ["mConcrete2"], 8);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.13;
+    const x = Math.cos(a) * 26;
+    const z = Math.sin(a) * 26;
+    b.box(x, 0, z, 1.9, 1.1, 1.1, i % 2 ? "mRed" : "mSteel");
+  }
+
+  /* ---------- a low service building for close-quarters fights ---------- */
+  b.box(-22, 0, 20, 9, 3.4, 7, "mConcrete");
+  b.box(-22, 3.4, 20, 9.6, 0.4, 7.6, "mDark");
+  b.deco(-22, 1.4, 23.6, 3.2, 1.5, 0.16, "mGlass", false);
+  b.box(-17.2, 0, 20, 0.6, 2.6, 0.6, "mConcrete2");
+  b.stairs(12, 14, "pz", 3, 7, 0.42, 0.6, "mConcrete2");
+
+  /* ---------- cars on the ring road ---------- */
+  for (const [x, z, rot] of [[26, -6, 0], [-26, 8, 0], [8, 26, 1], [-9, -26, 1]]) {
+    const w = rot ? 6.2 : 2.4;
+    const d = rot ? 2.4 : 6.2;
+    b.box(x, 0.3, z, w, 1.1, d, "mDark");
+    b.box(x, 1.4, z, w * 0.72, 0.8, d * 0.72, "mGlass", { solid: false });
+    b.light("#ffe6b8", 0.8, x, 0.9, z, 10);
+  }
+}
+
 export const MAPS: MapDef[] = [
+  {
+    id: "milad", name: "Milad Tower", tagline: "Dusk over the capital", icon: "tower", accent: "#a78bfa", difficulty: "Vertical",
+    desc: "Tehran's Milad Tower at dusk: the pod lit above a paved ring, planters, benches and a service block for cover.",
+    seed: 14, sky: ["#2a1d4a", "#8a4c6a", "#f0a27a"], fog: "#c78a76", fogNear: 55, fogFar: 210,
+    sun: { color: "#ffb27a", intensity: 2.1, dir: [0.5, 0.32, -0.55] },
+    hemi: { sky: "#b6a8e6", ground: "#4b4340", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.04,
+    weather: { kind: "motes", color: "#ffe0c0", count: 220, size: 0.09, speed: 0.12, wind: 0.25 },
+    ambient: "city", clouds: true, sunDisc: "#ffc79a", build: buildMilad,
+  },
+
   {
     id: "city", name: "Modern City", tagline: "Downtown showdown", icon: "city", accent: "#fb923c", difficulty: "Open",
     desc: "A sunset downtown with a plaza fountain, parked cars, shops with climbable roofs and towering skyscrapers.",

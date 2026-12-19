@@ -3,9 +3,9 @@ import { Btn, Coin, IconGear, ScreenFrame } from "./common";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { useLang, useT } from "./i18n";
-import { useSave } from "./storage";
+import { addGems, useSave } from "./storage";
 import {
-  MISSION_ALL_GEMS, WHEEL, achList, claimAchievement, claimMission, missionList, spinWheel, wheelReady, todayKey,
+  MISSION_ALL_GEMS, WHEEL, achList, claimAchievement, claimMission, missionList, spinWheel, streakInfo, claimStreak, wheelReady, todayKey, streakGems,
 } from "./progress";
 import {
   addFriend, authUser, claimGrants, cloudMe, cloudKnown, friendList, removeFriend, signIn, signOut, signUp,
@@ -56,6 +56,8 @@ export function MissionsScreen({ back }: { back: () => void }) {
   const missions = missionList();
   const achs = achList();
   const doneCount = missions.filter((m) => m.done).length;
+  const [streak, setStreak] = useState(() => streakInfo());
+  const [streakMsg, setStreakMsg] = useState("");
 
   return (
     <ScreenFrame title={t("mis.title")} onBack={back}>
@@ -79,6 +81,46 @@ export function MissionsScreen({ back }: { back: () => void }) {
           <span className="glass flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black text-[#d8c4ff]">
             <Icon name="gem" size={12} color="#c4b5fd" /> {save.gems.toLocaleString()}
           </span>
+        </div>
+
+        <div
+          className="glass flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-black text-white"
+          style={{ borderColor: "#fbbf2488", background: "linear-gradient(90deg, rgba(251,191,36,.18), rgba(251,191,36,.04))" }}
+        >
+          <Icon name="flame" size={14} color="#fdba74" />
+          <span className="shrink-0">{fa ? `زنجیره ${streak.n} روز` : `${streak.n} day streak`}</span>
+          <span className="flex flex-1 items-center gap-[3px]">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <span
+                key={i}
+                className="h-1.5 flex-1 rounded-full"
+                style={{ background: i < streak.n ? "#fbbf24" : "rgba(255,255,255,.14)" }}
+              />
+            ))}
+          </span>
+          <span className="shrink-0 text-[10px] text-[#c4b5fd]">+{streakGems(streak.next)}</span>
+          <button
+            type="button"
+            disabled={!streak.ready}
+            onClick={() => {
+              const got = claimStreak();
+              if (!got) return;
+              addGems(got.gems);
+              sfx.buy();
+              setStreak(streakInfo());
+              setStreakMsg(fa ? `${got.gems} الماس گرفتی` : `+${got.gems} gems`);
+              window.setTimeout(() => setStreakMsg(""), 2400);
+            }}
+            className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black"
+            style={{
+              touchAction: "manipulation",
+              background: streak.ready ? "rgba(74,222,128,.28)" : "rgba(255,255,255,.08)",
+              color: streak.ready ? "#bbf7d0" : "rgba(255,255,255,.45)",
+            }}
+          >
+            {streak.ready ? (fa ? "دریافت" : "claim") : fa ? "گرفته شد" : "claimed"}
+          </button>
+          {streakMsg && <span className="shrink-0 text-[10px] font-black text-[#86efac]">{streakMsg}</span>}
         </div>
 
         {tab === "daily" && (

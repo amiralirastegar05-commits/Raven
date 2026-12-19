@@ -66,6 +66,7 @@ const P: Record<string, string> = {
   globe: "M12 21a9 9 0 100-18 9 9 0 000 18z|M3 12h18|M12 3c3 3 3 15 0 18|M12 3c-3 3-3 15 0 18",
   anchor: "M12 8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z|M12 8.5V21|M6 12H3a9 9 0 0018 0h-3|M8.5 5.5h7",
   castle: "M3 21V8l3 2V6l3 2V5l3-2 3 2v3l3-2v4l3-2v13z|M2.5 21h19|M10 21v-5h4v5",
+  tower: "M11 21h2v-3h-2z|M11.6 4h.8l.5 12h-1.8z|M9 9h6|M8.4 13h7.2|M10 6.4h4",
   container: "M3 6h18v12H3z|M7 6v12|M12 6v12|M17 6v12|M5 9h2|M10 9h4|M15 9h4|M5 15h2|M10 15h4|M15 15h4",
   house: "M3 11l9-7 9 7|M5.5 9.5V21h13V9.5|M10 21v-6h4v6",
   bank: "M3 9.5L12 4l9 5.5z|M6 11v7|M10 11v7|M14 11v7|M18 11v7|M3 21h18",

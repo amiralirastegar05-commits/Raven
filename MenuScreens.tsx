@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
+import SkinScene from "./skinScene";
+import { DANCES, getDance } from "./dances";
 import { Icon } from "./icons";
 import homeBg from "./assets/home-bg.webp";
 import { Avatar, Btn, Coin, CoinChip, Gem, IconBag, IconCheck, IconGift, IconLock, IconPlay, RarityTag, ScreenFrame } from "./common";
@@ -20,9 +22,9 @@ const gunName = (id: string, fa: boolean) => {
 };
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
-import { SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
+import { CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
+  DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
 import { sfx } from "./audio";
@@ -528,7 +530,8 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
           <Icon name={s.ability === "slide" ? "slide" : "scope"} size={10} color="#fff" />
         </span>
       )}
-      <div className="relative flex h-[88px] w-full items-center justify-center rounded-xl" style={{ background: `radial-gradient(circle at 50% 72%, ${theme[0]}66, transparent 72%)` }}>
+      <div className="relative flex h-[88px] w-full items-center justify-center overflow-hidden rounded-xl">
+        <SkinScene skin={s} flat className="pointer-events-none absolute inset-0 h-full w-full opacity-80" />
         <img src={url} alt={name} draggable={false} className="pixel h-[80px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" style={{ filter: owned ? "none" : "brightness(0.4) saturate(0.55)" }} />
         {!owned && (
           <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
@@ -676,9 +679,22 @@ export function WeaponScreen({ back }: { back: () => void }) {
                   <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
                 </div>
                 ) : (
-                  <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
-                    {t("shop.equip")}
-                  </Btn>
+                  <div className="flex gap-1">
+                    <Btn variant="green" className="flex-1 py-1.5 text-sm" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
+                      {t("shop.equip")}
+                    </Btn>
+                    <Btn
+                      variant={save.secondary === w.id ? "blue" : "dark"}
+                      className="px-2 py-1.5 text-[10px]"
+                      onClick={() => {
+                        sfx.click();
+                        updateSave({ secondary: w.id });
+                        setMsg(fa ? "روی دکمه‌ی تعویض در بازی نشست" : "bound to the in-match swap button");
+                      }}
+                    >
+                      {save.secondary === w.id ? (fa ? "سلاح ۲" : "SLOT 2") : fa ? "سلاح دوم" : "slot 2"}
+                    </Btn>
+                  </div>
                 )
               ) : (
                 <Btn variant={save.coins >= w.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
@@ -741,6 +757,66 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </div>
               </div>
             )}
+            {sel === CUSTOM_ID && (
+              <div className="mt-1 space-y-1 rounded-xl border border-white/12 bg-black/35 p-1.5">
+                <div className="flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-white/50">
+                  <span>{lang === "fa" ? "طرح شخصی" : "skin studio"}</span>
+                  <label className="cursor-pointer rounded-md bg-[#38bdf8]/20 px-1.5 py-0.5 text-[9px] font-black text-[#bae6fd]">
+                    {save.custom.photo ? (lang === "fa" ? "تغییر عکس" : "change photo") : lang === "fa" ? "آپلود عکس" : "upload photo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const img = new Image();
+                          img.onload = () => {
+                            const c = document.createElement("canvas");
+                            c.width = c.height = 128;
+                            const g = c.getContext("2d");
+                            if (!g) return;
+                            const s0 = Math.min(img.width, img.height);
+                            g.drawImage(img, (img.width - s0) / 2, (img.height - s0) / 2, s0, s0, 0, 0, 128, 128);
+                            updateSave({ custom: { ...save.custom, photo: c.toDataURL("image/jpeg", 0.82) } });
+                            setMsg(lang === "fa" ? "عکس روی صورت نشست" : "photo painted on the face");
+                            sfx.buy();
+                          };
+                          img.src = String(reader.result);
+                        };
+                        reader.readAsDataURL(f);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-1">
+                  {(["shirt", "pants", "skin", "hair", "accent"] as const).map((k) => (
+                    <label key={k} className="relative h-5 flex-1 overflow-hidden rounded-md ring-1 ring-white/25">
+                      <span className="absolute inset-0" style={{ background: save.custom[k] }} />
+                      <input
+                        type="color"
+                        value={save.custom[k]}
+                        onChange={(e) => updateSave({ custom: { ...save.custom, [k]: e.target.value } })}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        aria-label={k}
+                      />
+                    </label>
+                  ))}
+                  {save.custom.photo && (
+                    <button
+                      type="button"
+                      onClick={() => updateSave({ custom: { ...save.custom, photo: "" } })}
+                      className="rounded-md bg-red-500/25 px-1 py-0.5 text-[9px] font-black text-red-200"
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      {lang === "fa" ? "حذف" : "clear"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
           </div>
         </div>
@@ -773,6 +849,36 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
   const save = useSave();
   const [sel, setSel] = useState(save.skin);
   const [msg, setMsg] = useState("");
+  const [tab, setTab] = useState<"skins" | "dances">("skins");
+  const [dancePreview, setDancePreview] = useState<string | null>(null);
+
+  const playDance = (id: string) => {
+    setDancePreview(null);
+    window.setTimeout(() => setDancePreview(id), 30);
+    window.setTimeout(() => setDancePreview(null), 4400);
+  };
+
+  const buyDance = (id: string) => {
+    const d = getDance(id);
+    if (save.dances.includes(id)) {
+      updateSave({ dance: id });
+      sfx.buy();
+      setMsg(`${lang === "fa" ? d.fa : d.name} · ${t("shop.equipped")}`);
+      playDance(id);
+      return;
+    }
+    if (save.coins < d.price) {
+      sfx.error();
+      setMsg(t("shop.needCoins", { n: (d.price - save.coins).toLocaleString() }));
+      return;
+    }
+    if (spendCoins(d.price)) {
+      updateSave({ dances: [...save.dances, id], dance: id });
+      sfx.buy();
+      setMsg(t("shop.unlocked", { name: lang === "fa" ? d.fa : d.name }));
+      playDance(id);
+    }
+  };
   const skin = getSkin(sel);
   const owned = save.unlocked.includes(sel);
   const equipped = save.skin === sel;
@@ -807,8 +913,15 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
   return (
     <ScreenFrame title={mode === "shop" ? t("nav.shop") : t("nav.characters")} onBack={back} right={mode === "shop" ? <div className="flex items-center gap-1"><span className="flex items-center gap-1 rounded-full border border-[#a78bfa]/70 bg-black/50 px-2 py-0.5 font-display text-[12px] text-[#ddd6fe]"><Icon name="gem" size={13} color="#c4b5fd" />{save.gems.toLocaleString()}</span><DailyGift /></div> : undefined}>
       <div className="flex h-full gap-3">
-        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/0">
-          <CharacterPreview skin={skin} accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]} className="min-h-0 flex-1" />
+        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-2xl border border-white/10">
+          <SkinScene skin={skin} className="pointer-events-none absolute inset-0 h-full w-full" />
+          <CharacterPreview
+            key={skin.id + (skin.stamp ?? "")}
+            skin={skin}
+            accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
+            className="relative min-h-0 flex-1"
+            dance={dancePreview}
+          />
           <div className="px-2 pb-2 text-center">
             <div className="flex items-center justify-center gap-1.5">
               <span className="font-display text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
@@ -879,6 +992,70 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               </div>
             </div>
           )}
+          {mode === "characters" && (
+            <div className="mb-2 flex gap-1.5">
+              {(["skins", "dances"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setTab(k);
+                  }}
+                  className="flex-1 rounded-xl border-2 px-2 py-1 text-[11px] font-black"
+                  style={{
+                    touchAction: "manipulation",
+                    borderColor: tab === k ? "#f472b6" : "rgba(255,255,255,.14)",
+                    background: tab === k ? "rgba(244,114,182,.18)" : "rgba(255,255,255,.04)",
+                    color: tab === k ? "#fff" : "rgba(255,255,255,.6)",
+                  }}
+                >
+                  <span className="flex items-center justify-center gap-1">
+                    <Icon name={k === "skins" ? "user" : "dance"} size={12} color={tab === k ? "#f9a8d4" : "rgba(255,255,255,.6)"} />
+                    {k === "skins" ? t("nav.characters") : lang === "fa" ? "رقص‌ها" : "dances"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {mode === "characters" && tab === "dances" ? (
+            <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
+              {DANCES.map((d) => {
+                const owned = save.dances.includes(d.id);
+                const worn = save.dance === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => buyDance(d.id)}
+                    className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5"
+                    style={{
+                      touchAction: "manipulation",
+                      borderColor: worn ? d.color : "rgba(255,255,255,.1)",
+                      background: `linear-gradient(160deg, ${d.color}33, rgba(6,12,28,.92) 72%)`,
+                      boxShadow: worn ? `0 0 18px ${d.color}77` : "none",
+                    }}
+                  >
+                    <span className="grid h-9 w-9 place-items-center rounded-full" style={{ background: `${d.color}26`, border: `1px solid ${d.color}88` }}>
+                      <Icon name="dance" size={18} color={d.color} />
+                    </span>
+                    <span className="font-display mt-1 w-full truncate text-center text-[12px]">{lang === "fa" ? d.fa : d.name}</span>
+                    <span className="w-full truncate text-center text-[8px] font-bold text-white/50">{lang === "fa" ? d.taglineFa : d.tagline}</span>
+                    <span
+                      className="mt-1 w-full rounded-md py-0.5 text-center text-[10px] font-black"
+                      style={{
+                        background: worn ? "rgba(34,197,94,.25)" : owned ? "rgba(56,189,248,.2)" : "rgba(0,0,0,.4)",
+                        color: worn ? "#86efac" : owned ? "#bae6fd" : "#ffe27a",
+                      }}
+                    >
+                      {worn ? t("shop.equipped") : owned ? t("shop.equip") : `${d.price.toLocaleString()} · ${lang === "fa" ? "سکه" : "coins"}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <>
           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#fbbf24" }}>
             <Icon name="star" size={12} fill color="#fde68a" /> {t("shop.guests")}
           </div>
@@ -909,6 +1086,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               />
             ))}
           </div>
+            </>
+          )}
         </div>
       </div>
     </ScreenFrame>
@@ -998,6 +1177,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const [askName, setAskName] = useState(!save.nameSet);
   const [admin, setAdmin] = useState(false);
   const [creators, setCreators] = useState(false);
+  const [danceOn, setDanceOn] = useState(0);
+  const fa = lang === "fa";
   const [rank, setRank] = useState<number | null>(null);
   const [onlineFriends, setOnlineFriends] = useState<number | null>(null);
   /* ----------------------------- secret door ----------------------------- */
@@ -1241,8 +1422,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
 
           {/* character stage — the art already carries the glowing pedestal */}
           <div className="relative min-h-0 min-w-0 flex-1">
-            <div className="pointer-events-none absolute inset-x-[18%] bottom-[12%] h-[10%] rounded-[50%] platform-glow" />
-            <CharacterPreview skin={skin} accent={map.accent} platform={false} className="absolute inset-0" />
+            <div className="pointer-events-none absolute inset-x-[20%] bottom-[10%] h-[9%] rounded-[50%] platform-glow" />
+            <CharacterPreview skin={skin} accent={map.accent} className="absolute inset-0" dance={danceOn ? save.dance : null} />
             <div className="pointer-events-none absolute inset-x-0 top-[1%] flex flex-col items-center gap-[2px]">
               <span className="rounded-[4px] px-1.5 py-[1px] text-[clamp(7px,2.1vh,10px)] font-black uppercase tracking-wider text-[#3a2a12]" style={{ background: "linear-gradient(180deg,#f2dfae,#cfae72)", border: "1px solid #8a6d3b" }}>
                 {skin.rarity}
@@ -1255,6 +1436,19 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               style={{ background: "rgba(6,16,36,.75)", border: "1px solid rgba(150,200,255,.3)", touchAction: "manipulation" }}
             >
               <Icon name="chart" size={11} color="#ffc107" /> {t("prof.title")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                setDanceOn(Date.now());
+                window.setTimeout(() => setDanceOn(0), 4600);
+              }}
+              className="absolute bottom-[2%] start-[6%] grid h-[clamp(26px,7vh,34px)] w-[clamp(26px,7vh,34px)] place-items-center rounded-full text-white"
+              style={{ background: "rgba(6,16,36,.75)", border: "1px solid rgba(244,114,182,.55)", boxShadow: "0 0 12px rgba(244,114,182,.35)", touchAction: "manipulation" }}
+              aria-label={fa ? "رقص" : "dance"}
+            >
+              <Icon name="dance" size={15} color="#f9a8d4" />
             </button>
           </div>
 

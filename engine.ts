@@ -302,8 +302,10 @@ export class Engine {
   slideCd = 0;
   /** lying flat on the floor */
   prone = false;
-  /** seconds into the signature dance emote, -1 when not dancing */
+  /** seconds into the dance emote, -1 when not dancing */
   danceT = -1;
+  /** which owned emote plays (see dances.ts) */
+  danceKind = "classic";
   /** 0 = standing, 1 = fully down (smoothed) */
   crouch = 0;
   /* ---- mode state ---- */
@@ -1039,8 +1041,9 @@ export class Engine {
   }
 
   /** signature dance: third-person emote, cancelled as soon as you move or shoot */
-  dance() {
+  dance(kind?: string) {
     if (!this.canAct) return;
+    if (kind) this.danceKind = kind;
     this.danceT = 0;
     this.prone = false;
     this.slideT = 0;
@@ -2063,9 +2066,35 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* live difficulty + networking                                     */
   /* ---------------------------------------------------------------- */
-  /** swap the rifle mid-match (kept for completeness) */
+  /** swap the rifle mid-match: stats, reticle and the first-person model all change */
   setWeapon(id: string) {
-    this.weapon = getWeapon(id);
+    const def = getWeapon(id);
+    if (!def || def.id === this.weapon.id) return;
+    this.weapon = def;
+    this.scopeT = 0;
+    this.fire.zoomed = false;
+    this.fire.cd = 0.35;
+    this.recoilPitch = 0;
+    // rebuild the viewmodel in the player's own colours
+    try {
+      this.camera.remove(this.vm.group);
+      this.vm.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry?.dispose();
+          const mm = m.material as THREE.Material | THREE.Material[];
+          if (Array.isArray(mm)) mm.forEach((x) => x.dispose());
+          else mm?.dispose();
+        }
+      });
+    } catch {
+      /* a partially built model still swaps */
+    }
+    this.vm = createViewmodel(this.cfg!.skin, def.id);
+    applyFinish(this.vm.gun, this.cfg!.finish);
+    this.camera.add(this.vm.group);
+    this.vmFlashT = 0;
+    sfx.click();
   }
 
   /** swap bot skill at any moment, even in the middle of a match */
@@ -2534,6 +2563,7 @@ export class Engine {
       c.update(dt, {
         speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
         dance: f.isPlayer ? this.danceT : -1,
+        danceKind: f.isPlayer ? this.danceKind : undefined,
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;

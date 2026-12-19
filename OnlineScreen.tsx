@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./common";
 import { getMap, isRandomMap, pickMapId } from "./maps";
 import { Icon } from "./icons";
@@ -8,6 +8,7 @@ import { useLang, useT } from "./i18n";
 import { getMode } from "./modes";
 import { sfx } from "./audio";
 import { probeServer, useNetSession, type MatchConfig, type NetSession } from "./net";
+import { InviteSheet } from "./Rooms";
 
 const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyText: string }) => {
   const [copied, setCopied] = useState(false);
@@ -50,17 +51,24 @@ export default function OnlineScreen({
   onBack,
   onLeave,
   onStarted,
+  initialCode,
+  autoJoin,
 }: {
   session: NetSession;
   onBack: () => void;
   onLeave: () => void;
   onStarted: (cfg: MatchConfig) => void;
+  /** code handed over by an invite banner */
+  initialCode?: string;
+  /** join `initialCode` as soon as the screen mounts */
+  autoJoin?: boolean;
 }) {
   const t = useT();
   const fa = useLang() === "fa";
   const save = useSave();
   const net = useNetSession(session);
   const [code, setCode] = useState(() => {
+    if (initialCode) return initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     try {
       const q = new URLSearchParams(window.location.search).get("room");
       return q ? q.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) : "";
@@ -68,6 +76,8 @@ export default function OnlineScreen({
       return "";
     }
   });
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const autoDone = useRef(false);
   const [probe, setProbe] = useState<null | { ok: boolean; ms: number; via?: string } | "busy">(null);
   const [shared, setShared] = useState(false);
 
@@ -99,6 +109,16 @@ export default function OnlineScreen({
     sfx.click();
     session.host(save.name, save.skin);
   };
+
+  useEffect(() => {
+    if (!autoJoin || autoDone.current) return;
+    const c = (initialCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    if (c.length < 4) return;
+    if (session.phase !== "idle") return;
+    autoDone.current = true;
+    session.join(c, save.name, save.skin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoJoin, initialCode]);
 
   const doJoin = () => {
     const c = code.trim().toUpperCase();
@@ -243,6 +263,17 @@ export default function OnlineScreen({
                 >
                   <span className="flex items-center gap-1"><Icon name="link" size={12} /> {shared ? t("net.shared") : t("net.share")}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setInviteOpen(true);
+                  }}
+                  className="btn-3d rounded-lg border-2 border-[#a855f7]/70 bg-[#a855f7]/20 px-2.5 py-1 text-[11px] font-extrabold text-[#e9d5ff]"
+                  style={{ touchAction: "manipulation" }}
+                >
+                  <span className="flex items-center gap-1"><Icon name="friends" size={12} /> {fa ? "دعوت دوستان" : "invite friends"}</span>
+                </button>
               </div>
             ) : (
               <div className="text-center text-[12px] font-bold text-[#ffe9a0]">
@@ -346,6 +377,7 @@ export default function OnlineScreen({
           </div>
         )}
       </div>
+      <InviteSheet open={inviteOpen} code={net?.code || session.code || ""} map={save.map} mode={save.mode} onClose={() => setInviteOpen(false)} />
     </ScreenFrame>
   );
 }

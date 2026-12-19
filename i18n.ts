@@ -691,6 +691,12 @@ export function useT(): TFn {
 /* map localisation                                                    */
 /* ------------------------------------------------------------------ */
 export const MAP_LOCALE: Record<string, { name: string; tagline: string; desc: string; difficulty: string }> = {
+  milad: {
+    name: "برج میلاد",
+    tagline: "غروب پایتخت",
+    desc: "برج میلاد تهران در غروب: سربرج روشن بالای میدان سنگی، گلدان‌ها، نیمکت‌ها و ساختمان خدماتی برای پوشش.",
+    difficulty: "عمودی",
+  },
   city: {
     name: "شهر مدرن",
     tagline: "نبرد مرکز شهر",
