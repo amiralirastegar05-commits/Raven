@@ -374,3 +374,155 @@ html[dir="rtl"] .text-outline {
   100% { transform: scale(1); opacity: 1; }
 }
 .tile-pop { animation: tilePop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+/* ------------------------------------------------------------------ */
+/* premium lobby surfaces — gloss, bevel and depth                      */
+/* ------------------------------------------------------------------ */
+.lux {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 20%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(30, 48, 92, 0.94) 0%, rgba(9, 17, 38, 0.96) 62%, rgba(18, 32, 64, 0.94) 100%);
+  border: 1.5px solid rgba(126, 164, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -20px 34px rgba(80, 130, 255, 0.14),
+    0 1px 0 rgba(4, 8, 20, 0.9),
+    0 10px 26px rgba(2, 6, 20, 0.62),
+    0 0 24px rgba(56, 120, 255, 0.2);
+  backdrop-filter: blur(10px) saturate(145%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+  overflow: hidden;
+  isolation: isolate;
+}
+.lux::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 22%, transparent 44%);
+  opacity: 0.9;
+}
+.lux-gold {
+  border-color: rgba(255, 206, 90, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -20px 34px rgba(255, 170, 40, 0.18),
+    0 8px 24px rgba(2, 6, 20, 0.6),
+    0 0 26px rgba(255, 186, 60, 0.45);
+}
+.lux-red {
+  border-color: rgba(248, 113, 113, 0.7);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 26%),
+    linear-gradient(100deg, rgba(70, 10, 14, 0.96), rgba(20, 6, 10, 0.97));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 8px 24px rgba(2, 6, 20, 0.6),
+    0 0 26px rgba(220, 38, 38, 0.4);
+}
+.lux-violet {
+  border-color: rgba(196, 148, 255, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 24px rgba(2, 6, 20, 0.6),
+    0 0 26px rgba(147, 51, 234, 0.45);
+}
+
+/* glossy gold call-to-action */
+.cta-gold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(180deg, #ffe98d 0%, #ffcb39 34%, #f39a08 78%, #c96f00 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -10px 18px rgba(150, 70, 0, 0.45),
+    0 7px 0 #8a4a00,
+    0 14px 30px rgba(0, 0, 0, 0.55),
+    0 0 34px rgba(255, 178, 40, 0.5);
+  transition: transform 0.1s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.cta-gold:active {
+  transform: translateY(3px) scale(0.99);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    0 3px 0 #8a4a00,
+    0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.cta-gold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 46%);
+  pointer-events: none;
+}
+.cta-gold::after {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  width: 26%;
+  left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  animation: sweepBtn 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes sweepBtn {
+  0%, 58% { transform: translateX(-180%) skewX(-16deg); opacity: 0; }
+  66% { opacity: 0.9; }
+  100% { transform: translateX(430%) skewX(-16deg); opacity: 0; }
+}
+
+/* slow parallax on the painted arena */
+.anim-drift {
+  animation: bgDrift 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes bgDrift {
+  0% { transform: scale(1.05) translate3d(0, 0, 0); }
+  100% { transform: scale(1.11) translate3d(-1.4%, -1%, 0); }
+}
+
+/* floating embers / dust in the lobby */
+.ember {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: emberRise linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes emberRise {
+  0% { transform: translate3d(0, 10vh, 0) scale(0.6); opacity: 0; }
+  18% { opacity: 0.9; }
+  82% { opacity: 0.7; }
+  100% { transform: translate3d(4vw, -46vh, 0) scale(1.15); opacity: 0; }
+}
+
+/* pedestal rings */
+.ring-spin { animation: ringSpin 18s linear infinite; }
+.ring-spin-rev { animation: ringSpin 26s linear infinite reverse; }
+@keyframes ringSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes discPulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.95; transform: scale(1.06); }
+}
+.disc-pulse { animation: discPulse 3.6s ease-in-out infinite; }
+
+@keyframes barGrow {
+  from { width: 0; }
+}
+.bar-grow { animation: barGrow 1.1s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+
+/* sweeping gloss across the four navigation tiles */
+.tile-sheen {
+  animation: sweepTile 5.2s ease-in-out infinite;
+  opacity: 0;
+}
+@keyframes sweepTile {
+  0%, 62% { transform: translateX(-160%) skewX(-16deg); opacity: 0; }
+  70% { opacity: 0.85; }
+  100% { transform: translateX(460%) skewX(-16deg); opacity: 0; }
+}

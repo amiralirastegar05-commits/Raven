@@ -1221,20 +1221,13 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   /* ---------------------------------------------------------------- */
   /* reference-matched pieces                                          */
   /* ---------------------------------------------------------------- */
-  const panel = "linear-gradient(150deg, rgba(18,32,64,.92), rgba(8,16,36,.94))";
-  const panelBorder = "rgba(122,158,255,.32)";
 
   /** currency pill: green plus, amount, then the coin / gem on the right */
   const Currency = ({ kind, value }: { kind: "coin" | "gem"; value: number }) => (
     <div
       dir="ltr"
-      className="relative flex items-center gap-[clamp(3px,1vh,7px)] rounded-[12px] py-[3px] pe-[6px] ps-[4px]"
-      style={{
-        minWidth: "clamp(108px,15vw,186px)",
-        background: "linear-gradient(180deg, rgba(16,30,60,.95), rgba(7,14,32,.95))",
-        border: "1px solid rgba(140,180,255,.35)",
-        boxShadow: "0 6px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.2)",
-      }}
+      className="lux relative flex items-center gap-[clamp(3px,1vh,7px)] rounded-[12px] py-[3px] pe-[6px] ps-[4px]"
+      style={{ minWidth: "clamp(108px,15vw,186px)" }}
     >
       <button
         type="button"
@@ -1269,15 +1262,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
         sfx.click();
         onClick();
       }}
-      className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] rounded-[12px]"
-      style={{
-        background: active ? "linear-gradient(180deg, rgba(58,44,16,.92), rgba(28,20,8,.92))" : panel,
-        border: `1.5px solid ${active ? "#f5c542" : panelBorder}`,
-        boxShadow: active
-          ? "0 0 16px rgba(245,197,66,.5), inset 0 1px 0 rgba(255,255,255,.28)"
-          : "0 4px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12)",
-        touchAction: "manipulation",
-      }}
+      className={`glass-press relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] rounded-[12px] ${active ? "lux lux-gold" : "lux"}`}
+      style={active ? { background: "linear-gradient(180deg, rgba(74,56,18,.96), rgba(30,21,8,.96))", touchAction: "manipulation" } : { touchAction: "manipulation" }}
     >
       {badge && (
         <span
@@ -1310,10 +1296,15 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
         touchAction: "manipulation",
       }}
     >
-      <span className="pointer-events-none absolute -start-2 -top-3 opacity-[0.18]">
-        <Icon name={icon} size={54} color="#fff" stroke={1.6} />
+      <span className="pointer-events-none absolute -start-2 -top-3 opacity-[0.22]">
+        <Icon name={icon} size={58} color="#fff" stroke={1.6} />
       </span>
-      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent" />
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/25 to-transparent" />
+      <span
+        className="tile-sheen pointer-events-none absolute inset-y-[-40%] left-0 w-[22%]"
+        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent)" }}
+      />
       <Icon name={icon} size={22} color="#fff" stroke={2} />
       <span className="font-display text-outline truncate text-[clamp(9px,2.9vh,15px)]">{label}</span>
       <span className="absolute end-1.5 top-1/2 -translate-y-1/2 opacity-80">
@@ -1329,13 +1320,34 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
         src={homeBg}
         alt=""
         draggable={false}
-        className="absolute inset-0 h-full w-full select-none object-cover"
-        style={{ objectPosition: "center 38%" }}
+        className="anim-drift absolute inset-0 h-full w-full select-none object-cover"
+        style={{ objectPosition: "center 42%" }}
       />
+      {/* drifting embers and dust */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {Array.from({ length: 16 }).map((_, i) => (
+          <span
+            key={i}
+            className="ember"
+            style={{
+              left: `${(i * 61) % 96 + 2}%`,
+              bottom: "-6vh",
+              width: i % 3 === 0 ? 4 : 2.5,
+              height: i % 3 === 0 ? 4 : 2.5,
+              background: i % 4 === 0 ? "#ffd48a" : i % 4 === 1 ? "#a78bfa" : "#67e8f9",
+              boxShadow: `0 0 ${i % 3 === 0 ? 10 : 6}px ${i % 4 === 0 ? "#ffb020" : "#8b5cf6"}`,
+              animationDuration: `${11 + (i % 5) * 3.5}s`,
+              animationDelay: `${(i % 7) * 1.6}s`,
+              opacity: 0.8,
+            }}
+          />
+        ))}
+      </div>
       {/* night grade so the panels float above the scene */}
-      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 42%, rgba(12,18,40,.1) 20%, rgba(4,9,22,.62) 76%, rgba(3,7,18,.9) 100%)" }} />
+      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 44%, rgba(120,90,255,.08) 12%, rgba(6,10,26,.35) 62%, rgba(3,7,18,.78) 100%)" }} />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%]" style={{ background: "linear-gradient(180deg, rgba(3,8,20,.8), transparent)" }} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%]" style={{ background: "linear-gradient(0deg, rgba(4,9,22,.95) 6%, rgba(5,11,26,.5) 52%, transparent)" }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%]" style={{ background: "linear-gradient(0deg, rgba(4,9,22,.85) 4%, rgba(5,11,26,.35) 50%, transparent)" }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-[6%] h-[22%]" style={{ background: "radial-gradient(ellipse at 56% 100%, rgba(124,58,237,.34), transparent 62%)", filter: "blur(6px)" }} />
       {/* purple speed streaks in the corners of the reference */}
       <div className="pointer-events-none absolute -left-16 -top-20 h-[46%] w-[26%] rotate-[24deg]" style={{ background: "linear-gradient(180deg, rgba(124,58,237,.55), rgba(124,58,237,0))", filter: "blur(10px)" }} />
       <div className="pointer-events-none absolute -right-10 -top-16 h-[38%] w-[18%] -rotate-[18deg]" style={{ background: "linear-gradient(180deg, rgba(88,28,235,.45), rgba(88,28,235,0))", filter: "blur(10px)" }} />
@@ -1351,8 +1363,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               sfx.click();
               go("account");
             }}
-            className="flex items-center gap-2 rounded-[14px] px-2 py-[3px] text-left"
-            style={{ background: panel, border: `1.5px solid ${panelBorder}`, boxShadow: "0 6px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.16)", touchAction: "manipulation" }}
+            className="lux glass-press flex items-center gap-2 rounded-[14px] px-2 py-[3px] text-left"
+            style={{ touchAction: "manipulation" }}
           >
             <span className="shrink-0 overflow-hidden rounded-[9px]" style={{ boxShadow: `0 0 0 2px ${RARITY_COLOR[skin.rarity]}, 0 0 12px ${RARITY_COLOR[skin.rarity]}66` }}>
               <Avatar skinId={skin.id} size={36} />
@@ -1363,7 +1375,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                 <span className="font-display text-[clamp(8px,2.4vh,11px)] leading-none text-[#ffd34d]">Lv.{lv.level}</span>
                 <span className="relative h-[clamp(5px,1.5vh,9px)] w-[clamp(48px,11vw,132px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.9)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
                   <span
-                    className="absolute inset-y-0 left-0 rounded-full"
+                    className="bar-grow absolute inset-y-0 left-0 rounded-full shadow-[0_0_10px_rgba(253,224,71,.7)]"
                     style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)" }}
                   />
                 </span>
@@ -1377,14 +1389,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               sfx.click();
               go("settings");
             }}
-            className="grid shrink-0 place-items-center rounded-[12px]"
-            style={{
-              width: "clamp(30px,8.6vh,46px)",
-              background: panel,
-              border: `1.5px solid ${panelBorder}`,
-              boxShadow: "0 6px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18)",
-              touchAction: "manipulation",
-            }}
+            className="lux glass-press grid shrink-0 place-items-center rounded-[12px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
           >
             <Icon name="gear" size={20} color="#cfe0ff" />
           </button>
@@ -1399,14 +1405,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               sfx.click();
               setCreators(true);
             }}
-            className="relative grid shrink-0 place-items-center rounded-[12px]"
-            style={{
-              width: "clamp(30px,8.6vh,46px)",
-              background: panel,
-              border: `1.5px solid ${panelBorder}`,
-              boxShadow: "0 6px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18)",
-              touchAction: "manipulation",
-            }}
+            className="lux glass-press relative grid shrink-0 place-items-center rounded-[12px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
           >
             <Icon name="bell" size={19} color="#cfe0ff" />
             <span
@@ -1432,15 +1432,25 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           {/* ------------------------- centre stage ------------------------- */}
           <div className="relative min-h-0 min-w-0 flex-1">
             {/* character + pedestal, standing to the right of the logo */}
-            <div className="absolute inset-y-0 left-[50%] right-[1%]">
-              {/* stone pedestal with the golden ring */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-[18%] h-[12%]">
-                <div className="absolute inset-x-[6%] bottom-[-35%] h-[150%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(255,196,60,.45), rgba(255,140,10,.1) 55%, transparent 78%)", filter: "blur(4px)" }} />
-                <div className="absolute inset-x-[14%] bottom-0 h-full rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 25%, #5a4732, #2a1f14 72%)", border: "2.5px solid rgba(255,214,120,.9)", boxShadow: "0 0 26px rgba(255,196,60,.6), inset 0 8px 18px rgba(0,0,0,.75)" }} />
-                <div className="absolute inset-x-[10%] bottom-[-22%] h-[46%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#3a2e21,#150f09)", border: "1.5px solid rgba(255,214,120,.35)" }} />
-                <div className="absolute inset-x-[6%] bottom-[-44%] h-[40%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#241b12,#080604)" }} />
+            <div className="absolute inset-y-[-2%] left-[45%] right-[-1%]">
+              {/* futuristic pedestal: stone disc, gold rim, spinning rings, glow */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-[15%] h-[16%]">
+                <div className="disc-pulse absolute inset-x-[2%] bottom-[-30%] h-[190%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(255,186,60,.5), rgba(255,120,10,.12) 52%, transparent 76%)", filter: "blur(5px)" }} />
+                <div className="absolute inset-x-[20%] bottom-[-12%] h-[62%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#2b2318,#0d0a06)", border: "1px solid rgba(255,206,120,.28)" }} />
+                <div className="absolute inset-x-[12%] bottom-[2%] h-[74%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#4a3a26,#1b140c)", border: "1.5px solid rgba(255,206,120,.45)", boxShadow: "inset 0 6px 16px rgba(0,0,0,.8)" }} />
+                <div
+                  className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%]"
+                  style={{
+                    background: "radial-gradient(ellipse at 50% 34%, #6b5638 0%, #3a2c1b 48%, #171009 80%)",
+                    border: "2.5px solid rgba(255,214,120,.95)",
+                    boxShadow: "0 0 30px rgba(255,190,50,.65), inset 0 10px 22px rgba(0,0,0,.75), inset 0 -6px 12px rgba(255,180,60,.18)",
+                  }}
+                />
+                <div className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%] ring-spin" style={{ border: "1.5px dashed rgba(255,236,170,.55)", opacity: 0.75 }} />
+                <div className="absolute inset-x-[8%] bottom-[16%] h-[64%] rounded-[50%] ring-spin-rev" style={{ border: "1px solid rgba(255,190,60,.35)" }} />
+                <div className="absolute inset-x-[26%] bottom-[38%] h-[30%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,232,170,.55), rgba(255,180,40,.05) 70%)", filter: "blur(2px)" }} />
               </div>
-              <CharacterPreview skin={skin} accent="#ffc857" platform={false} className="absolute inset-x-0 top-[1%] bottom-[24%]" dance={danceOn ? save.dance : null} />
+              <CharacterPreview skin={skin} accent="#ffc857" platform={false} className="absolute inset-x-0 top-0 bottom-[23%]" dance={danceOn ? save.dance : null} />
               {/* dance + profile chips under the pedestal */}
               <div className="absolute inset-x-0 bottom-[1%] flex items-center justify-center gap-1">
                 <button
@@ -1485,10 +1495,14 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                 <span className="pointer-events-none absolute -left-[6%] top-[6%] h-[80%] w-[46%] -rotate-[14deg]" style={{ background: "linear-gradient(120deg, rgba(138,63,252,.85), rgba(76,20,180,.1))", filter: "blur(9px)", clipPath: "polygon(6% 0,100% 22%,86% 100%,0 78%)" }} />
                 <span className="pointer-events-none absolute right-[-2%] top-[4%] h-[74%] w-[38%] rotate-[12deg]" style={{ background: "linear-gradient(240deg, rgba(124,58,237,.8), rgba(60,16,140,.05))", filter: "blur(10px)", clipPath: "polygon(0 18%,94% 0,100% 74%,8% 100%)" }} />
                 <span className="pointer-events-none absolute -inset-x-[6%] inset-y-0 -z-10" style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(255,180,40,.28), transparent 68%)" }} />
-                <div className="font-logo text-outline text-gold relative" style={{ fontSize: "clamp(26px,9.4vh,58px)" }}>BLOCK</div>
+                <div className="font-logo text-outline text-gold relative" style={{ fontSize: "clamp(28px,10.6vh,66px)" }}>BLOCK</div>
                 <div
                   className="font-logo text-outline relative -mt-[0.06em]"
-                  style={{ fontSize: "clamp(24px,8.6vh,54px)", color: "#ffc22e", textShadow: "0 3px 0 #7a2f00, 0 6px 0 #4a1a00, 0 0 26px rgba(255,150,20,.7)" }}
+                  style={{
+                    fontSize: "clamp(26px,9.6vh,62px)",
+                    color: "#ffc22e",
+                    textShadow: "0 3px 0 #8a3a00, 0 7px 0 #571f00, 0 10px 14px rgba(0,0,0,.6), 0 0 28px rgba(255,150,20,.75)",
+                  }}
                 >
                   STRIKE
                 </div>
@@ -1509,27 +1523,29 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                   sfx.click();
                   go("play");
                 }}
-                className="relative mt-[clamp(4px,1.4vh,10px)] flex w-[88%] items-center justify-center gap-2 overflow-hidden"
-                style={{ touchAction: "manipulation" }}
+                className="relative mt-[clamp(5px,1.8vh,14px)] flex w-[90%] items-center justify-center"
+                style={{ touchAction: "manipulation", filter: "drop-shadow(0 8px 0 #8a4a00) drop-shadow(0 16px 26px rgba(0,0,0,.55))" }}
               >
-                <span
-                  className="absolute inset-0"
-                  style={{
-                    background: "linear-gradient(180deg,#ffdf6b 0%,#ffc02c 42%,#e58a06 100%)",
-                    clipPath: "polygon(4% 0,100% 0,96% 100%,0 100%)",
-                    border: "2px solid #8a4c00",
-                    boxShadow: "0 6px 0 #7a4100, 0 12px 28px rgba(0,0,0,.55), inset 0 2px 0 rgba(255,255,255,.75)",
-                  }}
-                />
-                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2" style={{ background: "linear-gradient(180deg, rgba(255,255,255,.5), transparent)" }} />
-                <span className="relative flex items-center gap-[clamp(4px,1vw,10px)] py-[clamp(4px,2vh,12px)]">
-                  <span className="grid place-items-center rounded-full" style={{ width: "clamp(20px,6vh,34px)", height: "clamp(20px,6vh,34px)", background: "rgba(120,60,0,.35)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.4)" }}>
-                    <IconPlay size={16} />
+                <span className="cta-gold absolute inset-0" style={{ clipPath: "polygon(4% 0,100% 0,96% 100%,0 100%)", borderRadius: 2 }} />
+                <span className="relative flex items-center gap-[clamp(5px,1.2vw,12px)] py-[clamp(5px,2.4vh,15px)]">
+                  <span
+                    className="grid place-items-center rounded-full"
+                    style={{
+                      width: "clamp(22px,6.6vh,38px)",
+                      height: "clamp(22px,6.6vh,38px)",
+                      background: "radial-gradient(circle at 35% 28%, #fff6cf, #ffb300 62%, #b35c00)",
+                      boxShadow: "0 2px 0 rgba(120,60,0,.75), inset 0 1px 0 rgba(255,255,255,.8)",
+                    }}
+                  >
+                    <IconPlay size={18} />
                   </span>
-                  <span className="font-display text-[#3d1f00] text-outline-none" style={{ fontSize: "clamp(14px,4.8vh,30px)", textShadow: "0 2px 0 rgba(255,255,255,.45)" }}>
+                  <span
+                    className="font-display"
+                    style={{ fontSize: "clamp(15px,5.2vh,34px)", color: "#4a2600", textShadow: "0 2px 0 rgba(255,255,255,.55), 0 -1px 0 rgba(120,60,0,.5)" }}
+                  >
                     {fa ? "شروع بازی" : "START GAME"}
                   </span>
-                  <Icon name="chevron" size={18} color="#5b2f00" stroke={3} />
+                  <Icon name="chevron" size={20} color="#5b2f00" stroke={3.2} />
                 </span>
               </button>
             </div>
@@ -1538,7 +1554,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           {/* ------------------------- right column ------------------------- */}
           <div className="flex w-[clamp(196px,29vw,346px)] shrink-0 flex-col gap-[clamp(3px,1vh,8px)]">
             {/* loadout */}
-            <div className="rounded-[14px] p-[clamp(3px,1vh,7px)]" style={{ background: panel, border: `1.5px solid ${panelBorder}`, boxShadow: "0 6px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.14)" }}>
+            <div className="lux rounded-[14px] p-[clamp(3px,1vh,7px)]">
               <button
                 type="button"
                 dir="rtl"
@@ -1588,13 +1604,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                 sfx.click();
                 go("wheel");
               }}
-              className="relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[14px]"
-              style={{
-                background: "linear-gradient(100deg, rgba(60,8,10,.95), rgba(18,6,10,.95))",
-                border: "1.5px solid rgba(248,113,113,.6)",
-                boxShadow: "0 0 20px rgba(220,38,38,.35), inset 0 1px 0 rgba(255,255,255,.14)",
-                touchAction: "manipulation",
-              }}
+              className="lux lux-red glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[14px]"
+              style={{ touchAction: "manipulation" }}
             >
               <img src={eventRed} alt="" draggable={false} className="h-full w-[46%] select-none object-cover object-top" />
               <span className="pointer-events-none absolute inset-y-0 left-[30%] w-[36%]" style={{ background: "linear-gradient(90deg, rgba(40,6,8,.9), rgba(40,6,8,0))" }} />
@@ -1617,8 +1628,8 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                 sfx.click();
                 go("board");
               }}
-              className="flex flex-col gap-[3px] rounded-[14px] p-[clamp(3px,1vh,7px)] text-right"
-              style={{ background: panel, border: `1.5px solid ${panelBorder}`, boxShadow: "0 6px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.14)", touchAction: "manipulation" }}
+              className="lux glass-press flex flex-col gap-[3px] rounded-[14px] p-[clamp(3px,1vh,7px)] text-right"
+              style={{ touchAction: "manipulation" }}
             >
               <span className="flex items-center gap-1">
                 <span className="truncate text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "پیشرفت فصل" : "Season progress"}</span>
@@ -1645,7 +1656,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                     {Math.round(lv.cur)} / {Math.round(lv.need)} XP
                   </span>
                   <span className="relative h-[clamp(5px,1.6vh,9px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.9)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
-                    <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)" }} />
+                    <span className="bar-grow absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)", boxShadow: "0 0 10px rgba(253,224,71,.7)" }} />
                   </span>
                 </span>
               </span>
@@ -1662,7 +1673,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
         </div>
 
         {/* ------------------------- footer ------------------------- */}
-        <div className="flex shrink-0 items-center gap-2 rounded-[10px] px-2" style={{ height: "clamp(20px,5.8vh,32px)", background: "linear-gradient(180deg, rgba(10,20,44,.92), rgba(5,10,24,.92))", border: "1px solid rgba(122,158,255,.22)" }}>
+        <div className="lux flex shrink-0 items-center gap-2 rounded-[10px] px-2" style={{ height: "clamp(20px,5.8vh,32px)" }}>
           <button
             type="button"
             onClick={() => {
