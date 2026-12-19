@@ -10,8 +10,8 @@ import { useLang, useT } from "./i18n";
 /* a hands-on mock of the in-game buttons: drag to move, corner to size */
 /* ------------------------------------------------------------------ */
 
-const ICON: Record<ControlId, string> = { fire: "🎯", aim: "◎", jump: "⤒", nade: "💣" };
-const COLOR: Record<ControlId, string> = { fire: "#f87171", aim: "#7dd3fc", jump: "#e5e7eb", nade: "#fbbf24" };
+const ICON: Record<ControlId, string> = { fire: "🎯", aim: "◎", jump: "⤒", nade: "💣", slide: "⏩", prone: "🛌" };
+const COLOR: Record<ControlId, string> = { fire: "#f87171", aim: "#7dd3fc", jump: "#e5e7eb", nade: "#fbbf24", slide: "#a3e635", prone: "#c4b5fd" };
 
 type Drag =
   | { kind: "move"; id: ControlId; dx: number; dy: number }

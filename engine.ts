@@ -134,6 +134,8 @@ export interface EngineConfig {
   team?: number;
   /** cosmetic weapon finish id (see finishes.ts) */
   finish?: string;
+  /** weapon upgrade tier, 1..5 (see storage.weaponLevel) */
+  weaponLevel?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -146,9 +148,9 @@ const WALK = 3.6;
 const RUN = 7.0;
 
 const SKILL = {
-  easy: { aimErr: 0.07, interval: 2.4, turn: 3.2, react: 1.0, dmg: 12, speed: 4.4, range: 45 },
-  normal: { aimErr: 0.035, interval: 1.5, turn: 5.5, react: 0.55, dmg: 22, speed: 5.4, range: 55 },
-  hard: { aimErr: 0.013, interval: 0.72, turn: 10.5, react: 0.2, dmg: 34, speed: 6.7, range: 85 },
+  easy: { aimErr: 0.062, interval: 2.2, turn: 3.4, react: 0.9, dmg: 13, speed: 4.6, range: 48 },
+  normal: { aimErr: 0.028, interval: 1.28, turn: 6.2, react: 0.45, dmg: 24, speed: 5.7, range: 60 },
+  hard: { aimErr: 0.01, interval: 0.6, turn: 12, react: 0.15, dmg: 36, speed: 7, range: 92 },
 };
 
 /** one shot = one kill. Body or head, the sniper always drops the target. */
@@ -261,6 +263,15 @@ export class Engine {
   player: Fighter;
   skill = SKILL.normal;
   mode: MatchMode = "ffa";
+  /** upgrade tier of the equipped rifle (1..5) */
+  weaponLevel = 1;
+  /** slide / dive state */
+  slideT = 0;
+  slideCd = 0;
+  /** lying flat on the floor */
+  prone = false;
+  /** 0 = standing, 1 = fully down (smoothed) */
+  crouch = 0;
   weapon: WeaponDef = getWeapon("awm");
   freePoints: { x: number; y: number; z: number }[] = [];
 
@@ -327,6 +338,7 @@ export class Engine {
     this.timeLeft = cfg.duration;
     this.skill = SKILL[cfg.difficulty] || SKILL.normal;
     this.mode = cfg.mode === "tdm" ? "tdm" : "ffa";
+    this.weaponLevel = Math.max(1, Math.min(5, Math.round(cfg.weaponLevel ?? 1)));
     this.weapon = getWeapon(cfg.weapon);
     const q = cfg.settings.quality;
     const def = cfg.map;
@@ -549,6 +561,13 @@ export class Engine {
     // keep respawn invulnerability short so a well-aimed shot always lands
     f.protectUntil = this.time + (initial ? 0.8 : 0.9);
     f.lastHurt = -99;
+    // stand back up when you respawn
+    if (f.isPlayer) {
+      this.prone = false;
+      this.slideT = 0;
+      this.slideCd = 0;
+      this.crouch = 0;
+    }
     if (f.char) {
       f.char.root.visible = true;
       f.char.deadT = 0;
@@ -611,6 +630,32 @@ export class Engine {
   }
   jump() {
     this.jumpQueued = 0.15;
+  }
+
+  /** dive forward along the floor; Ghost slides noticeably longer */
+  slide() {
+    const p = this.player;
+    if (!this.canAct || !p.onGround || this.slideCd > 0 || this.prone) return;
+    const hs = Math.hypot(p.vel.x, p.vel.z);
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+    // standing still still works: the dive pushes you forward
+    const dx = hs > 1.2 ? p.vel.x / hs : fx;
+    const dz = hs > 1.2 ? p.vel.z / hs : fz;
+    const boost = this.cfg.skin.ability === "slide" ? 12.5 : 10.5;
+    p.vel.x = dx * boost;
+    p.vel.z = dz * boost;
+    this.slideT = this.cfg.skin.ability === "slide" ? 0.95 : 0.7;
+    this.slideCd = 1.9;
+    this.prone = false;
+    sfx.jump();
+  }
+
+  /** flat on the floor: tiny target, slow, steadier shots */
+  toggleProne() {
+    if (!this.canAct) return;
+    this.prone = !this.prone;
+    if (this.prone) this.slideT = 0;
+    sfx.click();
   }
 
   /** lob a grenade where the camera points */
@@ -1008,11 +1053,15 @@ export class Engine {
       const run = mag > 0.8 || (this.keys.shift && mag > 0);
       let speed = mag === 0 ? 0 : run ? RUN : WALK * (0.55 + 0.45 * mag);
       if (this.scopeT > 0.2) speed *= 0.5;
+      if (this.prone) speed *= 0.42;
+      if (this.slideT > 0) speed *= 0.9;
+    if (this.slideT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.6) this.slideT = 0;
       const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
       const wx = (-sy * my + cy * mx) * (mag === 0 ? 0 : 1) * (mag === 0 ? 0 : 1 / Math.max(mag, 0.0001));
       const wz = (-cy * my - sy * mx) * (mag === 0 ? 0 : 1 / Math.max(mag, 0.0001));
       const tx = wx * speed, tz = wz * speed;
-      const acc = p.onGround ? 16 : 3.5;
+      // a dive keeps its momentum: the stick only steers a little
+      const acc = this.slideT > 0 ? 1.1 : p.onGround ? 16 : 3.5;
       const f = Math.min(1, acc * dt);
       p.vel.x += (tx - p.vel.x) * f;
       p.vel.z += (tz - p.vel.z) * f;
@@ -1022,7 +1071,7 @@ export class Engine {
       // jump
       this.jumpQueued = Math.max(0, this.jumpQueued - dt);
       this.coyote = p.onGround ? 0.1 : Math.max(0, this.coyote - dt);
-      if (this.jumpQueued > 0 && this.coyote > 0) {
+      if (this.jumpQueued > 0 && this.coyote > 0 && !this.prone) {
         p.vel.y = 8.7;
         p.onGround = false;
         this.coyote = 0;
@@ -1060,7 +1109,11 @@ export class Engine {
 
     // --- camera ---
     this.recoilPitch *= Math.exp(-dt * 8);
-    let eyeY = p.pos.y + EYE;
+    this.slideT = Math.max(0, this.slideT - dt);
+    this.slideCd = Math.max(0, this.slideCd - dt);
+    const downWant = this.slideT > 0 ? 0.75 : this.prone ? 0.95 : 0;
+    this.crouch += (downWant - this.crouch) * Math.min(1, dt * 12);
+    let eyeY = p.pos.y + EYE - this.crouch;
     let roll = 0;
     if (!p.alive) {
       this.deathT += dt;
@@ -1172,13 +1225,21 @@ export class Engine {
   private shootPlayer(scoped: boolean) {
     const p = this.player;
     const w = this.weapon;
-    this.fire.cd = w.cooldown;
     // a shotgun fires a cone of pellets, a pistol or a sniper fires one bullet
     const pellets = Math.max(1, w.pellets ?? 1);
-    const bodyDmg = w.damage ?? SHOT_DAMAGE;
-    const headDmg = w.headDamage ?? (bodyDmg >= SHOT_DAMAGE ? HEAD_DAMAGE : Math.round(bodyDmg * 2));
+    // upgrades: +8 % damage and -5 % cycle time per tier
+    const lv = this.weaponLevel;
+    const power = 1 + 0.08 * (lv - 1);
+    this.fire.cd = w.cooldown * (1 - 0.05 * (lv - 1));
+    const bodyDmg = Math.round((w.damage ?? SHOT_DAMAGE) * power);
+    const headDmg = Math.round((w.headDamage ?? ((w.damage ?? SHOT_DAMAGE) >= SHOT_DAMAGE ? HEAD_DAMAGE : (w.damage ?? 100) * 2)) * power);
+    // upgraded rifles light up: the tracer takes the weapon accent colour
+    const tracer = lv >= 3 ? w.accent : "#fff1b8";
     // a multi-pellet gun always sprays, a rifle is pinpoint while scoped
-    const cone = pellets > 1 ? (w.spread ?? 0.06) : scoped ? 0 : (w.spread ?? 0.022);
+    let cone = pellets > 1 ? (w.spread ?? 0.06) : scoped ? 0 : (w.spread ?? 0.022);
+    // lying down (or a "steady" character) tightens the cone
+    if (this.prone) cone *= 0.55;
+    if (this.cfg.skin.ability === "steady") cone *= 0.8;
     const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
     const bx = -Math.sin(p.yaw) * cp, by = sp, bz = -Math.cos(p.yaw) * cp;
     const ox = this.camera.position.x, oy = this.camera.position.y, oz = this.camera.position.z;
@@ -1205,15 +1266,15 @@ export class Engine {
       const res = this.hitscan(p, ox, oy, oz, dx, dy, dz);
       const ex = ox + dx * res.t, ey = oy + dy * res.t, ez = oz + dz * res.t;
       if (pellets === 1) {
-        if (this.scopeT > 0.35) this.fx.tracer(ox + dx * 1.2, oy + dy * 1.2 - 0.12, oz + dz * 1.2, ex, ey, ez, "#fff1b8", 0.05, 0.16);
-        else this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#fff1b8", 0.035, 0.14);
+        if (this.scopeT > 0.35) this.fx.tracer(ox + dx * 1.2, oy + dy * 1.2 - 0.12, oz + dz * 1.2, ex, ey, ez, tracer, 0.05, 0.16);
+        else this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, lv >= 3 ? 0.045 : 0.035, 0.14);
         this.sendShot(ox + dx * 0.6, oy + dy * 0.6 - 0.1, oz + dz * 0.6, ex, ey, ez);
       } else if (i === 0) {
         // one network tracer for the whole blast, thin tracers for the rest
         this.sendShot(ox + bx * 0.6, oy + by * 0.6 - 0.1, oz + bz * 0.6, ex, ey, ez);
-        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#ffd9a0", 0.03, 0.1);
+        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, 0.03, 0.1);
       } else if (i < 4) {
-        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, "#ffd9a0", 0.022, 0.09);
+        this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, 0.022, 0.09);
       }
       if (res.target) {
         if (i < 2) this.impactBody(res.target, ex, ey, ez);
@@ -1287,13 +1348,19 @@ export class Engine {
     if (head) killer.headshots++;
     const s = victim.skin;
     this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [s.skin, s.shirt, s.pants, s.hair, s.accent], 30, 7, 0.16, 1.4, 0, 1, 0, 1.2);
+    // fully upgraded rifle: a coloured shockwave on every kill
+    if (this.weaponLevel >= 5 && killer.isPlayer) {
+      const col = this.weapon.accent;
+      this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [col, "#ffffff", col], 26, 11, 0.2, 1.1, 0, 1, 0, 0.8);
+      this.fx.burst(victim.pos.x, victim.pos.y + 0.2, victim.pos.z, [col, col, "#ffe27a"], 18, 6, 0.12, 1.6, 0, 1, 0, 0.6);
+    }
     this.cb.onFeed({
       id: this.feedId++, killer: killer.name, victim: victim.name, killerSkin: killer.skin.id, victimSkin: victim.skin.id,
       head, mine: killer.isPlayer, died: victim.isPlayer,
     });
     if (killer.isPlayer) {
       this.bestStreak = Math.max(this.bestStreak, killer.streak);
-      const coins = 10 + (head ? 5 : 0) + Math.min(killer.streak - 1, 8) * 2;
+      const coins = 5 + (head ? 4 : 0) + Math.min(killer.streak - 1, 6);
       this.earned += coins;
       this.xpEarned += 10;
       addCoins(coins);
@@ -1748,8 +1815,11 @@ export class Engine {
     const tdm = this.mode === "tdm" && myTeam >= 0;
     // team deathmatch is won by the team, not by the individual
     const won = tdm ? teamKills[myTeam] > teamKills[1 - myTeam] : rank === 1 && rows[0].kills > 0;
-    const bonus = tdm ? (won ? 100 : teamKills[myTeam] === teamKills[1 - myTeam] ? 60 : 30) : rank === 1 ? 100 : rank === 2 ? 60 : rank === 3 ? 40 : 0;
-    const coins = 20 + bonus;
+    const bonus = tdm
+      ? (won ? 60 : teamKills[myTeam] === teamKills[1 - myTeam] ? 35 : 15)
+      : rank === 1 ? 60 : rank === 2 ? 35 : rank === 3 ? 20 : 0;
+    // scores were tuned down on purpose: the shop is meant to be a long climb
+    const coins = 30 + bonus;
     const xp = 20 + (won ? 30 : 0);
     addCoins(coins);
     addXp(xp);

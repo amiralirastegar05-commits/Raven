@@ -1,13 +1,30 @@
-export type FaceType = "smile" | "angry" | "visor" | "robot" | "zombie" | "cool" | "mask" | "pirate" | "king";
+export type FaceType =
+  | "smile" | "angry" | "visor" | "robot" | "zombie" | "cool" | "mask" | "pirate" | "king"
+  | "spider" | "skull" | "grin" | "beard" | "whiskers" | "hockey" | "iron";
 export type HairStyle = "none" | "short" | "long" | "spiky" | "hood";
 export type Gear = "helmet" | "antenna" | "tricorn" | "astro" | "kabuto" | "crown" | "headband" | "cape" | "cap" | "backpack";
 export type Rarity = "Common" | "Rare" | "Epic" | "Legendary";
 
+/** what a character can actually do in a match */
+export type Ability = "slide" | "steady";
+
 export interface SkinDef {
   id: string;
   name: string;
+  /** persian name */
+  fa?: string;
+  /** short persian flavour line for the shop card */
+  faTag?: string;
   price: number;
   rarity: Rarity;
+  /** guest stars sit in the first row of the shop */
+  featured?: boolean;
+  /** card / character-theme gradient */
+  theme?: [string, string];
+  /** country patch drawn on the chest + shoulder */
+  flag?: "ir" | "gb" | "br" | "pt" | null;
+  /** real in-match perk */
+  ability?: Ability;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
@@ -82,6 +99,119 @@ export const SKINS: SkinDef[] = [
     skin: "#c98f5b", hair: "#2b1a0f", hairStyle: "spiky", shirt: "#c2853f", accent: "#facc15", pants: "#7c5330", shoes: "#3f2d1c",
     face: "mask", faceColor: "#b45309", gear: ["headband", "backpack"], gearColor: "#b45309",
   },
+
+  /* ---------------- season one: the two mains ---------------- */
+  {
+    // Lucía — redesigned: warm brown skin, long dark hair with a copper streak,
+    // crimson jacket over a black top, ability = steadier aim
+    id: "lucia", name: "Lucía", fa: "لوسیا", faTag: "قهرمان اصلی · نشانه‌گیری آرام", price: 400, rarity: "Rare",
+    theme: ["#f43f5e", "#4c0519"], ability: "steady",
+    skin: "#d9a273", hair: "#1e1a26", hairStyle: "long", shirt: "#c81e3a", accent: "#fde68a", pants: "#2a2233", shoes: "#141019",
+    face: "smile", faceColor: "#c81e3a", gear: ["headband"], gearColor: "#e11d48",
+  },
+  /* ---------------- guest stars (first row, premium) ---------------- */
+  {
+    id: "ghostf", name: "Ghost", fa: "گوست", faTag: "سُرخوردن طولانی", price: 50000, rarity: "Legendary", featured: true,
+    theme: ["#0ea5e9", "#0b1220"], ability: "slide",
+    skin: "#e8e6e1", hair: "#15181d", hairStyle: "none", shirt: "#1b1f27", accent: "#0ea5e9", pants: "#232833", shoes: "#0b0d10",
+    face: "skull", faceColor: "#e8e6e1", gear: ["helmet"], gearColor: "#1b1f27",
+  },
+  {
+    id: "legendir", name: "Iranian Legend", fa: "افسانه ایرانی", faTag: "پرچم ایران · نسخه ویژه", price: 120000, rarity: "Legendary", featured: true,
+    theme: ["#22c55e", "#052e16"], flag: "ir", ability: "steady",
+    skin: "#3a3f4a", hair: "#0b0d10", hairStyle: "none", shirt: "#12151b", accent: "#e11d48", pants: "#0f1218", shoes: "#05070a",
+    face: "visor", faceColor: "#ef4444", gear: ["helmet", "cape"], gearColor: "#0b0d10",
+  },
+  {
+    id: "spidey", name: "Spider-Man", fa: "اسپایدرمن", faTag: "قهرمان محله", price: 75000, rarity: "Legendary", featured: true,
+    theme: ["#ef4444", "#1e3a8a"],
+    skin: "#cf2f2f", hair: "#cf2f2f", hairStyle: "none", shirt: "#cf2f2f", accent: "#f8fafc", pants: "#1e3a8a", shoes: "#111827",
+    face: "spider", faceColor: "#f8fafc", gear: [], gearColor: "#cf2f2f",
+  },
+  {
+    id: "ironman", name: "Iron Man", fa: "آیرون‌من", faTag: "زره طلایی", price: 95000, rarity: "Legendary", featured: true,
+    theme: ["#f59e0b", "#7c2d12"],
+    skin: "#d4a017", hair: "#b8860b", hairStyle: "none", shirt: "#b91c1c", accent: "#fde68a", pants: "#b91c1c", shoes: "#7f1d1d",
+    face: "iron", faceColor: "#fde68a", gear: [], gearColor: "#f59e0b",
+  },
+  {
+    id: "chief", name: "Master Chief", fa: "مستر چیف", faTag: "زره اسپارتان", price: 70000, rarity: "Legendary", featured: true,
+    theme: ["#65a30d", "#1a2e05"],
+    skin: "#8ea36a", hair: "#4d6b2f", hairStyle: "none", shirt: "#4d6b2f", accent: "#d9f99d", pants: "#3f5525", shoes: "#26331a",
+    face: "visor", faceColor: "#fbbf24", gear: ["helmet", "backpack"], gearColor: "#4d6b2f",
+  },
+  {
+    id: "wick", name: "John Wick", fa: "جان ویک", faTag: "کت‌وشلوار · بیباک", price: 60000, rarity: "Legendary", featured: true,
+    theme: ["#64748b", "#0f172a"],
+    skin: "#e9c3a0", hair: "#1c1917", hairStyle: "short", shirt: "#1f2937", accent: "#94a3b8", pants: "#111827", shoes: "#0b0f19",
+    face: "beard", faceColor: "#1c1917", gear: [], gearColor: "#111827",
+  },
+  {
+    id: "kratos", name: "Kratos", fa: "کریتوس", faTag: "خشم اسپارتان", price: 65000, rarity: "Legendary", featured: true,
+    theme: ["#dc2626", "#450a0a"],
+    skin: "#e8ddd2", hair: "#f1f5f9", hairStyle: "short", shirt: "#6b7280", accent: "#dc2626", pants: "#3f3f46", shoes: "#27272a",
+    face: "beard", faceColor: "#e11d48", gear: [], gearColor: "#dc2626",
+  },
+  {
+    id: "joker", name: "Joker", fa: "جوکر", faTag: "لبخند همیشگی", price: 60000, rarity: "Legendary", featured: true,
+    theme: ["#a855f7", "#2e1065"],
+    skin: "#f5f0ea", hair: "#22c55e", hairStyle: "spiky", shirt: "#7c3aed", accent: "#22c55e", pants: "#4c1d95", shoes: "#1e1b4b",
+    face: "grin", faceColor: "#a855f7", gear: [], gearColor: "#22c55e",
+  },
+  {
+    id: "scorpion", name: "Scorpion", fa: "اسکورپیون", faTag: "نینجای زرد", price: 58000, rarity: "Legendary", featured: true,
+    theme: ["#eab308", "#422006"],
+    skin: "#e8cfa0", hair: "#eab308", hairStyle: "hood", shirt: "#eab308", accent: "#111827", pants: "#111827", shoes: "#0b0d10",
+    face: "mask", faceColor: "#111827", gear: ["headband"], gearColor: "#facc15",
+  },
+  {
+    id: "naruto", name: "Naruto", fa: "ناروتو", faTag: "نینجای نارنجی", price: 55000, rarity: "Legendary", featured: true,
+    theme: ["#f97316", "#431407"],
+    skin: "#f6c99a", hair: "#facc15", hairStyle: "spiky", shirt: "#f97316", accent: "#1e3a8a", pants: "#f97316", shoes: "#1e3a8a",
+    face: "whiskers", faceColor: "#f97316", gear: ["headband"], gearColor: "#1e3a8a",
+  },
+  {
+    id: "tracker", name: "Urban Tracker", fa: "ردیاب شهری", faTag: "پرچم ایران · تک‌تیرانداز", price: 55000, rarity: "Legendary", featured: true,
+    theme: ["#ec4899", "#500724"], flag: "ir", ability: "steady",
+    skin: "#efc9a4", hair: "#8b5a2b", hairStyle: "long", shirt: "#111318", accent: "#ec4899", pants: "#0d0f14", shoes: "#05070a",
+    face: "cool", faceColor: "#ec4899", gear: ["cap"], gearColor: "#111318",
+  },
+  {
+    id: "cj", name: "CJ", fa: "سی‌جی", faTag: "خیابان‌های لس‌سانتوس", price: 45000, rarity: "Epic", featured: true,
+    theme: ["#22c55e", "#0f2f18"],
+    skin: "#8a5a3b", hair: "#141310", hairStyle: "short", shirt: "#e5e7eb", accent: "#1e3a8a", pants: "#1d4ed8", shoes: "#e5e7eb",
+    face: "angry", faceColor: "#8a5a3b", gear: [], gearColor: "#1e3a8a",
+  },
+  {
+    id: "jason", name: "Jason", fa: "جیسون", faTag: "ماسک هاکی", price: 48000, rarity: "Epic", featured: true,
+    theme: ["#64748b", "#0b1220"],
+    skin: "#c9c6bf", hair: "#2b2b2b", hairStyle: "none", shirt: "#3f4a3a", accent: "#8f8b82", pants: "#2f3a2c", shoes: "#1b1f1a",
+    face: "hockey", faceColor: "#14161b", gear: [], gearColor: "#3f4a3a",
+  },
+  {
+    id: "marsh", name: "Marshmello", fa: "مارشملو", faTag: "دی‌جی نقاب‌دار", price: 45000, rarity: "Epic", featured: true,
+    theme: ["#f8fafc", "#334155"],
+    skin: "#f8fafc", hair: "#f8fafc", hairStyle: "none", shirt: "#f1f5f9", accent: "#0f172a", pants: "#e2e8f0", shoes: "#94a3b8",
+    face: "grin", faceColor: "#0f172a", gear: ["helmet"], gearColor: "#f1f5f9",
+  },
+  {
+    id: "pishro", name: "Reza Pishro", fa: "رضا پیشرو", faTag: "رپ فارسی", price: 42000, rarity: "Epic", featured: true,
+    theme: ["#facc15", "#1c1917"], flag: "ir",
+    skin: "#d9a273", hair: "#141210", hairStyle: "short", shirt: "#14161b", accent: "#facc15", pants: "#1f232b", shoes: "#e5e7eb",
+    face: "beard", faceColor: "#141210", gear: ["cap"], gearColor: "#14161b",
+  },
+  {
+    id: "ronaldo", name: "CR7", fa: "رونالدو", faTag: "شماره ۷", price: 50000, rarity: "Legendary", featured: true,
+    theme: ["#16a34a", "#7f1d1d"], flag: "pt",
+    skin: "#e0ab7e", hair: "#1c1917", hairStyle: "short", shirt: "#dc2626", accent: "#16a34a", pants: "#15803d", shoes: "#f8fafc",
+    face: "smile", faceColor: "#dc2626", gear: [], gearColor: "#16a34a",
+  },
+  {
+    id: "messi", name: "Messi", fa: "مسی", faTag: "شماره ۱۰", price: 50000, rarity: "Legendary", featured: true,
+    theme: ["#1d4ed8", "#7f1d1d"], flag: "br",
+    skin: "#dfae83", hair: "#221a14", hairStyle: "short", shirt: "#1d4ed8", accent: "#dc2626", pants: "#1e40af", shoes: "#f8fafc",
+    face: "beard", faceColor: "#221a14", gear: [], gearColor: "#dc2626",
+  },
 ];
 
 export const SKIN_MAP: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));
@@ -93,6 +223,38 @@ export const RARITY_COLOR: Record<Rarity, string> = {
   Epic: "#c084fc",
   Legendary: "#fbbf24",
 };
+
+/* ---------- country patch ---------- */
+const FLAG_COLORS: Record<string, [string, string, string]> = {
+  ir: ["#239f40", "#f8fafc", "#da0000"],
+  gb: ["#012169", "#f8fafc", "#c8102e"],
+  br: ["#009c3b", "#ffdf00", "#002776"],
+  pt: ["#046a38", "#da291c", "#ffd700"],
+};
+
+/** three-band flag patch; `vertical` gives the Iranian / Portuguese style */
+export function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, kind: string) {
+  const c = FLAG_COLORS[kind];
+  if (!c) return;
+  if (kind === "ir" || kind === "pt") {
+    const band = h / 3;
+    ctx.fillStyle = c[0]; ctx.fillRect(x, y, w, band);
+    ctx.fillStyle = c[1]; ctx.fillRect(x, y + band, w, band);
+    ctx.fillStyle = c[2]; ctx.fillRect(x, y + band * 2, w, band);
+    if (kind === "ir") {
+      // little red emblem in the middle band
+      ctx.fillStyle = "#da0000";
+      const cx = x + w / 2, cy = y + h / 2, r = Math.max(1, Math.min(w, h) * 0.16);
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.fillRect(cx - r * 0.4, cy - r * 1.5, r * 0.8, r);
+    }
+  } else {
+    const band = w / 3;
+    ctx.fillStyle = c[0]; ctx.fillRect(x, y, band, h);
+    ctx.fillStyle = c[1]; ctx.fillRect(x + band, y, band, h);
+    ctx.fillStyle = c[2]; ctx.fillRect(x + band * 2, y, band, h);
+  }
+}
 
 /* ---------- colour helpers ---------- */
 export function shade(hex: string, amt: number): string {
@@ -257,6 +419,91 @@ export function drawFace(ctx: CanvasRenderingContext2D, S: number, s: SkinDef, w
       R(5, 12, 6, 1, "#7a2a2a");
       R(5, 13, 6, 2, s.hair);
       break;
+    case "spider":
+      // full red mask with black webbing and two big white lenses
+      R(0, 0, 16, 16, "#cf2f2f");
+      for (let i = 0; i < 16; i += 4) {
+        R(i, 0, 1, 16, "#8a1414");
+        R(0, i, 16, 1, "#8a1414");
+      }
+      for (let i = 0; i < 16; i += 4) {
+        R(i, 0, 16, 1, "#00000022");
+      }
+      R(2, 5, 5, 4, "#f8fafc");
+      R(9, 5, 5, 4, "#f8fafc");
+      R(2, 8, 5, 1, "#111318");
+      R(9, 8, 5, 1, "#111318");
+      R(4, 6, 2, 1, "#dfe7f5");
+      R(10, 6, 2, 1, "#dfe7f5");
+      break;
+    case "skull":
+      // black balaclava with a white skull mask
+      R(0, 0, 16, 16, "#15181d");
+      R(1, 2, 14, 11, "#e7e5df");
+      R(1, 2, 14, 1, "#ffffff");
+      R(3, 5, 3, 4, "#0b0d10");
+      R(10, 5, 3, 4, "#0b0d10");
+      R(7, 8, 2, 2, "#0b0d10");
+      R(5, 11, 6, 1, "#0b0d10");
+      R(4, 12, 8, 1, "#e7e5df");
+      R(5, 13, 1, 2, "#e7e5df");
+      R(7, 13, 2, 2, "#e7e5df");
+      R(11, 13, 1, 2, "#e7e5df");
+      R(0, 9, 1, 6, "#0b0d10");
+      R(15, 9, 1, 6, "#0b0d10");
+      break;
+    case "grin":
+      eyes();
+      R(2, 8, 12, 1, "#111318");
+      R(2, 9, 12, 3, "#f8fafc");
+      for (let i = 2; i < 14; i += 2) R(i, 9, 1, 3, "#111318");
+      R(2, 12, 12, 1, "#111318");
+      R(0, 14, 16, 2, "#111318");
+      break;
+    case "beard":
+      eyes();
+      brow(s.hair);
+      R(3, 9, 10, 1, s.hair);
+      R(2, 10, 12, 5, s.hair);
+      R(6, 11, 4, 2, "#5a2a2a");
+      R(5, 10, 1, 1, shade(s.hair, 0.2));
+      break;
+    case "whiskers":
+      eyes();
+      brow(s.hair);
+      R(5, 11, 6, 1, "#7a2a2a");
+      for (let i = 0; i < 3; i++) {
+        R(1, 10 + i, 3, 1, "#c98f6a");
+        R(12, 10 + i, 3, 1, "#c98f6a");
+      }
+      R(7, 13, 2, 1, "#c98f6a");
+      break;
+    case "hockey":
+      R(0, 0, 16, 16, "#c9c6bf");
+      R(1, 1, 14, 14, "#ddd9d1");
+      R(2, 3, 5, 3, "#14161b");
+      R(9, 3, 5, 3, "#14161b");
+      R(2, 3, 5, 1, "#3a3d45");
+      R(9, 3, 5, 1, "#3a3d45");
+      R(6, 8, 4, 3, "#a8a49a");
+      R(4, 10, 1, 1, "#14161b");
+      R(11, 10, 1, 1, "#14161b");
+      R(3, 12, 10, 2, "#14161b");
+      R(0, 15, 16, 1, "#8f8b82");
+      break;
+    case "iron":
+      R(0, 0, 16, 16, "#8a6400");
+      R(1, 1, 14, 14, "#f0c14b");
+      R(1, 1, 14, 1, "#ffe9a8");
+      R(3, 6, 4, 2, "#eaf7ff");
+      R(9, 6, 4, 2, "#eaf7ff");
+      R(3, 6, 4, 1, "#ffffff");
+      R(9, 6, 4, 1, "#ffffff");
+      R(6, 9, 4, 2, "#a8791a");
+      R(5, 12, 6, 1, "#a8791a");
+      R(0, 0, 1, 16, "#6e4f00");
+      R(15, 0, 1, 16, "#6e4f00");
+      break;
   }
 
   if (withGear) {
@@ -309,6 +556,21 @@ export function drawFace(ctx: CanvasRenderingContext2D, S: number, s: SkinDef, w
   }
 }
 
+/* ---------- flag badge image ---------- */
+const flagCache = new Map<string, string>();
+export function flagURL(kind: string): string {
+  const hit = flagCache.get(kind);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = 30;
+  c.height = 20;
+  const ctx = c.getContext("2d")!;
+  drawFlag(ctx, 0, 0, 30, 20, kind);
+  const url = c.toDataURL();
+  flagCache.set(kind, url);
+  return url;
+}
+
 /* ---------- 2D avatar images ---------- */
 const faceCache = new Map<string, string>();
 const bodyCache = new Map<string, string>();
@@ -356,6 +618,7 @@ export function bodyURL(s: SkinDef): string {
   R(16, 28, 32, 4, shade(s.shirt, 0.15));
   R(16, 50, 32, 3, s.accent);
   R(28, 28, 8, 10, shade(s.shirt, -0.08));
+  if (s.flag) drawFlag(ctx, 41, 31, 6, 4, s.flag);
   // head
   ctx.save();
   ctx.translate(16, 2);

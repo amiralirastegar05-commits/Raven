@@ -186,6 +186,8 @@ const ActionButtons = memo(function ActionButtons({
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
+  const [proneOn, setProneOn] = useState(false);
+  const [slidePressed, setSlidePressed] = useState(false);
   useEffect(
     () => () => {
       engineRef.current?.aimUp();
@@ -194,6 +196,24 @@ const ActionButtons = memo(function ActionButtons({
   );
   const fireH = useHold(engineRef, () => { sfx.resume(); engineRef.current?.fireDown(); }, () => engineRef.current?.fireUp(), setFirePressed);
   const aimH = useHold(engineRef, () => engineRef.current?.aimDown(), () => engineRef.current?.aimUp(), setAimPressed);
+  // "tap to stay scoped": the second tap lowers the scope again
+  const [aimOn, setAimOn] = useState(false);
+  const aimProps = s.aimToggle
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const next = !aimOn;
+          setAimOn(next);
+          setAimPressed(next);
+          if (next) engineRef.current?.aimDown();
+          else engineRef.current?.aimUp();
+        },
+        onPointerUp: () => {},
+        onPointerCancel: () => {},
+        onLostPointerCapture: () => {},
+      }
+    : aimH;
   const fireSize = size("fire");
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -217,7 +237,7 @@ const ActionButtons = memo(function ActionButtons({
       </div>
       {/* SCOPE */}
       <div
-        {...aimH}
+        {...aimProps}
         className="pointer-events-auto absolute z-20 select-none"
         style={box("aim", aimPressed)}
       >
@@ -263,6 +283,40 @@ const ActionButtons = memo(function ActionButtons({
       >
         <div className={`absolute inset-0 rounded-full border-[3px] ${jumpPressed ? "border-white bg-white/35" : "border-white/45 bg-black/40"}`} />
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90"><IconUp size={size("jump") * 0.47} /></div>
+      </div>
+      {/* SLIDE */}
+      <div
+        className="pointer-events-auto absolute z-20 select-none"
+        style={box("slide", slidePressed)}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setSlidePressed(true);
+          engineRef.current?.slide();
+        }}
+        onPointerUp={() => setSlidePressed(false)}
+        onPointerCancel={() => setSlidePressed(false)}
+        onLostPointerCapture={() => setSlidePressed(false)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className={`absolute inset-0 rounded-full border-[3px] ${slidePressed ? "border-[#a3e635] bg-[#65a30d]/60" : "border-[#a3e635]/60 bg-black/45"}`} />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("slide") * 0.42 }}>⏩</div>
+      </div>
+      {/* PRONE */}
+      <div
+        className="pointer-events-auto absolute z-20 select-none"
+        style={box("prone")}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const next = !proneOn;
+          setProneOn(next);
+          engineRef.current?.toggleProne();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className={`absolute inset-0 rounded-full border-[3px] ${proneOn ? "border-[#c4b5fd] bg-[#7c3aed]/60" : "border-[#c4b5fd]/55 bg-black/45"}`} />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("prone") * 0.42 }}>🛌</div>
       </div>
     </div>
   );
@@ -728,6 +782,7 @@ export default function GameScreen({
           settings: s.settings,
           weapon: s.weapon,
           finish: s.finishes?.[s.weapon],
+          weaponLevel: s.weaponLevels?.[s.weapon] ?? 1,
           mode: match?.mode ?? s.mode,
           team: match ? Math.max(0, match.players.findIndex((p) => p.id === net?.selfId)) % 2 : 0,
           cb,
