@@ -679,9 +679,22 @@ export function WeaponScreen({ back }: { back: () => void }) {
                   <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
                 </div>
                 ) : (
-                  <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
-                    {t("shop.equip")}
-                  </Btn>
+                  <div className="flex gap-1">
+                    <Btn variant="green" className="flex-1 py-1.5 text-sm" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
+                      {t("shop.equip")}
+                    </Btn>
+                    <Btn
+                      variant={save.secondary === w.id ? "blue" : "dark"}
+                      className="px-2 py-1.5 text-[10px]"
+                      onClick={() => {
+                        sfx.click();
+                        updateSave({ secondary: w.id });
+                        setMsg(fa ? "روی دکمه‌ی تعویض در بازی نشست" : "bound to the in-match swap button");
+                      }}
+                    >
+                      {save.secondary === w.id ? (fa ? "سلاح ۲" : "SLOT 2") : fa ? "سلاح دوم" : "slot 2"}
+                    </Btn>
+                  </div>
                 )
               ) : (
                 <Btn variant={save.coins >= w.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>

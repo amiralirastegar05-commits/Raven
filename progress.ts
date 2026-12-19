@@ -244,3 +244,54 @@ export function buyPass(): boolean {
   updateSave({ gems: save.gems - PASS_PRICE_GEMS, pass: Date.now() + PASS_DAYS * 86400000 });
   return true;
 }
+
+/* ------------------------------------------------------------------ */
+/* login streak                                                        */
+/* ------------------------------------------------------------------ */
+export interface StreakState {
+  day: string;
+  n: number;
+}
+
+const STREAK_KEY = "raven.streak.v1";
+
+function readStreak(): StreakState {
+  try {
+    const raw = localStorage.getItem(STREAK_KEY);
+    const p = raw ? JSON.parse(raw) : null;
+    if (p && typeof p.day === "string" && Number.isFinite(p.n)) return { day: p.day, n: Math.max(0, Math.min(30, Math.round(p.n))) };
+  } catch {
+    /* first run */
+  }
+  return { day: "", n: 0 };
+}
+
+/** today's streak, without mutating anything (safe to call every render) */
+export function streakInfo(): { n: number; next: number; ready: boolean; gems: number } {
+  const st = readStreak();
+  const today = todayKey();
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterday = todayKey(y);
+  if (st.day === today) return { n: st.n, next: Math.min(7, st.n + 1), ready: false, gems: streakGems(st.n + 1) };
+  const carry = st.day === yesterday ? st.n : 0;
+  return { n: carry, next: Math.min(7, carry + 1), ready: true, gems: streakGems(carry + 1) };
+}
+
+/** 1..7 gems, capped so the wheel stays the better pay-out */
+export function streakGems(n: number): number {
+  return Math.min(7, Math.max(1, n));
+}
+
+/** collect today's streak gems */
+export function claimStreak(): { gems: number; n: number } | null {
+  const info = streakInfo();
+  if (!info.ready) return null;
+  const n = Math.min(7, info.n + 1);
+  try {
+    localStorage.setItem(STREAK_KEY, JSON.stringify({ day: todayKey(), n }));
+  } catch {
+    /* ignore */
+  }
+  return { gems: streakGems(n), n };
+}
