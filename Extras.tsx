@@ -189,8 +189,10 @@ export function WheelScreen({ back }: { back: () => void }) {
     if (!res) return;
     setBusy(true);
     setWon(null);
-    const target = 360 * 5 - (res.index * step + step / 2);
-    setAngle((a) => a + (target - (a % 360)));
+    const targetMod = ((-(res.index * step + step / 2)) % 360 + 360) % 360;
+    const currentMod = ((angle % 360) + 360) % 360;
+    const delta = 360 * 5 + ((targetMod - currentMod) + 360) % 360;
+    setAngle(angle + delta);
     sfx.click();
     window.setTimeout(() => {
       setBusy(false);

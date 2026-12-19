@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // the sandbox preview proxies the dev server under its own host name
+  server: { allowedHosts: true, host: "0.0.0.0", port: 5173 },
+  preview: { allowedHosts: true },
   plugins: [react(), tailwindcss(), viteSingleFile()],
   build: {
     rollupOptions: {

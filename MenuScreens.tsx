@@ -10,6 +10,7 @@ import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
 import ModePicker from "./ModePicker";
 import { PASS_PRICE_GEMS, buyPass, missionList, passActive, passDaysLeft, syncDay } from "./progress";
+import { fetchPeriodBoard, friendList } from "./cloud";
 import { MODES, getMode } from "./modes";
 
 const gunName = (id: string, fa: boolean) => {
@@ -482,11 +483,18 @@ function DailyGift() {
       variant={ready ? "orange" : "dark"}
       disabled={!ready}
       silent
-      onClick={() => { if (claimDaily()) sfx.buy(); }}
+      onClick={() => {
+        // the premium card doubles the daily gift
+        const got = claimDaily();
+        if (got) {
+          if (passActive()) addCoins(got);
+          sfx.buy();
+        }
+      }}
       className={`flex items-center gap-1.5 px-3 py-1 text-sm ${ready ? "animate-[pulsePlay_1.6s_ease-in-out_infinite]" : ""}`}
     >
       <IconGift size={18} />
-      {ready ? <span>{t("shop.gift", { n: DAILY_AMOUNT })}</span> : <span>{t("shop.giftIn", { n: hrs })}</span>}
+      {ready ? <span>{t("shop.gift", { n: passActive() ? DAILY_AMOUNT * 2 : DAILY_AMOUNT })}</span> : <span>{t("shop.giftIn", { n: hrs })}</span>}
     </Btn>
   );
 }
@@ -1002,8 +1010,24 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
       setAdmin(true);
     }
   };
+  const [rank, setRank] = useState<number | null>(null);
+  const [onlineFriends, setOnlineFriends] = useState<number | null>(null);
   useEffect(() => {
     syncDay();
+    let alive = true;
+    void fetchPeriodBoard("ffa", "week", 100)
+      .then((rows) => {
+        if (!alive) return;
+        const mine = rows.find((r) => r.isMe);
+        setRank(mine ? mine.rank : null);
+      })
+      .catch(() => {});
+    void friendList().then((rows) => {
+      if (alive) setOnlineFriends(rows.filter((r) => r.online).length);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
   const lv = levelInfo(save.xp);
   const skin = getSkin(save.skin);
@@ -1151,7 +1175,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               icon="trophy"
               color="#fbbf24"
               title={t("nav.board")}
-              sub={t("home.rank", { n: save.stats.matches ? 1427 : "—" })}
+              sub={t("home.rank", { n: rank ?? "—" })}
               onClick={() => go("board")}
             />
             <RailCard
@@ -1166,7 +1190,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
               icon="users"
               color="#34d399"
               title={t("home.friends")}
-              sub={t("home.online", { n: 12 })}
+              sub={t("home.online", { n: onlineFriends ?? "—" })}
               onClick={() => go("friends")}
             />
           </div>
