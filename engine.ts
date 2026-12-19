@@ -9,6 +9,8 @@ import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
 import { addCoins, addXp, addStats, getSave, recordBest, type Settings, type Difficulty } from "./storage";
 import { submitRun } from "./cloud";
+import { trackDaily } from "./progress";
+import { addGems } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
@@ -2268,8 +2270,11 @@ export class Engine {
     let bestScore = Infinity;
     let nearest: Fighter | null = null;
     let nearestD = Infinity;
+    const teams = isTeamMode(this.mode) && f.team >= 0;
     for (const o of this.fighters) {
       if (o === f || !o.alive) continue;
+      // team modes: a squad mate is never a valid target
+      if (teams && o.team === f.team) continue;
       const d = Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z);
       if (d < nearestD) {
         nearestD = d;
@@ -2533,8 +2538,11 @@ export class Engine {
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
       if (f.alive) c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
+      const teamMode = isTeamMode(this.mode);
+      const sameTeam = teamMode && f.team >= 0 && f.team === this.player.team;
+      c.setTagStyle(f.isPlayer ? "self" : sameTeam ? "ally" : teamMode ? "enemy" : "self");
       const dist = f.pos.distanceTo(cam);
-      c.tag.visible = f.alive && dist < 110;
+      c.tag.visible = f.alive && dist < (sameTeam ? 170 : 110);
       const k = Math.max(1.25, dist / 5.5) * (this.camera.fov / BASE_FOV);
       c.setTagScale(k);
     }
@@ -2658,6 +2666,15 @@ export class Engine {
     addCoins(coins);
     addXp(xp);
     addStats({ matches: 1, wins: won ? 1 : 0 });
+    // daily missions + the slow gem trickle (wins only, objective modes pay more)
+    trackDaily({
+      matches: 1,
+      kills: p.kills,
+      heads: p.headshots,
+      wins: won ? 1 : 0,
+      objective: won && objective ? 1 : 0,
+    });
+    if (won) addGems(objective ? 3 : 2);
     // personal best for this mode
     const measure =
       this.mode === "zombie" || this.mode === "build" ? this.wave

@@ -3,7 +3,8 @@ import { Btn, ScreenFrame } from "./common";
 import { Icon } from "./icons";
 import { MODES, getMode, type MatchMode } from "./modes";
 import { getSkin } from "./skins";
-import { formatBoardValue, fetchBoard, fetchCloudStats, type BoardRow, type CloudStats } from "./cloud";
+import { claimPeriodPrize, fetchPeriodBoard, fetchCloudStats, formatBoardValue, type BoardPeriod, type BoardRow, type CloudStats } from "./cloud";
+import { addCoins, addGems } from "./storage";
 import { useLang, useT } from "./i18n";
 import { sfx } from "./audio";
 
@@ -83,6 +84,8 @@ export default function Leaderboard({ back }: { back: () => void }) {
   const lang = useLang();
   const fa = lang === "fa";
   const [mode, setMode] = useState<MatchMode>("ffa");
+  const [period, setPeriod] = useState<BoardPeriod>("week");
+  const [prize, setPrize] = useState<string>("");
   const [rows, setRows] = useState<BoardRow[] | null>(null);
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,7 +96,7 @@ export default function Leaderboard({ back }: { back: () => void }) {
     let alive = true;
     setBusy(true);
     setErr(false);
-    fetchBoard(mode)
+    fetchPeriodBoard(mode, period)
       .then((r) => {
         if (alive) setRows(r);
       })
@@ -109,7 +112,7 @@ export default function Leaderboard({ back }: { back: () => void }) {
     return () => {
       alive = false;
     };
-  }, [mode, nonce]);
+  }, [mode, period, nonce]);
 
   useEffect(() => {
     let alive = true;
@@ -147,6 +150,20 @@ export default function Leaderboard({ back }: { back: () => void }) {
         <div className="scroll-x -mx-1 flex shrink-0 gap-1 overflow-x-auto px-1 pb-1">
           {MODES.map((m) => (
             <ModeChip key={m.id} id={m.id} active={m.id === mode} onClick={() => { sfx.click(); setMode(m.id as MatchMode); }} />
+          ))}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {(["day", "week", "month", "year", "all"] as BoardPeriod[]).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => { sfx.click(); setPeriod(p); setPrize(""); }}
+              className={`glass glass-press flex-1 rounded-lg py-0.5 text-[10px] font-black ${period === p ? "text-white" : "text-white/50"}`}
+              style={{ borderColor: period === p ? "#fbbf24" : "rgba(255,255,255,.14)", background: period === p ? "rgba(251,191,36,.2)" : undefined, touchAction: "manipulation" }}
+            >
+              {t(("board.p." + p) as never)}
+            </button>
           ))}
         </div>
 
@@ -196,6 +213,36 @@ export default function Leaderboard({ back }: { back: () => void }) {
           </div>
         )}
 
+        <div className="glass shrink-0 rounded-lg px-2 py-1">
+          <div className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-widest text-white/45">
+            <Icon name="ticket" size={11} color="#fbbf24" /> {t("board.prizes")}
+            <span className="flex-1" />
+            {prize && <span className="normal-case tracking-normal text-[#86efac]">{prize}</span>}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold">
+            <span className="flex items-center gap-0.5 rounded bg-[#fbbf24]/20 px-1 py-px text-[#ffe27a]"><Icon name="crown" size={9} fill color="#ffd34d" /> 1–3 · 50</span>
+            <span className="flex items-center gap-0.5 rounded bg-[#a78bfa]/20 px-1 py-px text-[#ddd6fe]"><Icon name="star" size={9} fill color="#c4b5fd" /> 4–10 · 15</span>
+            <span className="flex items-center gap-0.5 rounded bg-white/10 px-1 py-px text-white/65"><Icon name="gem" size={9} color="#c4b5fd" /> 11–100 · 2</span>
+            <span className="flex-1" />
+            <Btn
+              variant="orange"
+              onClick={() => {
+                sfx.click();
+                void claimPeriodPrize(mode, period).then((r) => {
+                  if (r.ok) {
+                    if (r.coins) addCoins(r.coins);
+                    if (r.gems) addGems(r.gems);
+                    setPrize(`${t("board.claimed")} #${r.rank} · ${r.coins} / ${r.gems}`);
+                    sfx.win();
+                  } else setPrize(r.reason === "claimed" ? t("board.already") : t("board.nothing"));
+                });
+              }}
+              className="px-1.5 py-0.5 text-[9px]"
+            >
+              {t("board.claim")}
+            </Btn>
+          </div>
+        </div>
         <div className="shrink-0 pb-1 text-center text-[9px] font-bold text-white/35">{t("board.hint")}</div>
       </div>
     </ScreenFrame>

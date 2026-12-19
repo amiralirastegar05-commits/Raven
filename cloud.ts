@@ -78,7 +78,11 @@ function markJoined() {
   }
 }
 
-async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000): Promise<T> {
+async function rpcWith<T>(token: string, fn: string, args: Record<string, unknown>, timeout = 7000): Promise<T> {
+  return rpc<T>(fn, args, timeout, token);
+}
+
+async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000, token?: string): Promise<T> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   try {
@@ -86,7 +90,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000)
       method: "POST",
       headers: {
         apikey: ANON,
-        Authorization: `Bearer ${ANON}`,
+        Authorization: `Bearer ${token || ANON}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
@@ -153,4 +157,208 @@ export async function fetchCloudStats(): Promise<CloudStats | null> {
 export function formatBoardValue(mode: string, v: number): string {
   if (mode === "speed") return `${v.toFixed(1)}s`;
   return `${Math.round(v).toLocaleString("en-US")}`;
+}
+
+async function joinCloudSafe(): Promise<void> {
+  try {
+    const { getSave } = await import("./storage");
+    const save = getSave();
+    await joinCloud(save.name, save.skin);
+  } catch {
+    /* offline: the caller falls back to a local view */
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* accounts (Supabase email + password)                                 */
+/* ------------------------------------------------------------------ */
+export interface AuthUser {
+  email: string;
+  token: string;
+  refresh: string;
+  expires: number;
+}
+
+const AUTH_STORE = "raven.auth.v1";
+let authCache: AuthUser | null | undefined;
+
+export function authUser(): AuthUser | null {
+  if (authCache !== undefined) return authCache;
+  try {
+    const raw = localStorage.getItem(AUTH_STORE);
+    authCache = raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    authCache = null;
+  }
+  return authCache;
+}
+
+function setAuth(u: AuthUser | null) {
+  authCache = u;
+  try {
+    if (u) localStorage.setItem(AUTH_STORE, JSON.stringify(u));
+    else localStorage.removeItem(AUTH_STORE);
+  } catch {
+    /* ignore */
+  }
+}
+
+async function authCall(path: string, body: unknown): Promise<AuthUser> {
+  const res = await fetch(`${URL_BASE}/auth/v1/${path}`, {
+    method: "POST",
+    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    user?: { email?: string };
+    error_description?: string;
+    msg?: string;
+  };
+  if (!res.ok || !data.access_token) {
+    throw new Error(data.error_description || data.msg || `auth ${res.status}`);
+  }
+  const user: AuthUser = {
+    email: data.user?.email || "",
+    token: data.access_token,
+    refresh: data.refresh_token || "",
+    expires: Date.now() + (data.expires_in ?? 3600) * 1000,
+  };
+  setAuth(user);
+  return user;
+}
+
+export async function signUp(email: string, password: string): Promise<AuthUser> {
+  const user = await authCall("signup", { email, password });
+  await linkAccount(user.token);
+  return user;
+}
+
+export async function signIn(email: string, password: string): Promise<AuthUser> {
+  const user = await authCall("token?grant_type=password", { email, password });
+  await linkAccount(user.token);
+  return user;
+}
+
+export function signOut() {
+  setAuth(null);
+}
+
+/** attaches this device's player row to the signed-in account */
+export async function linkAccount(token?: string): Promise<boolean> {
+  const t = token || authUser()?.token;
+  if (!t) return false;
+  try {
+    const out = await rpcWith<{ ok?: boolean }>(t, "raven_link_account", { p_key: playerKey() });
+    return !!out?.ok;
+  } catch {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* friends / gifts / periods                                            */
+/* ------------------------------------------------------------------ */
+export interface MeInfo {
+  name: string;
+  avatar: string | null;
+  code: string;
+  email: string | null;
+}
+
+export interface FriendRow {
+  name: string;
+  avatar: string | null;
+  online: boolean;
+  last_seen: string | null;
+}
+
+export async function cloudMe(): Promise<MeInfo | null> {
+  await joinCloudSafe();
+  try {
+    return await rpc<MeInfo | null>("raven_me", { p_key: playerKey() });
+  } catch {
+    return null;
+  }
+}
+
+export async function addFriend(code: string): Promise<{ ok: boolean; reason?: string }> {
+  await joinCloudSafe();
+  try {
+    return await rpc<{ ok: boolean; reason?: string }>("raven_friend_add", { p_key: playerKey(), p_code: code });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export async function friendList(): Promise<FriendRow[]> {
+  try {
+    return (await rpc<FriendRow[]>("raven_friends_list", { p_key: playerKey() })) || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function removeFriend(name: string): Promise<void> {
+  try {
+    await rpc("raven_friend_remove", { p_key: playerKey(), p_name: name });
+  } catch {
+    /* ignore */
+  }
+}
+
+export type BoardPeriod = "day" | "week" | "month" | "year" | "all";
+
+export async function fetchPeriodBoard(mode: string, period: BoardPeriod, limit = 25): Promise<BoardRow[]> {
+  const rows = await rpc<BoardRow[]>("raven_board_period", {
+    p_mode: mode,
+    p_period: period,
+    p_limit: limit,
+    p_key: playerKey(),
+  });
+  return (rows || []).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank), isMe: !!r.isMe }));
+}
+
+export interface PeriodPrize {
+  ok: boolean;
+  reason?: string;
+  rank?: number;
+  coins?: number;
+  gems?: number;
+}
+
+export async function claimPeriodPrize(mode: string, period: BoardPeriod): Promise<PeriodPrize> {
+  try {
+    return await rpc<PeriodPrize>("raven_claim_period", { p_key: playerKey(), p_period: period, p_mode: mode });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export interface GrantResult {
+  coins: number;
+  gems: number;
+}
+
+export async function claimGrants(): Promise<GrantResult> {
+  try {
+    return (await rpc<GrantResult>("raven_claim_grants", { p_key: playerKey() })) || { coins: 0, gems: 0 };
+  } catch {
+    return { coins: 0, gems: 0 };
+  }
+}
+
+export async function adminGrant(code: string, email: string, coins: number, gems: number): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    return await rpc<{ ok: boolean; reason?: string }>("raven_admin_grant", {
+      p_code: code,
+      p_email: email,
+      p_coins: coins,
+      p_gems: gems,
+    });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
 }
