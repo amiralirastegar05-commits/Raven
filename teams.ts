@@ -1,5 +1,6 @@
 /** Team Deathmatch helpers — two teams, blue and red, split evenly. */
-export type MatchMode = "ffa" | "tdm";
+export type { MatchMode } from "./modes";
+import { isTdm as isTdmMode } from "./modes";
 
 export interface TeamDef {
   id: number;
@@ -19,4 +20,4 @@ export const teamOf = (id: number): TeamDef => TEAMS[id === 1 ? 1 : 0];
 /** first team to this many kills ends the match early (time limit still applies) */
 export const TEAM_SCORE_LIMIT = 50;
 
-export const isTdm = (mode?: string | null): boolean => mode === "tdm";
+export const isTdm = (mode?: string | null): boolean => isTdmMode(mode);

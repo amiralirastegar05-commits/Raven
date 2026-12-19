@@ -831,6 +831,65 @@ function buildCitadel(b: MapBuilder) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 9. SHIPMENT (tight container yard)                                  */
+/* ------------------------------------------------------------------ */
+function buildShipment(b: MapBuilder) {
+  b.size(26, 26);
+  b.mat("yard", { color: "#5c6068", tex: "tile", tile: 3, rough: 0.95 });
+  b.mat("lineY", { color: "#e0b93a", tex: "none" });
+  b.mat("cRed", { color: "#9e3b2a", tex: "metal", tile: 2, rough: 0.6, metal: 0.35 });
+  b.mat("cBlue", { color: "#2c5f8f", tex: "metal", tile: 2, rough: 0.6, metal: 0.35 });
+  b.mat("cGreen", { color: "#3c6b46", tex: "metal", tile: 2, rough: 0.6, metal: 0.35 });
+  b.mat("rust", { color: "#8a6040", tex: "metal", tile: 2, rough: 0.8, metal: 0.25 });
+  b.mat("steel", { color: "#79808a", tex: "tile", rough: 0.4, metal: 0.7 });
+  b.mat("wood", { color: "#a5793f", tex: "plain", rough: 0.85 });
+  b.mat("tarp", { color: "#4a6b52", tex: "plain", rough: 0.95 });
+  b.floor("yard");
+
+  // low perimeter wall (you can shoot over it but not walk out)
+  b.perimeter(1.6, 3.2, 3.0, ["steel"], 6);
+  for (let i = -22; i <= 22; i += 6) {
+    b.deco(i, 0, 0, 3, 0.03, 0.2, "lineY");
+    b.deco(0, 0, i, 0.2, 0.03, 3, "lineY");
+  }
+
+  // the four container lanes that define the map
+  const lanes: [number, number, string][] = [
+    [-10, -9, "cRed"], [-10, 7, "cBlue"], [9, -8, "cGreen"], [10, 8, "cRed"],
+    [-16, -2, "cBlue"], [16, 2, "cGreen"],
+  ];
+  for (const [x, z, mat] of lanes) {
+    b.box(x, 0, z, 2.6, 2.7, 11, mat);
+    // a walkable step over one lane so you can peek
+    b.box(x, 2.7, z, 2.6, 0.15, 11, "rust", { solid: false });
+  }
+  // stacked pair in the middle
+  b.box(0, 0, -14, 2.6, 2.7, 9, "rust");
+  b.box(0, 2.7, -14, 2.6, 2.7, 9, "cBlue");
+  b.box(0, 0, 15, 2.6, 2.7, 8, "cGreen");
+
+  // crate clusters for cover in the middle
+  const spots: [number, number][] = [
+    [-5, -4], [-3.6, -4.4], [4, -3], [5.4, -4], [-4, 4], [6, 5], [-14, 14], [13, -14], [14, 13], [-13, -14],
+  ];
+  for (const [x, z] of spots) crate(b, x, z, 1.6, "wood");
+  for (const [x, z] of [[-5, -4], [4, -3], [-4, 4]] as [number, number][]) b.box(x, 1.6, z, 1.3, 1.2, 1.3, "wood");
+
+  // tarps and a small watch platform
+  b.box(-16, 0, 14, 5, 0.3, 5, "tarp", { solid: false });
+  b.box(16, 0, -14, 5, 0.3, 5, "tarp", { solid: false });
+  b.box(0, 0, 0, 3.4, 1.1, 3.4, "steel");
+  b.box(0, 1.1, 0, 2.6, 0.2, 2.6, "wood", { solid: false });
+
+  // flood lights
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.box(sx * 23, 0, sz * 23, 0.5, 9, 0.5, "steel");
+    b.box(sx * 23, 9, sz * 23, 1.4, 0.3, 1.4, "steel", { solid: false, cast: false });
+    b.light("#e8f1ff", 60, sx * 23, 8.6, sz * 23, 60, 1.4);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* walkable sniper tower                                               */
 /* ------------------------------------------------------------------ */
 /**
@@ -952,6 +1011,15 @@ export const MAPS: MapDef[] = [
     hemi: { sky: "#ffe9c4", ground: "#b99a6a", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.04,
     weather: { kind: "dust", color: "#f0d6a5", count: 320, size: 0.11, speed: 0.12, wind: 2.0 },
     ambient: "desert", clouds: true, sunDisc: "#fff3cf", build: buildCitadel,
+  },
+  {
+    id: "shipment", name: "Shipment", tagline: "Containers at arm's length", emoji: "📦", accent: "#f59e0b", difficulty: "Tight",
+    desc: "A tiny container yard. No long sightlines, no hiding places — everything happens inside 30 metres.",
+    seed: 8, sky: ["#243447", "#5d7288", "#c6d4e2"], fog: "#93a3b5", fogNear: 22, fogFar: 90,
+    sun: { color: "#e8f1ff", intensity: 2.6, dir: [0.3, 0.85, 0.4] },
+    hemi: { sky: "#cfdceb", ground: "#5a6472", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.03,
+    weather: { kind: "dust", color: "#cfe2f5", count: 700, size: 0.08, speed: 7, wind: 0.5 },
+    ambient: "industrial", clouds: true, sunDisc: "#eaf4ff", build: buildShipment,
   },
 ];
 

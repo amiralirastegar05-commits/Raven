@@ -154,6 +154,8 @@ export interface AnimState {
   dir: number;
   dead: boolean;
   time: number;
+  /** seconds into an emote dance, -1 (or missing) when not dancing */
+  dance?: number;
 }
 
 /* ---------- character ---------- */
@@ -421,6 +423,32 @@ export class Character {
     this.body.rotation.x = 0;
     this.body.position.y = 0;
     this.root.visible = true;
+
+    // signature dance: arms up, hips swinging, gun tucked away
+    if (st.dance !== undefined && st.dance >= 0) {
+      const d = st.dance;
+      const b1 = Math.sin(d * 8.4);
+      const b2 = Math.cos(d * 4.2);
+      const b3 = Math.sin(d * 4.2);
+      this.phase += dt * 8;
+      this.upper.position.y = 0.7 + Math.abs(b3) * 0.05;
+      this.upper.rotation.x = -0.06 + b2 * 0.1;
+      this.upper.rotation.y = b3 * 0.3;
+      this.head.rotation.x = 0.05 + b1 * 0.08;
+      this.head.rotation.y = -b3 * 0.35;
+      this.legL.rotation.x = b2 * 0.16;
+      this.legR.rotation.x = -b2 * 0.16;
+      this.armR.rotation.x = Math.PI / 2 - 1.15 + b1 * 0.85;
+      this.armL.rotation.x = Math.PI / 2 - 1.15 - b1 * 0.85;
+      this.gunPivot.position.z = -0.3;
+      this.gunPivot.rotation.x = 0;
+      this.recoil = 0;
+      this.body.position.x = b3 * 0.04;
+      return;
+    }
+    this.upper.rotation.y = 0;
+    this.head.rotation.y = 0;
+    this.body.position.x = 0;
 
     const sp = st.speed;
     const running = sp > 5.2;
