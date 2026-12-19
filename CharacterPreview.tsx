@@ -6,7 +6,7 @@ import type { SkinDef } from "./skins";
 import { LOW_END } from "./perf";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean }) {
+export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0 }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number }) {
   const host = useRef<HTMLDivElement>(null);
   /** stops the draw loop while something covers the preview (no stale frame lost) */
   const pausedRef = useRef(paused);
@@ -83,6 +83,10 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
       // keep the whole character visible on narrow containers
       camera.position.z = camera.aspect < 0.7 ? 7.2 : camera.aspect < 1 ? 6.4 : 5.9;
       camera.updateProjectionMatrix();
+      // "drop" pushes the rig down by a fraction of the visible canvas height,
+      // so the feet can be parked on a pedestal drawn in the page behind it
+      const canvasH = 2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360);
+      holder.position.y = -drop * canvasH;
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -177,7 +181,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
       api.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accent, walk]);
+  }, [accent, walk, drop, platform]);
 
   useEffect(() => {
     api.current?.setSkin(skin);
