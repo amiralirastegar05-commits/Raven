@@ -355,10 +355,31 @@ export async function adminGrant(code: string, email: string, coins: number, gem
     return await rpc<{ ok: boolean; reason?: string }>("raven_admin_grant", {
       p_code: code,
       p_email: email,
-      p_coins: coins,
-      p_gems: gems,
+      // the server clamps to 1,000,000,000 coins / 100,000,000 gems
+      p_coins: Math.min(Math.max(0, Math.round(coins)), 1000000000),
+      p_gems: Math.min(Math.max(0, Math.round(gems)), 100000000),
     });
   } catch {
     return { ok: false, reason: "error" };
+  }
+}
+
+export interface AdminPlayerRow {
+  name: string;
+  email: string;
+  online: boolean;
+  last_seen: string | null;
+  coins: number;
+  gems: number;
+  pending: number;
+}
+
+/** every player that has an account, newest activity first (admin code required) */
+export async function adminPlayers(code: string, limit = 40): Promise<AdminPlayerRow[]> {
+  try {
+    const rows = await rpc<AdminPlayerRow[]>("raven_admin_players", { p_code: code, p_limit: limit });
+    return (rows || []).map((r) => ({ ...r, coins: Number(r.coins), gems: Number(r.gems), pending: Number(r.pending) }));
+  } catch {
+    return [];
   }
 }
