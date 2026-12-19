@@ -1433,13 +1433,14 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
           <div className="relative min-h-0 min-w-0 flex-1">
             {/* character + pedestal, standing to the right of the logo */}
             <div className="absolute inset-y-0 left-[50%] right-[1%]">
-              <div className="pointer-events-none absolute inset-x-0 bottom-[6%] h-[26%]">
-                <div className="absolute inset-x-[14%] bottom-[26%] h-[26%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(255,206,84,.55), rgba(255,160,20,.12) 55%, transparent 75%)", filter: "blur(2px)" }} />
-                <div className="absolute inset-x-[16%] bottom-[16%] h-[38%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 30%, #4a3a26, #241a10 70%)", border: "2px solid rgba(255,214,120,.85)", boxShadow: "0 0 22px rgba(255,196,60,.55), inset 0 6px 16px rgba(0,0,0,.7)" }} />
-                <div className="absolute inset-x-[10%] bottom-[6%] h-[30%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#3b2f22,#150f09)", border: "1.5px solid rgba(255,214,120,.4)" }} />
-                <div className="absolute inset-x-[8%] bottom-[2%] h-[16%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#1d1710,#080604)" }} />
+              {/* stone pedestal with the golden ring */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-[18%] h-[12%]">
+                <div className="absolute inset-x-[6%] bottom-[-35%] h-[150%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(255,196,60,.45), rgba(255,140,10,.1) 55%, transparent 78%)", filter: "blur(4px)" }} />
+                <div className="absolute inset-x-[14%] bottom-0 h-full rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 25%, #5a4732, #2a1f14 72%)", border: "2.5px solid rgba(255,214,120,.9)", boxShadow: "0 0 26px rgba(255,196,60,.6), inset 0 8px 18px rgba(0,0,0,.75)" }} />
+                <div className="absolute inset-x-[10%] bottom-[-22%] h-[46%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#3a2e21,#150f09)", border: "1.5px solid rgba(255,214,120,.35)" }} />
+                <div className="absolute inset-x-[6%] bottom-[-44%] h-[40%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#241b12,#080604)" }} />
               </div>
-              <CharacterPreview skin={skin} accent="#ffc857" platform={false} className="absolute inset-x-0 top-[1%] bottom-[26%]" dance={danceOn ? save.dance : null} />
+              <CharacterPreview skin={skin} accent="#ffc857" platform={false} className="absolute inset-x-0 top-[1%] bottom-[24%]" dance={danceOn ? save.dance : null} />
               {/* dance + profile chips under the pedestal */}
               <div className="absolute inset-x-0 bottom-[1%] flex items-center justify-center gap-1">
                 <button
