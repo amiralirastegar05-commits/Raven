@@ -41,6 +41,13 @@ const en = {
 
   "menu.level": "LV",
   "menu.free": "FREE",
+  "menu.matches": "Matches",
+  "prof.rate": "Win rate",
+  "prof.heads": "Headshots",
+  "prof.deaths": "Deaths",
+  "prof.title": "Profile",
+  "prof.records": "Personal records",
+  "prof.hint": "Records are saved on this device after every match.",
   "menu.kills": "KILLS",
   "menu.kd": "K/D",
   "menu.wins": "WINS",
@@ -221,6 +228,13 @@ const en = {
 export type StrKey = keyof typeof en;
 
 const fa: Record<StrKey, string> = {
+  "menu.matches": "مسابقه‌ها",
+  "prof.rate": "درصد برد",
+  "prof.heads": "هدشات",
+  "prof.deaths": "مرگ‌ها",
+  "prof.title": "پروفایل",
+  "prof.records": "رکوردهای شخصی",
+  "prof.hint": "رکوردها بعد از هر مسابقه روی همین دستگاه ذخیره می‌شوند.",
   "app.title": "بلوک استرایک",
   "app.tagline": "میدان تک‌تیرانداز سه‌بعدی",
 

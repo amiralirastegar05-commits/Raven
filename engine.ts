@@ -7,7 +7,7 @@ import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
-import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./storage";
+import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
@@ -2307,7 +2307,8 @@ export class Engine {
     const ai = f.ai!;
     const sk = this.skill;
     if (!f.alive) {
-      if (this.phase === "playing" && !isLastStand(this.mode) && this.time >= f.respawnAt) this.spawn(f);
+      // horde modes keep the dead down until the whole wave is cleared
+      if (this.phase === "playing" && !isLastStand(this.mode) && !isHorde(this.mode) && this.time >= f.respawnAt) this.spawn(f);
       return;
     }
     // ---- zombie waves: charge straight at the nearest living human ----
@@ -2631,6 +2632,21 @@ export class Engine {
     addCoins(coins);
     addXp(xp);
     addStats({ matches: 1, wins: won ? 1 : 0 });
+    // personal best for this mode
+    const measure =
+      this.mode === "zombie" || this.mode === "build" ? this.wave
+      : this.mode === "br" ? (p.alive ? 1 : 0)
+      : this.mode === "point" ? this.scoreMine
+      : this.mode === "bounty" ? this.bountyKills
+      : this.mode === "rescue" ? this.rescued
+      : this.mode === "deliver" ? this.delivered
+      : this.mode === "story" ? this.storyStep + 1
+      : this.mode === "bomb" ? (this.objDone ? 1 : 0)
+      : p.kills;
+    if (this.mode === "speed") {
+      // speed runs are scored by time, so only a finished lap counts
+      if (this.objDone) recordBest(this.mode, this.cpT, true);
+    } else recordBest(this.mode, measure);
     this.earned += coins;
     this.xpEarned += xp;
     if (won) sfx.win();
