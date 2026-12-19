@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS } from "./weapons";
-import type { MatchMode } from "./teams";
+import { asMode, type MatchMode } from "./modes";
 
 export type Quality = "low" | "medium" | "high";
 
@@ -203,7 +203,7 @@ function load(): SaveData {
       // fresh installs / never-chosen profiles start in English
       lang: p.langSet && p.lang === "fa" ? "fa" : "en",
       langSet: !!p.langSet,
-      mode: p.mode === "tdm" ? "tdm" : "ffa",
+      mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
       weaponLevels: p.weaponLevels && typeof p.weaponLevels === "object" ? p.weaponLevels : {},
     };

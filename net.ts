@@ -40,7 +40,7 @@ export type CtrlMsg =
   | { t: "hb"; id: string; name: string; skin: string; role: NetRole; ts?: number }
   | { t: "pong"; to: string; ts: number; id: string }
   | { t: "roster"; players: NetPlayerInfo[] }
-  | { t: "start"; map: string; duration: number; players: NetPlayerInfo[]; mode?: "ffa" | "tdm" }
+  | { t: "start"; map: string; duration: number; players: NetPlayerInfo[]; mode?: string }
   | { t: "bye"; id: string };
 
 export type NetMsg = GameMsg | CtrlMsg;
@@ -52,7 +52,7 @@ export interface MatchConfig {
   map: string;
   duration: number;
   players: NetPlayerInfo[];
-  /** free-for-all or team deathmatch */
+  /** online duels only ever play free-for-all or team deathmatch */
   mode: "ffa" | "tdm";
 }
 
@@ -714,7 +714,7 @@ export class NetSession {
   /* ---------------------------------------------------------------- */
   /* public API used by the game                                       */
   /* ---------------------------------------------------------------- */
-  startMatch(map: string, duration: number, mode: "ffa" | "tdm" = "ffa") {
+  startMatch(map: string, duration: number, mode: string = "ffa") {
     if (this.role !== "host") return;
     this.inMatch = true;
     // the host owns the team split, so both phones agree on who is blue / red
@@ -724,7 +724,7 @@ export class NetSession {
     this.publish(packet);
     window.setTimeout(() => this.publish(packet), 250);
     window.setTimeout(() => this.publish(packet), 700);
-    this.onStart?.({ map, duration, players, mode });
+    this.onStart?.({ map, duration, players, mode: mode === "tdm" ? "tdm" : "ffa" });
   }
 
   sendGame(msg: GameMsg) {

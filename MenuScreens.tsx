@@ -7,6 +7,8 @@ import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
 import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
+import ModePicker from "./ModePicker";
+import { getMode } from "./modes";
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
@@ -349,11 +351,15 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
   const t = useT();
   const lang = useLang();
   const save = useSave();
+  const [pick, setPick] = useState(false);
+  const mode = getMode(save.mode) ?? getMode("ffa")!;
+  const faUi = lang === "fa";
   const random = isRandomMap(save.map);
   const sel = locMap(lang, getMap(save.map));
   const skin = getSkin(save.skin);
   return (
     <ScreenFrame title={t("setup.title")} onBack={back}>
+      {pick && <ModePicker onClose={() => setPick(false)} />}
       <div className="flex h-full flex-col gap-1.5">
         <div className="flex min-h-0 flex-1 gap-2.5">
         <div className="scroll-y flex min-w-0 flex-[1.25] flex-col gap-1.5 pe-0.5">
@@ -394,31 +400,19 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             })}
           </div>
           <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.mode")}</div>
-          <div className="grid grid-cols-2 gap-2">
-            {(["ffa", "tdm"] as const).map((m) => {
-              const on = (save.mode ?? "ffa") === m;
-              const col = m === "tdm" ? "#38bdf8" : "#ffb12e";
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => { sfx.click(); updateSave({ mode: m }); }}
-                  className="btn-3d rounded-xl border-[3px] py-1.5 text-center transition-all"
-                  style={{
-                    touchAction: "manipulation",
-                    borderColor: on ? col : "rgba(255,255,255,0.15)",
-                    background: on ? `${col}22` : "rgba(255,255,255,0.05)",
-                    boxShadow: on ? `0 0 18px ${col}66` : "none",
-                  }}
-                >
-                  <div className="font-display text-base leading-none" style={{ color: on ? col : "#fff" }}>
-                    {m === "tdm" ? `🔵🔴 ${t("setup.mode.tdm")}` : `⚔️ ${t("setup.mode.ffa")}`}
-                  </div>
-                  <div className="mt-0.5 text-[10px] font-bold uppercase text-white/55">{t(m === "tdm" ? "setup.mode.tdmHint" : "setup.mode.ffaHint")}</div>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => { sfx.click(); setPick(true); }}
+            className="btn-3d flex items-center gap-2 rounded-xl border-[3px] px-2 py-1.5 text-start"
+            style={{ borderColor: mode.color, background: `${mode.color}22`, touchAction: "manipulation" }}
+          >
+            <span style={{ fontSize: 20 }}>{mode.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="font-display block truncate text-[14px] leading-tight" style={{ color: mode.color }}>{faUi ? mode.fa : mode.name}</span>
+              <span className="block truncate text-[10px] font-bold text-white/55">{faUi ? mode.faRule : mode.rule}</span>
+            </span>
+            <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-black text-white/70">{t("setup.change")}</span>
+          </button>
           <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.difficulty")}</div>
           <Seg<Difficulty>
             value={save.difficulty}

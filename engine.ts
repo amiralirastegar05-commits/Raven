@@ -5,14 +5,15 @@ import type { MapDef } from "./maps";
 import { World, rayAABB } from "./world";
 import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
-import { SKINS, shade, type SkinDef } from "./skins";
+import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
 import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
 import { applyFinish } from "./finishes";
-import { TEAM_SCORE_LIMIT, teamOf, type MatchMode } from "./teams";
+import { TEAM_SCORE_LIMIT, teamOf } from "./teams";
+import { asMode, isLastStand, type MatchMode } from "./modes";
 
 /* ------------------------------------------------------------------ */
 /* public types                                                        */
@@ -52,6 +53,8 @@ export interface HudState {
   myTeam: number;
   /** [blue, red] kills */
   teamKills: [number, number];
+  /** per-mode extras (waves, zones, bounty, zone radius) */
+  meta: ModeMeta;
   fps: number;
   /** round-trip time of the worst online peer, 0 when offline */
   ping: number;
@@ -78,6 +81,20 @@ export interface DeathInfo {
   earned: number;
 }
 
+export interface ModeMeta {
+  /** players still standing (battle royale) */
+  alive: number;
+  wave: number;
+  /** mode score: zone radius / capture points / bounties taken */
+  mine: number;
+  /** enemy capture points */
+  theirs: number;
+  /** true while inside the shrinking circle */
+  safe: boolean;
+  bounty: string;
+  bountyKills: number;
+}
+
 export interface MatchResult {
   rows: ScoreRow[];
   rank: number;
@@ -93,6 +110,8 @@ export interface MatchResult {
   /** [blue, red] kills in team deathmatch */
   teamKills: [number, number];
   myTeam: number;
+  /** mode extras for the results screen */
+  meta: ModeMeta;
 }
 
 export interface EngineCallbacks {
@@ -100,7 +119,7 @@ export interface EngineCallbacks {
   onFeed: (f: FeedEntry) => void;
   onDeath: (d: DeathInfo) => void;
   onEnd: (r: MatchResult) => void;
-  onPopup: (text: string, kind: "coin" | "head" | "streak" | "info" | "armor") => void;
+  onPopup: (text: string, kind: "coin" | "head" | "streak" | "info" | "armor" | "warn") => void;
   onHitMarker: (head: boolean, kill: boolean) => void;
   onDamage: (angle: number) => void;
   onCountdown: (t: string) => void;
@@ -203,6 +222,10 @@ interface BotAI {
   checkT: number;
   jump: boolean;
   stepT: number;
+  /** zombie waves: run at the player and claw instead of shooting */
+  zombie?: boolean;
+  /** seconds until the next claw */
+  claw?: number;
 }
 
 class Fighter {
@@ -232,6 +255,8 @@ class Fighter {
   team = -1;
   /** coloured ring under the feet in team deathmatch */
   teamRing: THREE.Mesh | null = null;
+  /** bounty hunt: this one is the marked target */
+  marked = false;
   constructor(public id: string, public name: string, public skin: SkinDef, public isPlayer: boolean) {}
 }
 
@@ -272,6 +297,21 @@ export class Engine {
   prone = false;
   /** 0 = standing, 1 = fully down (smoothed) */
   crouch = 0;
+  /* ---- mode state ---- */
+  /** zombie wave counter */
+  wave = 1;
+  /** battle royale safe circle */
+  zoneR = 60;
+  private zoneMesh: THREE.Mesh | null = null;
+  private zoneT = 0;
+  /** control points: my / their score */
+  scoreMine = 0;
+  scoreTheirs = 0;
+  private zonePads: { x: number; z: number; r: number; mesh: THREE.Mesh; owner: number }[] = [];
+  /** bounty hunt */
+  bounty: Fighter | null = null;
+  bountyKills = 0;
+  private modeObjs: THREE.Object3D[] = [];
   weapon: WeaponDef = getWeapon("awm");
   freePoints: { x: number; y: number; z: number }[] = [];
 
@@ -337,7 +377,7 @@ export class Engine {
     this.cb = cfg.cb;
     this.timeLeft = cfg.duration;
     this.skill = SKILL[cfg.difficulty] || SKILL.normal;
-    this.mode = cfg.mode === "tdm" ? "tdm" : "ffa";
+    this.mode = asMode(cfg.mode);
     this.weaponLevel = Math.max(1, Math.min(5, Math.round(cfg.weaponLevel ?? 1)));
     this.weapon = getWeapon(cfg.weapon);
     const q = cfg.settings.quality;
@@ -435,7 +475,8 @@ export class Engine {
       }
     }
     for (let i = 0; i < nBots; i++) {
-      const skin = shuffled[i % shuffled.length];
+      // zombie waves dress the whole bot roster up as the undead
+      const skin = this.mode === "zombie" ? getSkin("zombie") : shuffled[i % shuffled.length];
       const f = new Fighter("bot" + i, names[i % names.length], skin, false);
       // team deathmatch splits everybody evenly: player is blue, bots alternate
       f.team = this.mode === "tdm" ? (i % 2 === 0 ? 1 : 0) : -1;
@@ -450,6 +491,7 @@ export class Engine {
       this.fighters.push(f);
     }
     if (this.mode === "tdm") for (const f of this.fighters) this.addTeamRing(f);
+    this.setupMode();
     for (const f of this.fighters) this.spawn(f, true);
     this.player.protectUntil = 0;
 
@@ -525,6 +567,108 @@ export class Engine {
       }
     }
     return best;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* mode setup                                                       */
+  /* ---------------------------------------------------------------- */
+  private get bots(): Fighter[] {
+    return this.fighters.filter((f) => !f.isPlayer);
+  }
+
+  private modeBotCount(): number {
+    return this.bots.filter((f) => f.alive).length;
+  }
+
+
+  /** per-mode scenery and starting state */
+  private setupMode() {
+    const b = this.world.bounds;
+    const half = Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2;
+    if (this.mode === "br") {
+      this.zoneR = half * 0.98;
+      const geo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true);
+      const mat = new THREE.MeshBasicMaterial({ color: "#38bdf8", transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+      const m = new THREE.Mesh(geo, mat);
+      m.scale.set(this.zoneR, 26, this.zoneR);
+      m.position.set(0, 13, 0);
+      this.scene.add(m);
+      this.zoneMesh = m;
+      this.modeObjs.push(m);
+      this.lightBeam("#38bdf8", 4, 1.5);
+    } else if (this.mode === "zombie") {
+      // everybody else is one of the undead: no guns, just claws
+      for (const f of this.bots) {
+        if (!f.ai) continue;
+        f.ai.zombie = true;
+        f.ai.claw = 0.6;
+      }
+      this.wave = 1;
+    } else if (this.mode === "point") {
+      const spots: [number, number][] = [
+        [-half * 0.55, -half * 0.4],
+        [half * 0.55, -half * 0.4],
+        [0, half * 0.55],
+      ];
+      for (const [x, z] of spots) {
+        const r = 5;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(r - 0.22, r, 48),
+          new THREE.MeshBasicMaterial({ color: "#9ca3af", transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, 0.06, z);
+        this.scene.add(ring);
+        this.modeObjs.push(ring);
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(r - 0.3, r - 0.3, 6, 24, 1, true),
+          new THREE.MeshBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })
+        );
+        beam.position.set(x, 3, z);
+        this.scene.add(beam);
+        this.modeObjs.push(beam);
+        this.zonePads.push({ x, z, r, mesh: ring, owner: -1 });
+      }
+      this.scoreMine = 0;
+      this.scoreTheirs = 0;
+    } else if (this.mode === "bounty") {
+      this.pickBounty();
+    }
+  }
+
+  /** a thin column of light that marks something from far away */
+  private lightBeam(color: string, r: number, h: number) {
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(r, r, h, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+    );
+    m.position.set(0, h / 2, 0);
+    this.scene.add(m);
+    this.modeObjs.push(m);
+  }
+
+  private pickBounty() {
+    const alive = this.bots.filter((f) => f.alive && !f.marked);
+    this.bounty = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
+    for (const f of this.fighters) {
+      if (!f.char) continue;
+      const had = f.marked;
+      const isNow = f === this.bounty;
+      f.marked = isNow;
+      if (isNow && !had) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.06, 8, 24),
+          new THREE.MeshBasicMaterial({ color: "#facc15" })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 2.15;
+        ring.name = "bountyRing";
+        f.char.root.add(ring);
+      } else if (!isNow && had) {
+        const old = f.char.root.getObjectByName("bountyRing");
+        if (old) f.char.root.remove(old);
+      }
+    }
   }
 
   /** soft coloured ring under a team-mate / enemy so teams read at a glance */
@@ -777,6 +921,7 @@ export class Engine {
     } else if (this.phase === "playing") {
       this.timeLeft -= dt;
       if (this.timeLeft <= 10 && Math.ceil(this.timeLeft) !== Math.ceil(this.timeLeft + dt)) sfx.tick();
+      this.modeTick(dt);
       if (this.timeLeft <= 0) {
         this.timeLeft = 0;
         this.finish();
@@ -1148,6 +1293,58 @@ export class Engine {
     if (this.hipEl) this.hipEl.style.opacity = String(1 - smooth(0.0, 0.5, this.scopeT));
   }
 
+  /* ---------------------------------------------------------------- */
+  /* per-mode rules                                                   */
+  /* ---------------------------------------------------------------- */
+  private modeTick(dt: number) {
+    const p = this.player;
+    if (this.mode === "br") {
+      // the circle closes steadily; outside it you take damage
+      const b = this.world.bounds;
+      const half = Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2;
+      const total = Math.max(30, this.cfg.duration);
+      const t = 1 - Math.max(0, this.timeLeft) / total;
+      this.zoneR = Math.max(10, half * (0.98 - 0.74 * t));
+      if (this.zoneMesh) {
+        this.zoneMesh.scale.set(this.zoneR, 26, this.zoneR);
+      }
+      this.zoneT -= dt;
+      if (this.zoneT <= 0) {
+        this.zoneT = 0.5;
+        if (p.alive && Math.hypot(p.pos.x, p.pos.z) > this.zoneR) {
+          this.damage(p, p, 7, false, true);
+          this.cb.onPopup("OUTSIDE THE ZONE!", "warn");
+        }
+      }
+      if (p.alive && this.bots.every((f) => !f.alive)) this.finish();
+    } else if (this.mode === "point") {
+      this.zoneT += dt;
+      let mine = 0;
+      let theirs = 0;
+      for (const pad of this.zonePads) {
+        const inMe = p.alive && Math.hypot(p.pos.x - pad.x, p.pos.z - pad.z) < pad.r;
+        const inThem = this.bots.some((f) => f.alive && Math.hypot(f.pos.x - pad.x, f.pos.z - pad.z) < pad.r);
+        const owner = inMe && !inThem ? 0 : inThem && !inMe ? 1 : inMe && inThem ? 2 : -1;
+        if (owner !== pad.owner) {
+          pad.owner = owner;
+          const col = owner === 0 ? "#38bdf8" : owner === 1 ? "#f87171" : owner === 2 ? "#a855f7" : "#9ca3af";
+          (pad.mesh.material as THREE.MeshBasicMaterial).color.set(col);
+        }
+        if (owner === 0) mine++;
+        if (owner === 1) theirs++;
+      }
+      if (this.zoneT >= 1) {
+        const step = Math.floor(this.zoneT);
+        this.zoneT -= step;
+        this.scoreMine += mine * step;
+        this.scoreTheirs += theirs * step;
+        if (this.scoreMine >= 60 || this.scoreTheirs >= 60) this.finish();
+      }
+    } else if (this.mode === "bounty") {
+      if (!this.bounty || !this.bounty.alive) this.pickBounty();
+    }
+  }
+
   private clampBounds(f: Fighter) {
     const b = this.world.bounds;
     f.pos.x = clamp(f.pos.x, b.x0, b.x1);
@@ -1358,6 +1555,26 @@ export class Engine {
       id: this.feedId++, killer: killer.name, victim: victim.name, killerSkin: killer.skin.id, victimSkin: victim.skin.id,
       head, mine: killer.isPlayer, died: victim.isPlayer,
     });
+    // bounty hunt: taking down the marked target pays out and marks a new one
+    if (this.mode === "bounty" && victim === this.bounty && killer.isPlayer) {
+      this.bountyKills++;
+      const reward = 120;
+      this.earned += reward;
+      addCoins(reward);
+      this.cb.onPopup(`BOUNTY +$${reward}`, "coin");
+      this.bounty = null;
+      this.pickBounty();
+    }
+    // zombie waves: clearing the board starts the next wave
+    if (this.mode === "zombie" && !victim.isPlayer && this.bots.every((f) => !f.alive)) {
+      this.wave++;
+      this.player.health = Math.min(100, this.player.health + 25);
+      this.cb.onPopup(`WAVE ${this.wave}`, "info");
+      for (const f of this.bots) {
+        f.protectUntil = 0;
+        this.spawn(f);
+      }
+    }
     if (killer.isPlayer) {
       this.bestStreak = Math.max(this.bestStreak, killer.streak);
       const coins = 5 + (head ? 4 : 0) + Math.min(killer.streak - 1, 6);
@@ -1375,6 +1592,8 @@ export class Engine {
     if (victim.isPlayer) {
       this.killer = killer;
       addStats({ deaths: 1 });
+      // battle royale / zombie: one life, so death ends the run
+      if (isLastStand(this.mode)) this.finish();
       this.fire.held = false;
       this.fire.zoomed = false;
       this.fire.pending = false;
@@ -1494,6 +1713,7 @@ export class Engine {
 
   respawn() {
     if (this.phase === "ended") return;
+    if (isLastStand(this.mode)) return;
     const p = this.player;
     if (p.alive) return;
     this.spawn(p);
@@ -1511,6 +1731,21 @@ export class Engine {
   private botNewGoal(f: Fighter) {
     const ai = f.ai!;
     const pts = this.freePoints;
+    // objective modes: hold ground / chase the bounty instead of wandering
+    if (this.mode === "point" && this.zonePads.length) {
+      const pad = this.zonePads[Math.floor(Math.random() * this.zonePads.length)];
+      const a = Math.random() * Math.PI * 2, rr = Math.random() * (pad.r - 1.5);
+      ai.goalX = pad.x + Math.cos(a) * rr;
+      ai.goalZ = pad.z + Math.sin(a) * rr;
+      ai.goalT = 8 + Math.random() * 4;
+      return;
+    }
+    if (this.mode === "bounty" && this.bounty && this.bounty !== f && this.bounty.alive) {
+      ai.goalX = this.bounty.pos.x + (Math.random() - 0.5) * 8;
+      ai.goalZ = this.bounty.pos.z + (Math.random() - 0.5) * 8;
+      ai.goalT = 5 + Math.random() * 3;
+      return;
+    }
     let g = pts[Math.floor(Math.random() * pts.length)];
     for (let i = 0; i < 6; i++) {
       const c = pts[Math.floor(Math.random() * pts.length)];
@@ -1597,7 +1832,35 @@ export class Engine {
     const ai = f.ai!;
     const sk = this.skill;
     if (!f.alive) {
-      if (this.phase === "playing" && this.time >= f.respawnAt) this.spawn(f);
+      if (this.phase === "playing" && !isLastStand(this.mode) && this.time >= f.respawnAt) this.spawn(f);
+      return;
+    }
+    // ---- zombie waves: charge straight at the nearest living human ----
+    if (ai.zombie) {
+      const prey = this.player;
+      if (this.phase === "playing" && prey.alive) {
+        const dx = prey.pos.x - f.pos.x, dz = prey.pos.z - f.pos.z;
+        const dist = Math.hypot(dx, dz) || 0.01;
+        const want = Math.atan2(-dx, -dz);
+        f.yaw += clamp(wrap(want - f.yaw), -8 * dt, 8 * dt);
+        const sp = dist > 1.3 ? 6.6 : 0;
+        const k = Math.min(1, 10 * dt);
+        f.vel.x += ((dx / dist) * sp - f.vel.x) * k;
+        f.vel.z += ((dz / dist) * sp - f.vel.z) * k;
+        if (f.onGround && this.blocked(f, want, 0.9, 1.2) && Math.random() < dt * 6) f.vel.y = 8.2;
+        ai.claw = (ai.claw ?? 0) - dt;
+        if (dist < 2.0 && ai.claw <= 0) {
+          ai.claw = 0.9;
+          this.damage(prey, f, 11, false);
+          sfx.hurt();
+        }
+      } else {
+        f.vel.x *= 0.8;
+        f.vel.z *= 0.8;
+      }
+      this.world.move(f, dt);
+      this.clampBounds(f);
+      if (f.pos.y < -20) this.spawn(f);
       return;
     }
     if (this.phase !== "playing") {
@@ -1768,6 +2031,19 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* scoring / hud                                                    */
   /* ---------------------------------------------------------------- */
+  private modeMeta(): ModeMeta {
+    const p = this.player;
+    return {
+      alive: this.fighters.filter((f) => f.alive).length,
+      wave: this.wave,
+      mine: this.mode === "br" ? Math.round(this.zoneR) : this.mode === "point" ? this.scoreMine : this.bountyKills,
+      theirs: this.mode === "point" ? this.scoreTheirs : this.modeBotCount(),
+      safe: Math.hypot(p.pos.x, p.pos.z) <= this.zoneR,
+      bounty: this.bounty?.name ?? "",
+      bountyKills: this.bountyKills,
+    };
+  }
+
   rows(): ScoreRow[] {
     return this.fighters
       .map((f) => ({
@@ -1797,6 +2073,7 @@ export class Engine {
       mode: this.mode,
       myTeam: p.team,
       teamKills: this.teamKills(),
+      meta: this.modeMeta(),
       fps: this.fps,
       ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
     };
@@ -1809,12 +2086,19 @@ export class Engine {
     this.fire.zoomed = false;
     this.aimHeld = false;
     const rows = this.rows();
+    const p = this.player;
     const rank = rows.findIndex((r) => r.isPlayer) + 1;
     const teamKills = this.teamKills();
     const myTeam = this.player.team;
     const tdm = this.mode === "tdm" && myTeam >= 0;
     // team deathmatch is won by the team, not by the individual
-    const won = tdm ? teamKills[myTeam] > teamKills[1 - myTeam] : rank === 1 && rows[0].kills > 0;
+    const base = tdm ? teamKills[myTeam] > teamKills[1 - myTeam] : rank === 1 && rows[0].kills > 0;
+    const won =
+      this.mode === "br" ? p.alive
+      : this.mode === "zombie" ? this.wave >= 4
+      : this.mode === "point" ? this.scoreMine > this.scoreTheirs
+      : this.mode === "bounty" ? this.bountyKills >= 2
+      : base;
     const bonus = tdm
       ? (won ? 60 : teamKills[myTeam] === teamKills[1 - myTeam] ? 35 : 15)
       : rank === 1 ? 60 : rank === 2 ? 35 : rank === 3 ? 20 : 0;
@@ -1829,14 +2113,17 @@ export class Engine {
     if (won) sfx.win();
     else sfx.lose();
     this.cb.onHud(this.hudState());
-    this.cb.onCountdown("TIME UP!");
-    const p = this.player;
+    this.cb.onCountdown(
+      this.mode === "br" ? (p.alive ? "VICTORY ROYALE!" : "ELIMINATED")
+      : this.mode === "zombie" ? `WAVE ${this.wave} ${p.alive ? "CLEARED" : "FAILED"}`
+      : this.mode === "point" ? "OBJECTIVE" : this.mode === "bounty" ? "BOUNTY" : "TIME UP!"
+    );
     setTimeout(() => {
       if (this.disposed) return;
       this.cb.onEnd({
         rows, rank, kills: p.kills, deaths: p.deaths, headshots: p.headshots, bestStreak: this.bestStreak,
         coins: this.earned, xp: this.xpEarned, won, duration: this.cfg.duration,
-        mode: this.mode, teamKills, myTeam,
+        mode: this.mode, teamKills, myTeam, meta: this.modeMeta(),
       });
     }, 1800);
   }
@@ -1858,6 +2145,14 @@ export class Engine {
       g.mesh.geometry.dispose();
       (g.mesh.material as THREE.Material).dispose();
       this.scene.remove(g.mesh);
+    });
+    this.modeObjs.forEach((o) => {
+      this.scene.remove(o);
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose?.();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+      else mat?.dispose?.();
     });
     this.fighters.forEach((f) => f.char?.dispose());
     this.fx.dispose();

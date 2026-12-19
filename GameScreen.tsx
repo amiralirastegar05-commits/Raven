@@ -6,7 +6,8 @@ import { CONTROL_BASE, controlLayout, getSave, levelInfo, updateSave, useSave, t
 import { sfx } from "./audio";
 import { Avatar, Btn, Coin, IconFlame, IconPause, IconSkull, IconUp, fmtTime } from "./common";
 import { SettingsPanel } from "./MenuScreens";
-import { useT } from "./i18n";
+import { useLang, useT } from "./i18n";
+import { getMode } from "./modes";
 import type { MatchConfig, NetSession } from "./net";
 import { stageRect, toStage, toStageDelta } from "./stage";
 import { getLens } from "./lens";
@@ -343,6 +344,25 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
     <div className="pointer-events-none absolute inset-0 z-[8]">
       {/* top center */}
       <div className="absolute left-1/2 top-[max(4px,env(safe-area-inset-top))] flex -translate-x-1/2 flex-col items-center gap-1">
+        {hud.mode === "br" && (
+          <div className="flex items-center gap-1">
+            <Chip border={hud.meta.safe ? "#38bdf8" : "#ef4444"} className={hud.meta.safe ? "text-[#bae6fd]" : "animate-pulse text-[#fecaca]"}>
+              {hud.meta.safe ? "🛡" : "⚠"} {hud.meta.alive} · {hud.meta.mine}m
+            </Chip>
+          </div>
+        )}
+        {hud.mode === "zombie" && (
+          <Chip border="#84cc16" className="text-[#d9f99d]">☣️ {t("mode.wave")} {hud.meta.wave}</Chip>
+        )}
+        {hud.mode === "point" && (
+          <div className="flex items-center gap-1">
+            <Chip border="#38bdf8" className="text-[#bae6fd]">🔵 {hud.meta.mine}</Chip>
+            <Chip border="#f87171" className="text-[#fecaca]">🔴 {hud.meta.theirs}</Chip>
+          </div>
+        )}
+        {hud.mode === "bounty" && (
+          <Chip border="#facc15" className="text-[#fde68a]">⭐ {hud.meta.bountyKills} · {hud.meta.bounty || "—"}</Chip>
+        )}
         {hud.mode === "tdm" && (
           <div className="flex items-center gap-1">
             {TEAMS.map((tm) => (
@@ -546,12 +566,38 @@ function DeathScreen({ info, onRespawn, score }: { info: DeathInfo; onRespawn: (
 
 function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: string; onReplay: (() => void) | null; onExit: () => void }) {
   const t = useT();
+  const fa = useLang() === "fa";
+  const md = getMode(r.mode);
   const title = r.won ? t("game.victory") : r.rank <= 3 ? t("game.wellPlayed") : t("game.over");
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center gap-4 px-4 anim-fade safe-pad" style={{ background: "radial-gradient(ellipse at center, rgba(15,30,80,0.92), rgba(0,0,0,0.96))" }}>
       <div className="flex w-[40%] max-w-[360px] flex-col items-center gap-[1.4vh] text-center">
         <div className="font-display" style={{ fontSize: "clamp(28px,11vh,56px)", color: r.won ? "#ffd34d" : "#fff", textShadow: r.won ? "0 0 30px #ffb800aa, 0 4px 0 #7a4a00" : "0 4px 0 #000" }}>{title}</div>
-        <div className="text-sm font-bold text-white/70">{mapName} · {t("game.placed")} <span className="font-display text-lg text-[#ffd34d]">#{r.rank}</span></div>
+        <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm font-bold text-white/70">
+          {md && <span className="rounded px-1.5 py-0.5 text-[11px] font-black" style={{ background: `${md.color}2e`, color: md.color }}>{md.icon} {fa ? md.fa : md.name}</span>}
+          <span>{mapName} · {t("game.placed")} <span className="font-display text-lg text-[#ffd34d]">#{r.rank}</span></span>
+        </div>
+        {r.mode === "br" && (
+          <div className="font-display rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">
+            👑 {r.meta.alive > 0 ? `${r.meta.alive} ${t("mode.alive")}` : t("mode.lastOne")}
+          </div>
+        )}
+        {r.mode === "zombie" && (
+          <div className="font-display rounded-lg border-2 border-[#84cc16] bg-[#84cc16]/15 px-3 py-0.5 text-lg text-[#d9f99d]">
+            ☣️ {t("mode.wave")} {r.meta.wave}
+          </div>
+        )}
+        {r.mode === "point" && (
+          <div className="flex items-center gap-2">
+            <div className="font-display rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">🔵 {r.meta.mine}</div>
+            <div className="font-display rounded-lg border-2 border-[#f87171] bg-[#f87171]/15 px-3 py-0.5 text-lg text-[#fecaca]">🔴 {r.meta.theirs}</div>
+          </div>
+        )}
+        {r.mode === "bounty" && (
+          <div className="font-display rounded-lg border-2 border-[#facc15] bg-[#facc15]/15 px-3 py-0.5 text-lg text-[#fde68a]">
+            ⭐ {r.meta.bountyKills} {t("mode.bounties")}
+          </div>
+        )}
         {r.mode === "tdm" && (
           <div className="flex items-center gap-2">
             {TEAMS.map((tm) => (

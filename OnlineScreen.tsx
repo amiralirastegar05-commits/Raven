@@ -282,7 +282,8 @@ export default function OnlineScreen({
                 onClick={() => {
                   sfx.click();
                   updateSave({ map: save.map, duration: save.duration });
-                  net.startMatch(pickMapId(save.map), save.duration, save.mode);
+                  // online rooms only play team fight or free for all: solo modes need bots
+                  net.startMatch(pickMapId(save.map), save.duration, save.mode === "tdm" ? "tdm" : "ffa");
                 }}
               >
                 <span className="flex items-center justify-center gap-2"><IconPlay size={22} /> {t("net.start")}</span>
