@@ -189,19 +189,21 @@ export class Character {
     // legs
     for (const side of [-1, 1]) {
       const leg = side < 0 ? this.legL : this.legR;
-      leg.position.set(side * 0.125, 0.7, 0);
-      mesh(leg, 0.25, 0.5, 0.25, 0, -0.25, 0, std(side < 0 ? s.pants : shade(s.pants, -0.08)), sh);
-      mesh(leg, 0.26, 0.2, 0.3, 0, -0.6, -0.025, std(s.shoes, { rough: 0.6 }), sh);
+      const fem = s.build === "female";
+      leg.position.set(side * (fem ? 0.11 : 0.125), 0.7, 0);
+      mesh(leg, fem ? 0.21 : 0.25, 0.5, fem ? 0.22 : 0.25, 0, -0.25, 0, std(side < 0 ? s.pants : shade(s.pants, -0.08)), sh);
+      mesh(leg, fem ? 0.23 : 0.26, 0.2, 0.3, 0, -0.6, -0.025, std(s.shoes, { rough: 0.6 }), sh);
       this.body.add(leg);
     }
 
     // upper body
     this.upper.position.set(0, 0.7, 0);
     this.body.add(this.upper);
-    mesh(this.upper, 0.5, 0.7, 0.26, 0, 0.35, 0, std(s.shirt), sh);
-    mesh(this.upper, 0.51, 0.08, 0.27, 0, 0.04, 0, std(s.accent));
-    mesh(this.upper, 0.2, 0.2, 0.02, 0, 0.47, -0.135, std(s.accent), false);
-    mesh(this.upper, 0.5, 0.1, 0.27, 0, 0.64, 0, std(shade(s.shirt, 0.12)), false);
+    const fw = s.build === "female";
+    mesh(this.upper, fw ? 0.42 : 0.5, 0.7, fw ? 0.23 : 0.26, 0, 0.35, 0, std(s.shirt), sh);
+    mesh(this.upper, fw ? 0.46 : 0.51, 0.08, fw ? 0.25 : 0.27, 0, 0.04, 0, std(s.accent));
+    mesh(this.upper, 0.2, 0.2, 0.02, 0, 0.47, fw ? -0.12 : -0.135, std(s.accent), false);
+    mesh(this.upper, fw ? 0.44 : 0.5, 0.1, fw ? 0.25 : 0.27, 0, 0.64, 0, std(shade(s.shirt, 0.12)), false);
 
     // head
     this.head.position.set(0, 0.7, 0);
@@ -265,10 +267,44 @@ export class Character {
     this.setName(name);
   }
 
+  /** "self" | "ally" | "enemy" — allies are blue and visible through walls */
+  private tagStyle = "";
   setName(name: string) {
+    this.tagName = name;
+    this.paintTag();
+  }
+
+  setTagStyle(style: "self" | "ally" | "enemy") {
+    if (style === this.tagStyle) return;
+    this.tagStyle = style;
+    // squad mates glow through geometry so you can always tell who is with you
+    this.tagMat.depthTest = style !== "ally";
+    this.paintTag();
+  }
+
+  private tagName = "";
+  private paintTag() {
     const cv = this.tagTex.image as HTMLCanvasElement;
     const c = cv.getContext("2d")!;
+    const name = this.tagName || "";
+    const ally = this.tagStyle === "ally";
+    const enemy = this.tagStyle === "enemy";
     c.clearRect(0, 0, 256, 64);
+    const pill = (x: number, y: number, w: number, h: number, r: number) => {
+      c.beginPath();
+      if (typeof c.roundRect === "function") c.roundRect(x, y, w, h, r);
+      else c.rect(x, y, w, h);
+      c.fill();
+    };
+    // pill so friend and foe never look alike
+    if (ally || enemy) {
+      c.globalAlpha = 0.92;
+      c.fillStyle = ally ? "#38bdf8" : "#ff4d6a";
+      pill(12, 6, 232, 44, 12);
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = "rgba(0,0,0,0.55)";
+    pill(18, 11, 220, 34, 9);
     let fs = 34;
     c.font = `800 ${fs}px Nunito, system-ui, sans-serif`;
     while (c.measureText(name).width > 236 && fs > 14) {
@@ -278,11 +314,11 @@ export class Character {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.lineJoin = "round";
-    c.lineWidth = 7;
-    c.strokeStyle = "rgba(0,0,0,0.85)";
-    c.strokeText(name, 128, 34);
-    c.fillStyle = "#ffffff";
-    c.fillText(name, 128, 34);
+    c.lineWidth = 6;
+    c.strokeStyle = "rgba(0,0,0,0.9)";
+    c.strokeText(name, 128, 29);
+    c.fillStyle = ally ? "#bae6fd" : enemy ? "#ffd8de" : "#ffffff";
+    c.fillText(name, 128, 29);
     this.tagTex.needsUpdate = true;
     this.tag.scale.set(1.9, 0.475, 1);
   }

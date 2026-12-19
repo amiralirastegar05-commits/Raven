@@ -39,6 +39,8 @@ export interface SkinDef {
   faceColor: string;
   gear: Gear[];
   gearColor: string;
+  /** slimmer torso and legs for the female roster */
+  build?: "male" | "female";
 }
 
 export const SKINS: SkinDef[] = [
@@ -232,6 +234,56 @@ export const SKINS: SkinDef[] = [
     theme: ["#1d4ed8", "#7f1d1d"], flag: "br",
     skin: "#dfae83", hair: "#221a14", hairStyle: "short", shirt: "#1d4ed8", accent: "#dc2626", pants: "#1e40af", shoes: "#f8fafc",
     face: "beard", faceColor: "#221a14", gear: [], gearColor: "#dc2626",
+  },
+
+  /* ---------------- female roster ---------------- */
+  {
+    id: "lara", gun: "viper", name: "Lara", fa: "لارا", faTag: "کاوشگر معبد · پرش بلند", price: 300000, rarity: "Legendary", featured: true, build: "female",
+    theme: ["#0d9488", "#3f2a12"], ability: "slide",
+    skin: "#e8b48d", hair: "#3b2314", hairStyle: "long", shirt: "#0f766e", accent: "#fcd34d", pants: "#3f2a12", shoes: "#78350f",
+    face: "cool", faceColor: "#0f766e", gear: ["backpack"], gearColor: "#92400e",
+  },
+  {
+    id: "valkyrie", gun: "titan", name: "Valkyrie", fa: "والکیری", faTag: "دختر جنگ · نشانه‌گیری ثابت", price: 420000, rarity: "Legendary", featured: true, build: "female",
+    theme: ["#f59e0b", "#1e293b"], ability: "steady",
+    skin: "#f3cfae", hair: "#f8d24a", hairStyle: "long", shirt: "#b45309", accent: "#fde68a", pants: "#1e293b", shoes: "#111827",
+    face: "angry", faceColor: "#b45309", gear: ["headband"], gearColor: "#fbbf24",
+  },
+  {
+    id: "nyx", gun: "rail", name: "Nyx", fa: "نیکس", faTag: "سایه‌ی شب · سُر طولانی", price: 250000, rarity: "Legendary", featured: true, build: "female",
+    theme: ["#7c3aed", "#0b1020"], ability: "slide",
+    skin: "#d8a98a", hair: "#1f1235", hairStyle: "long", shirt: "#3b0764", accent: "#a78bfa", pants: "#1e1136", shoes: "#0b1020",
+    face: "mask", faceColor: "#7c3aed", gear: ["cape"], gearColor: "#4c1d95",
+  },
+  {
+    id: "kira", gun: "awm", name: "Kira", fa: "کیرا", faTag: "تک‌تیرانداز سایبری", price: 340000, rarity: "Legendary", featured: true, build: "female",
+    theme: ["#06b6d4", "#0f172a"], ability: "steady",
+    skin: "#eec7a9", hair: "#22d3ee", hairStyle: "long", shirt: "#0e7490", accent: "#67e8f9", pants: "#0f172a", shoes: "#082f49",
+    face: "visor", faceColor: "#22d3ee", gear: ["headband"], gearColor: "#06b6d4",
+  },
+  {
+    id: "zara", gun: "nova", name: "Zara", fa: "زارا", faTag: "تیرانداز صحرا", price: 215000, rarity: "Epic", featured: true, build: "female",
+    theme: ["#d97706", "#78350f"], ability: "steady",
+    skin: "#d9a373", hair: "#2b1a0f", hairStyle: "long", shirt: "#b45309", accent: "#fed7aa", pants: "#78350f", shoes: "#451a03",
+    face: "smile", faceColor: "#b45309", gear: ["cap"], gearColor: "#92400e",
+  },
+  {
+    id: "ravenqueen", gun: "heavy", name: "Raven Queen", fa: "ملکه کلاغ", faTag: "ملکه‌ی آسمان · ویژه", price: 520000, rarity: "Legendary", featured: true, build: "female",
+    theme: ["#6366f1", "#111827"], ability: "slide",
+    skin: "#f2cfb6", hair: "#0f172a", hairStyle: "long", shirt: "#312e81", accent: "#c7d2fe", pants: "#111827", shoes: "#020617",
+    face: "cool", faceColor: "#312e81", gear: ["crown"], gearColor: "#818cf8",
+  },
+  {
+    id: "mia", name: "Mia", fa: "میا", faTag: "تازه‌کار اما سریع", price: 6500, rarity: "Rare", build: "female",
+    theme: ["#f472b6", "#831843"],
+    skin: "#f0c6a4", hair: "#7c2d12", hairStyle: "long", shirt: "#db2777", accent: "#fbcfe8", pants: "#831843", shoes: "#3f0b24",
+    face: "smile", faceColor: "#db2777", gear: [], gearColor: "#f472b6",
+  },
+  {
+    id: "sara", name: "Sara", fa: "سارا", faTag: "تک‌تیرانداز تیم", price: 9500, rarity: "Epic", build: "female",
+    theme: ["#22d3ee", "#0e7490"],
+    skin: "#e7b995", hair: "#111827", hairStyle: "long", shirt: "#0891b2", accent: "#a5f3fc", pants: "#164e63", shoes: "#0b1220",
+    face: "cool", faceColor: "#0891b2", gear: ["headband"], gearColor: "#22d3ee",
   },
 ];
 

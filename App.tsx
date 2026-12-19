@@ -3,10 +3,13 @@ import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import OnlineScreen from "./OnlineScreen";
 import Leaderboard from "./Leaderboard";
+import { AccountScreen, FriendsScreen, MissionsScreen, WheelScreen } from "./Extras";
 import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
-import { getSave } from "./storage";
+import { addCoins, addGems, getSave } from "./storage";
+import { claimGrants } from "./cloud";
+import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
 import { NetSession, type MatchConfig } from "./net";
 import { setStageGeometry, toStageDelta } from "./stage";
@@ -144,6 +147,15 @@ export default function App() {
     document.body.setAttribute("data-lang", lang);
   }, [lang]);
 
+  /* admin gifts and the daily reset, once per boot */
+  useEffect(() => {
+    syncDay();
+    void claimGrants().then((g) => {
+      if (g.coins) addCoins(g.coins);
+      if (g.gems) addGems(g.gems);
+    });
+  }, []);
+
   /* unlock WebAudio on the first user gesture */
   useEffect(() => {
     const unlock = () => {
@@ -228,6 +240,10 @@ export default function App() {
         {screen === "settings" && <SettingsScreen back={toMenu} />}
         {screen === "profile" && <ProfileScreen back={toMenu} />}
         {screen === "board" && <Leaderboard back={toMenu} />}
+        {screen === "missions" && <MissionsScreen back={toMenu} />}
+        {screen === "wheel" && <WheelScreen back={toMenu} />}
+        {screen === "friends" && <FriendsScreen back={toMenu} />}
+        {screen === "account" && <AccountScreen back={toMenu} />}
         {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
         {screen === "game" && (
           <div key={matchKey} className="anim-spin-in absolute inset-0">

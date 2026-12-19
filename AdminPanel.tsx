@@ -6,6 +6,8 @@ import { levelInfo, updateSave, useSave } from "./storage";
 import { WEAPONS } from "./weapons";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
+import { adminGrant } from "./cloud";
+import { addGems } from "./storage";
 
 /** secret developer password */
 const ADMIN_PASSWORD = "14051405";
@@ -26,6 +28,11 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
   const [pass, setPass] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [amount, setAmount] = useState("1000");
+  // credit a signed-in player's account from here (server checks the admin code)
+  const [mail, setMail] = useState("");
+  const [credit, setCredit] = useState("5000");
+  const [creditGems, setCreditGems] = useState("0");
+  const [creditMsg, setCreditMsg] = useState("");
   const [wrong, setWrong] = useState(false);
 
   const tryPass = () => {
@@ -140,6 +147,74 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
                 }}
               >
                 {L("UNLOCK ALL", "همه را باز کن")}
+              </Btn>
+            </Field>
+
+            <div className="rounded-xl border border-[#67e8f9]/40 bg-[#22d3ee]/10 p-1.5">
+              <div className="mb-1 flex items-center gap-1 text-[11px] font-black text-[#a5f3fc]">
+                <Icon name="gem" size={12} color="#a5f3fc" /> {L("Credit an account", "واریز به حساب")}
+              </div>
+              <input
+                value={mail}
+                onChange={(e) => setMail(e.target.value)}
+                placeholder={L("player@mail.com", "player@mail.com")}
+                autoCapitalize="none"
+                inputMode="email"
+                className="w-full rounded-lg border-2 border-white/20 bg-black/60 px-2 py-1 text-[12px] font-bold text-white outline-none focus:border-[#22d3ee]"
+              />
+              <div className="mt-1 flex items-center gap-1">
+                <span className="flex flex-1 items-center gap-1 rounded-lg bg-black/45 px-1.5">
+                  <Coin size={13} />
+                  <input
+                    value={credit}
+                    onChange={(e) => setCredit(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
+                    inputMode="numeric"
+                    className="w-full bg-transparent py-1 text-[12px] font-extrabold text-[#fde68a] outline-none"
+                  />
+                </span>
+                <span className="flex flex-1 items-center gap-1 rounded-lg bg-black/45 px-1.5">
+                  <Icon name="gem" size={13} color="#c4b5fd" />
+                  <input
+                    value={creditGems}
+                    onChange={(e) => setCreditGems(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    className="w-full bg-transparent py-1 text-[12px] font-extrabold text-[#ddd6fe] outline-none"
+                  />
+                </span>
+                <Btn
+                  variant="blue"
+                  className="shrink-0 px-2 py-1 text-xs"
+                  onClick={() => {
+                    const c = Number(credit) || 0;
+                    const g = Number(creditGems) || 0;
+                    if (!mail.includes("@") || (!c && !g)) {
+                      sfx.error();
+                      setCreditMsg(L("Enter an email and an amount", "ایمیل و مقدار را بنویس"));
+                      return;
+                    }
+                    setCreditMsg(L("Sending…", "در حال ارسال…"));
+                    void adminGrant(ADMIN_PASSWORD, mail.trim(), c, g).then((r) => {
+                      if (r.ok) {
+                        sfx.buy();
+                        setCreditMsg(L("Sent — the player gets it on next launch", "ثبت شد — بازیکن در اجرای بعدی می‌گیرد"));
+                        setMail("");
+                      } else {
+                        sfx.error();
+                        setCreditMsg(r.reason === "no_player" ? L("No account with that email", "حسابی با این ایمیل نیست") : L("Failed", "نشد"));
+                      }
+                    });
+                  }}
+                >
+                  {L("SEND", "بفرست")}
+                </Btn>
+              </div>
+              {creditMsg && <div className="mt-1 text-[10px] font-bold text-[#a5f3fc]">{creditMsg}</div>}
+            </div>
+
+            <Field label={L("Gems (this device)", "الماس (این دستگاه)")}>
+              <span className="font-display text-sm text-[#ddd6fe]">{save.gems.toLocaleString()}</span>
+              <Btn variant="purple" silent className="px-2 py-1 text-xs" onClick={() => { sfx.coin(); addGems(50); }}>
+                +50
               </Btn>
             </Field>
 

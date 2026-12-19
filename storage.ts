@@ -111,6 +111,8 @@ export interface SaveData {
   name: string;
   nameSet: boolean;
   coins: number;
+  /** premium currency: hard to earn, used for the best cosmetics */
+  gems: number;
   xp: number;
   unlocked: string[];
   skin: string;
@@ -137,6 +139,14 @@ export interface SaveData {
   channels: Record<string, number>;
   settings: Settings;
   stats: Stats;
+  /** battle-pass card expiry (0 = not owned) */
+  pass: number;
+  /** daily missions: the local day they belong to, progress and claimed ids */
+  daily: { day: string; progress: Record<string, number>; claimed: string[] };
+  /** ids of achievement rewards already claimed */
+  achieved: string[];
+  /** local day the free wheel was last spun */
+  wheelDay: string;
   /** personal best per mode: kills, waves, seconds, deliveries … */
   records: Record<string, number>;
 }
@@ -148,6 +158,7 @@ function defaults(): SaveData {
     name: "Player" + Math.floor(1000 + Math.random() * 9000),
     nameSet: false,
     coins: 250,
+    gems: 120,
     xp: 0,
     unlocked: ["rookie"],
     skin: "rookie",
@@ -184,6 +195,10 @@ function defaults(): SaveData {
       layout: {},
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
+    pass: 0,
+    daily: { day: "", progress: {}, claimed: [] },
+    achieved: [],
+    wheelDay: "",
     records: {},
   };
 }
@@ -201,6 +216,11 @@ function load(): SaveData {
       stats: { ...d.stats, ...(p.stats || {}) },
       channels: { ...d.channels, ...(p.channels || {}) },
       records: { ...d.records, ...(p.records || {}) },
+      gems: Number.isFinite(p.gems) ? Math.max(0, Math.round(p.gems)) : d.gems,
+      pass: Number.isFinite(p.pass) ? p.pass : 0,
+      daily: p.daily && typeof p.daily === "object" ? { day: String(p.daily.day || ""), progress: p.daily.progress || {}, claimed: Array.isArray(p.daily.claimed) ? p.daily.claimed : [] } : d.daily,
+      achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
+      wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
       map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,
@@ -293,6 +313,24 @@ export function setFinish(weapon: string, finish: string) {
 
 export function addCoins(n: number) {
   updateSave({ coins: Math.max(0, Math.round(state.coins + n)) });
+}
+
+export function addGems(n: number) {
+  updateSave({ gems: Math.max(0, Math.round(state.gems + n)) });
+}
+
+/** spend gems; returns false when the wallet is short */
+export function spendGems(n: number): boolean {
+  if (state.gems < n) return false;
+  updateSave({ gems: state.gems - n });
+  return true;
+}
+
+/** spend coins; returns false when the wallet is short */
+export function spendCoins(n: number): boolean {
+  if (state.coins < n) return false;
+  updateSave({ coins: state.coins - n });
+  return true;
 }
 
 export function addXp(n: number) {
