@@ -41,6 +41,10 @@ export interface SkinDef {
   gearColor: string;
   /** slimmer torso and legs for the female roster */
   build?: "male" | "female";
+  /** data-url photo worn as the face of the personal skin */
+  photo?: string;
+  /** cache stamp: changes whenever the personal skin is edited */
+  stamp?: string;
 }
 
 export const SKINS: SkinDef[] = [
@@ -350,7 +354,36 @@ export const SKINS: SkinDef[] = [
     pants: "#3f5a80", shoes: "#1b1b1f",
     face: "beard", faceColor: "#3f2f22", gear: [], gearColor: "#7a5236",
   },
+  {
+    // the personal skin: every field is replaced by the player's own choices
+    id: "custom", name: "My Skin", fa: "اسکین من", faTag: "طرح شخصی خودت", price: 0, rarity: "Epic",
+    theme: ["#60a5fa", "#0b1220"],
+    skin: "#e8b98f", hair: "#241a12", hairStyle: "short", shirt: "#2563eb", accent: "#f59e0b",
+    pants: "#1e293b", shoes: "#111827",
+    face: "smile", faceColor: "#2563eb", gear: [], gearColor: "#2563eb",
+  },
 ];
+
+export const CUSTOM_ID = "custom";
+
+export interface CustomSkinCfg {
+  photo: string;
+  shirt: string;
+  pants: string;
+  skin: string;
+  hair: string;
+  accent: string;
+}
+
+/** the default look of the personal skin until the player paints it */
+export const CUSTOM_DEFAULT: CustomSkinCfg = {
+  photo: "",
+  shirt: "#2563eb",
+  pants: "#1e293b",
+  skin: "#e8b98f",
+  hair: "#241a12",
+  accent: "#f59e0b",
+};
 
 export const SKIN_MAP: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 export const getSkin = (id: string) => SKIN_MAP[id] || SKINS[0];
@@ -414,6 +447,20 @@ export function shade(hex: string, amt: number): string {
 }
 
 /* ---------- pixel-art face (shared by 3D head texture and 2D avatars) ---------- */
+/* ---------- uploaded faces: decoded once per data url ---------- */
+const photoImgs = new Map<string, HTMLImageElement>();
+export function photoFor(url: string | undefined): HTMLImageElement | null {
+  if (!url) return null;
+  const hit = photoImgs.get(url);
+  if (hit) return hit.complete && hit.naturalWidth ? hit : null;
+  if (typeof Image === "undefined") return null;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = url;
+  photoImgs.set(url, img);
+  return null;
+}
+
 export function drawFace(ctx: CanvasRenderingContext2D, S: number, s: SkinDef, withGear: boolean) {
   const p = S / 16;
   const R = (x: number, y: number, w: number, h: number, c: string) => {
@@ -422,6 +469,15 @@ export function drawFace(ctx: CanvasRenderingContext2D, S: number, s: SkinDef, w
   };
   R(0, 0, 16, 16, s.skin);
   R(0, 14, 16, 2, shade(s.skin, -0.1));
+
+  const shot = photoFor(s.photo);
+  if (shot) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(shot, Math.round(2 * p), Math.round(2.4 * p), Math.round(12 * p), Math.round(12 * p));
+    ctx.imageSmoothingEnabled = false;
+    if (withGear && s.gear.includes("headband")) R(0, 2.6, 16, 1.2, s.gearColor);
+    return;
+  }
 
   // hair / hood
   switch (s.hairStyle) {
@@ -712,9 +768,10 @@ export function flagURL(kind: string): string {
 /* ---------- 2D avatar images ---------- */
 const faceCache = new Map<string, string>();
 const bodyCache = new Map<string, string>();
+const cacheKey = (s: SkinDef) => s.id + (s.stamp ? "|" + s.stamp : "");
 
 export function faceURL(s: SkinDef): string {
-  const hit = faceCache.get(s.id);
+  const hit = faceCache.get(cacheKey(s));
   if (hit) return hit;
   const c = document.createElement("canvas");
   c.width = c.height = 64;
@@ -722,12 +779,12 @@ export function faceURL(s: SkinDef): string {
   ctx.imageSmoothingEnabled = false;
   drawFace(ctx, 64, s, true);
   const url = c.toDataURL();
-  faceCache.set(s.id, url);
+  faceCache.set(cacheKey(s), url);
   return url;
 }
 
 export function bodyURL(s: SkinDef): string {
-  const hit = bodyCache.get(s.id);
+  const hit = bodyCache.get(cacheKey(s));
   if (hit) return hit;
   const c = document.createElement("canvas");
   c.width = 64;
@@ -766,6 +823,39 @@ export function bodyURL(s: SkinDef): string {
     R(31, -0, 2, 2, s.gearColor);
   }
   const url = c.toDataURL();
-  bodyCache.set(s.id, url);
+  bodyCache.set(cacheKey(s), url);
   return url;
+}
+
+/* ------------------------------------------------------------------ */
+/* the player's own skin                                               */
+/* ------------------------------------------------------------------ */
+/** rewrites the `custom` roster entry in place; call it on load and on every edit */
+export function setCustomSkin(cfg: CustomSkinCfg) {
+  const c = SKIN_MAP[CUSTOM_ID];
+  if (!c) return;
+  c.skin = cfg.skin;
+  c.hair = cfg.hair;
+  c.shirt = cfg.shirt;
+  c.pants = cfg.pants;
+  c.accent = cfg.accent;
+  c.shoes = shade(cfg.pants, -0.35);
+  c.gearColor = cfg.accent;
+  c.faceColor = cfg.shirt;
+  c.photo = cfg.photo;
+  c.theme = [cfg.accent, "#0b1220"];
+  // bumping the stamp throws every cached face / body / texture away
+  c.stamp = (cfg.photo ? cfg.photo.slice(-12) : "") + cfg.shirt + cfg.pants + cfg.skin + cfg.hair + cfg.accent;
+  // the photo needs a moment to decode: refresh the caches once it has
+  if (cfg.photo) {
+    const img = new Image();
+    img.onload = () => {
+      faceCache.clear();
+      bodyCache.clear();
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("raven:skin"));
+    };
+    img.src = cfg.photo;
+  }
+  faceCache.clear();
+  bodyCache.clear();
 }

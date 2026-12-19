@@ -57,7 +57,8 @@ function geo(w: number, h: number, d: number) {
 
 const faceTexCache = new Map<string, THREE.CanvasTexture>();
 function faceTexture(s: SkinDef) {
-  let t = faceTexCache.get(s.id);
+  const key = s.id + (s.stamp ? "|" + s.stamp : "");
+  let t = faceTexCache.get(key);
   if (!t) {
     const c = document.createElement("canvas");
     c.width = c.height = 64;
@@ -67,7 +68,7 @@ function faceTexture(s: SkinDef) {
     t.magFilter = THREE.NearestFilter;
     t.minFilter = THREE.NearestFilter;
     t.colorSpace = THREE.SRGBColorSpace;
-    faceTexCache.set(s.id, t);
+    faceTexCache.set(key, t);
   }
   return t;
 }

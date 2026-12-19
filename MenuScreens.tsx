@@ -22,7 +22,7 @@ const gunName = (id: string, fa: boolean) => {
 };
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
-import { SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
+import { CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
@@ -744,6 +744,66 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </div>
               </div>
             )}
+            {sel === CUSTOM_ID && (
+              <div className="mt-1 space-y-1 rounded-xl border border-white/12 bg-black/35 p-1.5">
+                <div className="flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-white/50">
+                  <span>{lang === "fa" ? "طرح شخصی" : "skin studio"}</span>
+                  <label className="cursor-pointer rounded-md bg-[#38bdf8]/20 px-1.5 py-0.5 text-[9px] font-black text-[#bae6fd]">
+                    {save.custom.photo ? (lang === "fa" ? "تغییر عکس" : "change photo") : lang === "fa" ? "آپلود عکس" : "upload photo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const img = new Image();
+                          img.onload = () => {
+                            const c = document.createElement("canvas");
+                            c.width = c.height = 128;
+                            const g = c.getContext("2d");
+                            if (!g) return;
+                            const s0 = Math.min(img.width, img.height);
+                            g.drawImage(img, (img.width - s0) / 2, (img.height - s0) / 2, s0, s0, 0, 0, 128, 128);
+                            updateSave({ custom: { ...save.custom, photo: c.toDataURL("image/jpeg", 0.82) } });
+                            setMsg(lang === "fa" ? "عکس روی صورت نشست" : "photo painted on the face");
+                            sfx.buy();
+                          };
+                          img.src = String(reader.result);
+                        };
+                        reader.readAsDataURL(f);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-1">
+                  {(["shirt", "pants", "skin", "hair", "accent"] as const).map((k) => (
+                    <label key={k} className="relative h-5 flex-1 overflow-hidden rounded-md ring-1 ring-white/25">
+                      <span className="absolute inset-0" style={{ background: save.custom[k] }} />
+                      <input
+                        type="color"
+                        value={save.custom[k]}
+                        onChange={(e) => updateSave({ custom: { ...save.custom, [k]: e.target.value } })}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        aria-label={k}
+                      />
+                    </label>
+                  ))}
+                  {save.custom.photo && (
+                    <button
+                      type="button"
+                      onClick={() => updateSave({ custom: { ...save.custom, photo: "" } })}
+                      className="rounded-md bg-red-500/25 px-1 py-0.5 text-[9px] font-black text-red-200"
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      {lang === "fa" ? "حذف" : "clear"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
           </div>
         </div>
@@ -842,7 +902,13 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
       <div className="flex h-full gap-3">
         <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-2xl border border-white/10">
           <SkinScene skin={skin} className="pointer-events-none absolute inset-0 h-full w-full" />
-          <CharacterPreview skin={skin} accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]} className="relative min-h-0 flex-1" dance={dancePreview} />
+          <CharacterPreview
+            key={skin.id + (skin.stamp ?? "")}
+            skin={skin}
+            accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
+            className="relative min-h-0 flex-1"
+            dance={dancePreview}
+          />
           <div className="px-2 pb-2 text-center">
             <div className="flex items-center justify-center gap-1.5">
               <span className="font-display text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS } from "./weapons";
 import { asMode, type MatchMode } from "./modes";
+import { CUSTOM_DEFAULT, CUSTOM_ID, setCustomSkin, type CustomSkinCfg } from "./skins";
 
 export type Quality = "low" | "medium" | "high";
 
@@ -121,6 +122,8 @@ export interface SaveData {
   difficulty: Difficulty;
   /** free-for-all or team deathmatch */
   mode: MatchMode;
+  /** the personal skin: palette + optional uploaded face */
+  custom: CustomSkinCfg;
   /** emotes owned and the one that is worn */
   dances: string[];
   dance: string;
@@ -171,6 +174,7 @@ function defaults(): SaveData {
     duration: 120,
     difficulty: "normal",
     mode: "ffa",
+    custom: { ...CUSTOM_DEFAULT },
     dances: ["classic"],
     dance: "classic",
     finishes: {},
@@ -240,6 +244,7 @@ function load(): SaveData {
       langSet: !!p.langSet,
       mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
+      custom: { ...d.custom, ...(p.custom && typeof p.custom === "object" ? p.custom : {}) },
       dances: Array.isArray(p.dances) ? Array.from(new Set(["classic", ...p.dances.filter((d: unknown) => typeof d === "string")])) : d.dances,
       dance: typeof p.dance === "string" ? p.dance : d.dance,
       weaponLevels: p.weaponLevels && typeof p.weaponLevels === "object" ? p.weaponLevels : {},
@@ -250,6 +255,8 @@ function load(): SaveData {
 }
 
 let state: SaveData = load();
+setCustomSkin(state.custom);
+if (!state.unlocked.includes(CUSTOM_ID)) state.unlocked = [...state.unlocked, CUSTOM_ID];
 const listeners = new Set<() => void>();
 
 function persist() {
@@ -266,6 +273,7 @@ export function getSave(): SaveData {
 
 export function updateSave(patch: Partial<SaveData>) {
   state = { ...state, ...patch };
+  if (patch.custom) setCustomSkin(state.custom);
   persist();
   listeners.forEach((l) => l());
 }
