@@ -351,6 +351,7 @@ function Chip({ border, children, className = "" }: { border: string; children: 
 
 function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
   const t = useT();
+  const mdColor = getMode(hud.mode)?.color ?? "#38bdf8";
   const save = useSave();
   const lv = levelInfo(save.xp);
   const aw = "clamp(30px, 9.2vh, 46px)";
@@ -366,13 +367,24 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
             </Chip>
           </div>
         )}
-        {hud.mode === "zombie" && (
+        {(hud.mode === "zombie" || hud.mode === "build") && (
           <Chip border="#84cc16" className="text-[#d9f99d]">☣️ {t("mode.wave")} {hud.meta.wave}</Chip>
         )}
         {hud.mode === "point" && (
           <div className="flex items-center gap-1">
             <Chip border="#38bdf8" className="text-[#bae6fd]">🔵 {hud.meta.mine}</Chip>
             <Chip border="#f87171" className="text-[#fecaca]">🔴 {hud.meta.theirs}</Chip>
+          </div>
+        )}
+        {hud.meta.obj !== "" && (
+          <div
+            className="flex items-center gap-1.5 rounded-full border-2 px-2 py-0.5 text-[12px] font-extrabold"
+            style={{ borderColor: mdColor, background: `${mdColor}22`, color: "#fff" }}
+          >
+            <span className="truncate">{hud.meta.obj}</span>
+            <span className="h-1.5 w-9 overflow-hidden rounded-full bg-black/50">
+              <span className="block h-full rounded-full transition-[width] duration-200" style={{ width: `${Math.round(Math.max(0, Math.min(1, hud.meta.pct)) * 100)}%`, background: mdColor }} />
+            </span>
           </div>
         )}
         {hud.mode === "bounty" && (
@@ -583,6 +595,7 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
   const t = useT();
   const fa = useLang() === "fa";
   const md = getMode(r.mode);
+  const mdColor = md?.color ?? "#38bdf8";
   const title = r.won ? t("game.victory") : r.rank <= 3 ? t("game.wellPlayed") : t("game.over");
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center gap-4 px-4 anim-fade safe-pad" style={{ background: "radial-gradient(ellipse at center, rgba(15,30,80,0.92), rgba(0,0,0,0.96))" }}>
@@ -606,6 +619,11 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
           <div className="flex items-center gap-2">
             <div className="font-display rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">🔵 {r.meta.mine}</div>
             <div className="font-display rounded-lg border-2 border-[#f87171] bg-[#f87171]/15 px-3 py-0.5 text-lg text-[#fecaca]">🔴 {r.meta.theirs}</div>
+          </div>
+        )}
+        {r.meta.obj !== "" && (
+          <div className="font-display rounded-lg border-2 px-3 py-0.5 text-lg" style={{ borderColor: mdColor, background: `${mdColor}22`, color: "#fff" }}>
+            {r.meta.obj}
           </div>
         )}
         {r.mode === "bounty" && (

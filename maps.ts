@@ -889,6 +889,255 @@ function buildShipment(b: MapBuilder) {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 10. VILLA — two-storey house                                        */
+/* ------------------------------------------------------------------ */
+function buildVilla(b: MapBuilder) {
+  b.size(24, 24);
+  b.mat("lawn", { color: "#4a7a45", tex: "tile", tile: 4, rough: 0.95 });
+  b.mat("path", { color: "#a89f8c", tex: "tile", tile: 2, rough: 0.9 });
+  b.mat("stucco", { color: "#e7dcc4", tex: "plain", rough: 0.9 });
+  b.mat("stucco2", { color: "#d3c3a4", tex: "plain", rough: 0.9 });
+  b.mat("roof", { color: "#8c4a3a", tex: "tile", tile: 2, rough: 0.85 });
+  b.mat("woodF", { color: "#a9773f", tex: "plain", rough: 0.8 });
+  b.mat("woodF2", { color: "#8d5f31", tex: "plain", rough: 0.8 });
+  b.mat("glassV", { color: "#9fd0e0", tex: "none", rough: 0.15, metal: 0.2 });
+  b.mat("railV", { color: "#5a4634", tex: "plain", rough: 0.8 });
+  b.mat("stoneV", { color: "#9c968a", tex: "tile", tile: 2, rough: 0.9 });
+  b.mat("crateV", { color: "#b9884d", tex: "plain", rough: 0.85 });
+  b.mat("sofa", { color: "#3f5a86", tex: "plain", rough: 0.9 });
+  b.mat("rug", { color: "#8a3b46", tex: "plain", rough: 1 });
+  b.mat("lampW", { color: "#000", emissive: "#ffe9c2", emissiveIntensity: 2.6, tex: "none" });
+  b.mat("trunk", { color: "#5b4630", tex: "plain", rough: 0.95 });
+  b.mat("leaf", { color: "#356b32", tex: "plain", rough: 0.95 });
+  b.mat("leafSnow", { color: "#3f7a3a", tex: "plain", rough: 0.95 });
+  b.mat("tire", { color: "#1c1f22", tex: "plain", rough: 0.95 });
+  b.mat("glass", { color: "#9fd0e0", tex: "none", rough: 0.15, metal: 0.2 });
+  b.floor("lawn");
+
+  // garden wall + gate
+  b.perimeter(1.2, 2.4, 2.9, ["stoneV"], 6);
+  gapWall(b, "z", 24.6, -24, 24, -2.2, 2.2, 2.6, 1.2, "stoneV");
+  b.pillar(-2.8, 24.6, 1.1, 3.2, "stoneV");
+  b.pillar(2.8, 24.6, 1.1, 3.2, "stoneV");
+  b.deco(0, 0, 16, 4, 0.04, 18, "path");
+  b.deco(-14, 0, -6, 20, 0.04, 3, "path");
+
+  /* ---------- ground floor shell ---------- */
+  const W = 9, D = 7, H = 3.3;
+  gapWall(b, "x", D, -W, W, -1.1, 1.1, H, 0.45, "stucco");          // front door
+  gapWall(b, "x", -D, -W, W, -1.1, 1.1, H, 0.45, "stucco2");        // back door
+  for (const sx of [-1, 1]) {
+    const x = sx * W;
+    gapWall(b, "z", x, -D, D, -4.2, -2.4, H, 0.45, "stucco");
+    gapWall(b, "z", x, -D, D, 2.4, 4.2, H, 0.45, "stucco");
+    for (const z of [-3.3, 3.3]) b.deco(x, 0.9, z, 0.14, 1.5, 1.8, "glassV", false);
+  }
+  b.box(0, 0, 0, W * 2 - 0.9, 0.12, D * 2 - 0.9, "woodF", { solid: false });
+  gapWall(b, "z", 2.5, -D + 0.4, D - 0.4, -2.6, 1.2, H, 0.3, "stucco2");
+
+  // staircase in the front-right corner, climbing toward the street
+  b.stairs(6.6, -1.4, "pz", 2.2, 11, H / 11, 0.55, "woodF2");
+  for (const z of [-1.2, 0.6, 2.4, 3.8]) b.deco(5.45, 0.2, z, 0.14, 0.9, 0.14, "railV", false);
+
+  /* ---------- first floor slabs (leave the stairwell open) ---------- */
+  b.box(0, H, -4.6, 17.6, 0.3, 4.6, "woodF2");          // back strip
+  b.box(-2.2, H, 2.0, 13.2, 0.3, 8.6, "woodF2");        // left + middle
+  b.box(6.6, H, 5.65, 4.4, 0.3, 2.5, "woodF2");         // landing at the top of the stairs
+  // railings around the stairwell and the open edge
+  b.box(4.4, H + 0.3, 0.8, 0.16, 0.95, 6.2, "railV");
+  b.box(-2.2, H + 0.3, 6.3, 13.2, 0.95, 0.16, "railV");
+  b.box(6.6, H + 0.3, 6.9, 4.4, 0.95, 0.16, "railV");
+
+  /* ---------- upper storey walls ---------- */
+  const H2 = H + 0.3;
+  for (const sx of [-1, 1]) {
+    b.box(sx * W, H2, 0, 0.45, H - 0.3, D * 2, "stucco");
+    for (const z of [-3.3, 1.0, 4.6]) b.deco(sx * W, H2 + 0.8, z, 0.14, 1.4, 1.6, "glassV", false);
+  }
+  b.box(0, H2, D, W * 2, H - 0.3, 0.45, "stucco");
+  b.box(0, H2, -D, W * 2, H - 0.3, 0.45, "stucco2");
+  gapWall(b, "z", 0, -D + 0.4, -2.3, -5.4, -4.2, 2.4, 0.3, "stucco2", H2);
+  b.deco(0, H2 + 0.9, 4.0, 1.4, 1.2, 0.12, "glassV", false);
+
+  /* ---------- roof ---------- */
+  const ROOF = H2 + H - 0.3;
+  b.box(0, ROOF, 0, W * 2 + 0.8, 0.4, D * 2 + 0.8, "roof");
+  b.box(0, ROOF + 0.4, 0, W * 2 + 0.8, 0.35, 0.3, "stucco");
+
+  /* ---------- furniture ---------- */
+  b.box(-4, 0.12, 3.6, 3.4, 0.7, 1.5, "sofa");
+  b.box(-4, 0.12, 4.6, 3.4, 0.35, 0.4, "sofa");
+  b.deco(1.2, 0.12, 3.4, 3.6, 0.05, 3.0, "rug", false);
+  b.box(3.6, 0.12, -4.4, 2.2, 0.85, 1.1, "crateV");
+  b.box(-6.2, 0.12, 1.0, 1.2, 1.6, 1.2, "crateV");
+  b.box(-6.2, 1.72, 1.0, 1.0, 0.4, 1.0, "crateV", { solid: false });
+  // upstairs: bed, desk and a crate stack to hide behind
+  b.box(-6.4, H2, -5.2, 3.0, 0.55, 2.2, "crateV");
+  b.box(-6.4, H2 + 0.55, -5.2, 2.8, 0.25, 2.0, "sofa");
+  b.box(1.6, H2, -5.0, 1.6, 0.85, 1.6, "crateV");
+  b.box(7.2, H2, 5.4, 1.4, 1.1, 2.4, "crateV");
+  b.box(-2.4, H2, 1.0, 2.2, 0.8, 1.1, "crateV");
+
+  // lights
+  for (const [x, z, y] of [[0, 0, H - 0.2], [-2, 1.5, H2 + 2.4], [5, -3, 2.2]] as [number, number, number][]) {
+    b.box(x, y, z, 0.5, 0.16, 0.5, "lampW", { solid: false, cast: false, preview: false });
+    b.light("#ffe2b0", 28, x, y, z, 18, 1.5);
+  }
+  // garden
+  tree(b, -14, 12);
+  tree(b, 14, -12);
+  tree(b, -17, -14);
+  car(b, 14, 14, "x", "sofa");
+  for (const [x, z] of [[-9, 16], [9, 16]] as [number, number][]) {
+    b.box(x, 0, z, 0.5, 0.9, 0.5, "stoneV");
+    b.box(x, 0.9, z, 0.9, 0.9, 0.9, "sofa", { solid: false });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 11. VAULT — indoor bunker with two bomb rooms                       */
+/* ------------------------------------------------------------------ */
+function buildVault(b: MapBuilder) {
+  b.size(26, 26);
+  b.mat("bFloor", { color: "#4e535c", tex: "tile", tile: 3, rough: 0.85 });
+  b.mat("bWall", { color: "#59606c", tex: "metal", tile: 4, rough: 0.6, metal: 0.35 });
+  b.mat("bWall2", { color: "#3f4652", tex: "metal", tile: 4, rough: 0.6, metal: 0.4 });
+  b.mat("bCeil", { color: "#22262d", tex: "plain", rough: 0.95 });
+  b.mat("bSteel", { color: "#78818f", tex: "tile", rough: 0.4, metal: 0.75 });
+  b.mat("bHazard", { color: "#ffffff", tex: "stripes", tile: 2, rough: 0.7 });
+  b.mat("bCrate", { color: "#8f6b3d", tex: "plain", rough: 0.85 });
+  b.mat("bCrateG", { color: "#4d6b4a", tex: "metal", tile: 2, rough: 0.6, metal: 0.3 });
+  b.mat("bDesk", { color: "#2f3945", tex: "tile", rough: 0.6, metal: 0.4 });
+  b.mat("bGlass", { color: "#9ad0e4", tex: "none", rough: 0.2, metal: 0.2 });
+  b.mat("bRed", { color: "#000", emissive: "#ff3b52", emissiveIntensity: 2.6, tex: "none" });
+  b.mat("bBlue", { color: "#000", emissive: "#38bdf8", emissiveIntensity: 2.6, tex: "none" });
+  b.mat("bLamp", { color: "#000", emissive: "#e8f4ff", emissiveIntensity: 3, tex: "none" });
+  b.floor("bFloor");
+
+  const H = 9.5;
+  b.perimeter(2.4, H, H + 0.01, ["bWall"], 6.5);
+  b.box(0, H, 0, 26 * 2 + 10, 1.2, 26 * 2 + 10, "bCeil", { cast: false, preview: false });
+  for (let z = -20; z <= 20; z += 10) b.deco(0, H - 0.9, z, 52, 0.7, 0.7, "bSteel");
+  for (const [x, z] of [[-13, -13], [13, -13], [-13, 13], [13, 13]] as [number, number][]) {
+    b.pillar(x, z, 1.6, H, "bWall2");
+    b.box(x, 0, z, 1.8, 1.4, 1.8, "bHazard");
+  }
+
+  // two bomb rooms, opening onto the middle lane
+  for (const s of [-1, 1]) {
+    const x0 = s * 7.2, x1 = s * 20.5;
+    const ax = (x0 + x1) / 2, len = Math.abs(x1 - x0);
+    // side + end walls
+    b.wall(ax, -9.4, ax, 9.4, 0.7, 5.2, "bWall2");
+    b.wall(x0, -9.4, x1, -9.4, 0.7, 5.2, "bWall2");
+    b.wall(x0, 9.4, x1, 9.4, 0.7, 5.2, "bWall2");
+    // the door side has a gap in the middle
+    gapWall(b, "z", x0, -9.4, 9.4, -2.6, 2.6, 5.2, 0.7, "bWall2");
+    // neon frame around the room opening
+    b.neon(x0 + s * 0.5, 5.3, -2.9, 0.25, 0.25, 5.8, s < 0 ? "#ff3b52" : "#38bdf8");
+    b.neon(x0 + s * 0.5, 5.3, 2.9, 0.25, 0.25, 5.8, s < 0 ? "#ff3b52" : "#38bdf8");
+    b.deco(ax, 0, 0, len - 2, 0.05, len * 0.02 + 5, "bHazard", false);
+    // site dressing: crates + a desk
+    crate(b, ax - 3, -5.4, 1.7, "bCrate");
+    crate(b, ax + 3, 5.4, 1.7, "bCrate");
+    b.box(ax, 0, 7.2, 3.2, 0.9, 1.1, "bDesk");
+    b.box(ax, 0.9, 7.2, 1.0, 0.5, 0.7, "bLamp", { solid: false, cast: false, preview: false });
+    b.light(s < 0 ? "#ff6b7a" : "#7dd3fc", 55, ax, 6.5, 0, 26, 1.6);
+    // site lettering on the floor
+    b.deco(ax, 0.06, 0, 3.4, 0.03, 0.5, s < 0 ? "bRed" : "bBlue", false);
+  }
+
+  // central lane walls + cover
+  b.wall(0, -12.4, 0, -3.2, 0.8, 3.4, "bWall");
+  b.wall(0, 3.2, 0, 12.4, 0.8, 3.4, "bWall");
+  b.box(0, 0, 0, 4.4, 1.2, 4.4, "bSteel");
+  b.box(0, 1.2, 0, 3.6, 0.2, 3.6, "bHazard", { solid: false });
+  for (const z of [-7.5, 7.5]) {
+    crate(b, -2.6, z, 1.5, "bCrateG");
+    crate(b, 2.6, z, 1.5, "bCrateG");
+    b.light("#e8f4ff", 45, 0, 8.5, z, 24, 1.7);
+    b.box(0, 8.9, z, 3.2, 0.16, 0.8, "bLamp", { solid: false, cast: false, preview: false });
+  }
+  for (const s of [-1, 1]) {
+    b.deco(s * 5.4, 0, 0, 0.25, 0.04, 22, "bHazard", false);
+    for (const z of [-19, -15, 15, 19]) crate(b, s * 11.5, z, 1.6, "bCrate");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 12. CIRCUIT — open stadium for speed and delivery                   */
+/* ------------------------------------------------------------------ */
+function buildCircuit(b: MapBuilder) {
+  b.size(30, 30);
+  b.mat("cAsphalt", { color: "#4b4f57", tex: "tile", tile: 4, rough: 0.95 });
+  b.mat("cGrass", { color: "#456b3c", tex: "tile", tile: 5, rough: 1 });
+  b.mat("cLine", { color: "#e8e8e8", tex: "none" });
+  b.mat("cBarrier", { color: "#cfd3da", tex: "tile", tile: 2, rough: 0.6, metal: 0.2 });
+  b.mat("cRed", { color: "#c0392b", tex: "plain", rough: 0.7 });
+  b.mat("cSteel", { color: "#767f8c", tex: "tile", rough: 0.4, metal: 0.7 });
+  b.mat("cTyre", { color: "#1f2226", tex: "plain", rough: 0.95 });
+  b.mat("cStand", { color: "#8f96a3", tex: "tile", tile: 3, rough: 0.85 });
+  b.mat("cCyan", { color: "#000", emissive: "#22d3ee", emissiveIntensity: 2.4, tex: "none" });
+  b.mat("cPink", { color: "#000", emissive: "#f472b6", emissiveIntensity: 2.4, tex: "none" });
+  b.mat("cScreen", { color: "#000", emissive: "#a3e635", emissiveIntensity: 2.2, tex: "none" });
+  b.mat("cPlatform", { color: "#5a6068", tex: "tile", tile: 2, rough: 0.7 });
+  b.floor("cAsphalt");
+
+  // infield grass + painted track lines
+  b.deco(0, 0.02, 0, 24, 0.04, 24, "cGrass", false);
+  for (const r of [7.4, 13.4]) {
+    b.deco(0, 0.05, r, r * 2, 0.03, 0.28, "cLine", false);
+    b.deco(0, 0.05, -r, r * 2, 0.03, 0.28, "cLine", false);
+    b.deco(r, 0.05, 0, 0.28, 0.03, r * 2, "cLine", false);
+    b.deco(-r, 0.05, 0, 0.28, 0.03, r * 2, "cLine", false);
+  }
+
+  // low perimeter with tyre stacks
+  b.perimeter(1.4, 1.5, 1.5, ["cBarrier"], 7.5);
+  for (let x = -22; x <= 22; x += 7.5) {
+    for (const sz of [-1, 1]) {
+      for (let k = 0; k < 3; k++) b.deco(x, k * 0.34, sz * 22.4, 1.5, 0.32, 1.5, "cTyre", false);
+    }
+  }
+
+  // central podium: a raised ring with two stairs
+  b.box(0, 0, 0, 9, 1.1, 9, "cPlatform");
+  b.box(0, 1.1, 0, 7.6, 0.16, 7.6, "cSteel", { solid: false });
+  b.stairs(0, 4.2, "pz", 2.6, 5, 0.22, 0.42, "cPlatform");
+  b.stairs(0, -4.2, "nz", 2.6, 5, 0.22, 0.42, "cPlatform");
+  for (const s of [-1, 1]) {
+    b.neon(s * 4.4, 1.15, 0, 0.22, 0.22, 7.4, "#22d3ee");
+    b.neon(0, 1.15, s * 4.4, 7.4, 0.22, 0.22, "#f472b6");
+  }
+  b.light("#9be8ff", 50, 0, 3.4, 0, 26, 1.6);
+
+  // four corner beacons + screens
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.pillar(sx * 17, sz * 17, 1.5, 9, "cSteel");
+    b.box(sx * 17, 9, sz * 17, 3.2, 1.6, 3.2, "cScreen", { solid: false, cast: false });
+    b.light(sx < 0 ? "#22d3ee" : "#f472b6", 40, sx * 17, 7.5, sz * 17, 22, 1.7);
+    for (const d of [-1, 1]) {
+      crate(b, sx * 17 + d * 3.4, sz * 17, 1.5, "cRed");
+      crate(b, sx * 17, sz * 17 + d * 3.4, 1.5, "cSteel");
+    }
+  }
+
+  // grandstands along two sides
+  for (const sz of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      b.box(0, i * 0.9, sz * (23.4 + i * 1.1), 34, 0.9, 1.1, "cStand", { solid: true });
+    }
+    b.deco(0, 5.6, sz * 26, 34, 0.3, 0.3, "cCyan", false);
+  }
+  // scattered cover on the track
+  for (const [x, z] of [[-9.5, 3.2], [9.5, -3.2], [3.4, 10.4], [-3.4, -10.4], [-16, 6], [16, -6]] as [number, number][]) {
+    crate(b, x, z, 1.7, "cSteel");
+    crate(b, x + 1.5, z + 1.2, 1.3, "cRed");
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* walkable sniper tower                                               */
 /* ------------------------------------------------------------------ */
@@ -1020,6 +1269,33 @@ export const MAPS: MapDef[] = [
     hemi: { sky: "#cfdceb", ground: "#5a6472", intensity: 0.95 }, envIntensity: 0.5, exposure: 1.03,
     weather: { kind: "dust", color: "#cfe2f5", count: 700, size: 0.08, speed: 7, wind: 0.5 },
     ambient: "industrial", clouds: true, sunDisc: "#eaf4ff", build: buildShipment,
+  },
+  {
+    id: "villa", name: "Villa", tagline: "Two floors, one garden", emoji: "🏡", accent: "#e7dcc4", difficulty: "Close",
+    desc: "A quiet two-storey house with a garden wall. Stairs to the upper floor, balconies and tight rooms.",
+    seed: 9, sky: ["#5fa8d3", "#a7d3ea", "#e8f4fb"], fog: "#cfe4f2", fogNear: 45, fogFar: 190,
+    sun: { color: "#fff0d0", intensity: 2.9, dir: [0.55, 0.75, 0.3] },
+    hemi: { sky: "#cfe8f7", ground: "#5d6b46", intensity: 1.0 }, envIntensity: 0.6, exposure: 1.05,
+    weather: { kind: "motes", color: "#ffe9b0", count: 90, size: 0.05, speed: 0.5, wind: 0.6 },
+    ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildVilla,
+  },
+  {
+    id: "vault", name: "Vault", tagline: "Two sites, no roof light", emoji: "🏦", accent: "#59606c", difficulty: "Indoor",
+    desc: "An underground bunker cut in two bomb rooms. Every corridor is a choke point.",
+    seed: 10, sky: ["#141820", "#1c222c", "#262d38"], fog: "#1b2029", fogNear: 18, fogFar: 80,
+    sun: { color: "#dfe9ff", intensity: 1.2, dir: [0.2, 1, 0.1] },
+    hemi: { sky: "#5a6b80", ground: "#232830", intensity: 0.7 }, envIntensity: 0.35, exposure: 1.0,
+    weather: { kind: "none", color: "#ffffff", count: 1, size: 0.05, speed: 0.1, wind: 0 },
+    ambient: "industrial", indoor: true, build: buildVault,
+  },
+  {
+    id: "circuit", name: "Circuit", tagline: "Stadium laps and a podium", emoji: "🏟️", accent: "#22d3ee", difficulty: "Open",
+    desc: "A floodlit stadium track around a raised podium. Long runs, nowhere to hide.",
+    seed: 11, sky: ["#2a3f63", "#6a7fa8", "#cbd9f0"], fog: "#9fb2d0", fogNear: 60, fogFar: 220,
+    sun: { color: "#e6f0ff", intensity: 2.3, dir: [-0.4, 0.8, 0.35] },
+    hemi: { sky: "#d7e5fb", ground: "#4a5147", intensity: 1.05 }, envIntensity: 0.55, exposure: 1.06,
+    weather: { kind: "dust", color: "#e8f2ff", count: 200, size: 0.05, speed: 2, wind: 0.7 },
+    ambient: "wind", clouds: true, sunDisc: "#f2f8ff", build: buildCircuit,
   },
 ];
 
