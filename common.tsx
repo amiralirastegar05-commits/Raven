@@ -78,6 +78,27 @@ export const Coin = ({ size = 18 }: { size?: number }) => (
   </svg>
 );
 
+/** filled violet gem, drawn rather than an emoji */
+export const Gem = ({ size = 18 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0">
+    <defs>
+      <linearGradient id="gemA" x1="0" y1="0" x2="0.4" y2="1">
+        <stop offset="0%" stopColor="#f3e8ff" />
+        <stop offset="42%" stopColor="#c084fc" />
+        <stop offset="100%" stopColor="#7c3aed" />
+      </linearGradient>
+      <linearGradient id="gemB" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#a855f7" />
+        <stop offset="100%" stopColor="#5b21b6" />
+      </linearGradient>
+    </defs>
+    <path d="M12 2.2l4.9 4.1L12 21.8 7.1 6.3z" fill="url(#gemA)" stroke="#ede9fe" strokeWidth="0.9" strokeLinejoin="round" />
+    <path d="M12 2.2l4.9 4.1H12z" fill="#ffffff" opacity="0.55" />
+    <path d="M7.1 6.3h9.8L12 21.8z" fill="url(#gemB)" opacity="0.45" />
+    <path d="M9.1 8.4L12 17.9l2.9-9.5" stroke="#f5f3ff" strokeWidth="0.6" opacity="0.5" fill="none" />
+  </svg>
+);
+
 /* ---------------------------- buttons ---------------------------- */
 const VARIANTS: Record<string, string> = {
   green: "bg-gradient-to-b from-[#4ade80] to-[#16a34a] border-[#0f6b2f] text-white",

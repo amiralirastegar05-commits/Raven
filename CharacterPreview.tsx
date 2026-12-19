@@ -5,7 +5,7 @@ import { Character } from "./character";
 import type { SkinDef } from "./skins";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean }) {
+export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<{ setSkin: (s: SkinDef) => void } | null>(null);
   const skinRef = useRef(skin);
@@ -49,7 +49,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.003;
     plat.add(disc, ring);
-    scene.add(plat);
+    if (platform) scene.add(plat);
 
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     camera.position.set(0, 1.2, 5.0);
