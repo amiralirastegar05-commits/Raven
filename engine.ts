@@ -7,7 +7,8 @@ import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
-import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
+import { addCoins, addXp, addStats, getSave, recordBest, type Settings, type Difficulty } from "./storage";
+import { submitRun } from "./cloud";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
@@ -2672,6 +2673,25 @@ export class Engine {
       // speed runs are scored by time, so only a finished lap counts
       if (this.objDone) recordBest(this.mode, this.cpT, true);
     } else recordBest(this.mode, measure);
+    // global board: one comparable run score per mode (speed runs are timed)
+    const runScore =
+      p.kills * 10 + p.headshots * 5 + (won ? 100 : 0) +
+      (this.mode === "zombie" || this.mode === "build" ? this.wave * 25 : 0) +
+      (this.mode === "br" && p.alive ? 50 : 0) +
+      (this.mode === "rescue" ? this.rescued * 40 : 0) +
+      (this.mode === "deliver" ? this.delivered * 40 : 0) +
+      (this.mode === "point" ? this.scoreMine * 25 : 0) +
+      (this.mode === "bounty" ? this.bountyKills * 30 : 0);
+    // personal bests only, posted in the background
+    const boardValue = this.mode === "speed" ? (this.objDone ? this.cpT : NaN) : runScore;
+    if (Number.isFinite(boardValue) && boardValue > 0) {
+      const save = getSave();
+      submitRun(
+        { mode: this.mode, value: boardValue, kills: p.kills, headshots: p.headshots, coins },
+        save.name,
+        save.skin
+      ).catch(() => {});
+    }
     this.earned += coins;
     this.xpEarned += xp;
     if (won) sfx.win();
