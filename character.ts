@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { drawFace, shade, type SkinDef } from "./skins";
+import { drawFace, drawFlag, shade, type SkinDef } from "./skins";
 
 /* ---------- shared caches ---------- */
 let noiseTex: THREE.CanvasTexture | null = null;
@@ -214,6 +214,18 @@ export class Character {
     this.head.add(hm);
     this.addHair(s);
     this.addGear(s);
+    if (s.flag) {
+      const cv = document.createElement("canvas");
+      cv.width = 30;
+      cv.height = 20;
+      const ctx = cv.getContext("2d")!;
+      drawFlag(ctx, 0, 0, 30, 20, s.flag);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.11), new THREE.MeshBasicMaterial({ map: tex }));
+      patch.position.set(-0.15, 0.5, -0.135);
+      this.upper.add(patch);
+    }
 
     // arms (holding the rifle)
     for (const side of [-1, 1]) {

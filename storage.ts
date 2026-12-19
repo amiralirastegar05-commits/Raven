@@ -8,7 +8,7 @@ export type Quality = "low" | "medium" | "high";
 /* on-screen control layout                                            */
 /* ------------------------------------------------------------------ */
 /** the buttons the player may drag around and resize */
-export type ControlId = "fire" | "aim" | "jump" | "nade";
+export type ControlId = "fire" | "aim" | "jump" | "nade" | "slide" | "prone";
 
 /** x/y are the centre of the button as a fraction of the screen (0..1) */
 export interface BtnBox {
@@ -19,16 +19,18 @@ export interface BtnBox {
 }
 
 /** reference diameter in px at controlScale = 1 */
-export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62 };
+export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58 };
 
 export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   fire: { en: "Fire", fa: "شلیک" },
   aim: { en: "Scope", fa: "زوم" },
   jump: { en: "Jump", fa: "پرش" },
   nade: { en: "Grenade", fa: "نارنجک" },
+  slide: { en: "Slide", fa: "سرخوردن" },
+  prone: { en: "Down", fa: "دراز کشیدن" },
 };
 
-export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade"];
+export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "prone"];
 
 /** right-handed defaults, mirrored for left-handed players */
 function baseLayout(s: Settings): Record<ControlId, BtnBox> {
@@ -38,6 +40,8 @@ function baseLayout(s: Settings): Record<ControlId, BtnBox> {
     aim: { x: mirror(0.69) + (s.padX || 0) / 100, y: 0.80 + (s.padY || 0) / 100, size: 0.68 },
     nade: { x: mirror(0.92) + (s.padX || 0) / 100, y: 0.56 + (s.padY || 0) / 100, size: 0.68 },
     jump: { x: mirror(0.91) + (s.padX || 0) / 100, y: 0.90 + (s.padY || 0) / 100, size: 0.78 },
+    slide: { x: mirror(0.78) + (s.padX || 0) / 100, y: 0.88 + (s.padY || 0) / 100, size: 0.66 },
+    prone: { x: mirror(0.63) + (s.padX || 0) / 100, y: 0.92 + (s.padY || 0) / 100, size: 0.6 },
   };
 }
 
@@ -54,7 +58,7 @@ export function controlLayout(s: Settings): Record<ControlId, BtnBox> {
   const out = {} as Record<ControlId, BtnBox>;
   for (const id of CONTROL_IDS) {
     const b = saved[id];
-    out[id] = b && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.size) ? clampBox({ x: b.x, y: b.y, size: b.size }) : base[id];
+    out[id] = clampBox(b && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.size) ? { x: b.x, y: b.y, size: b.size } : base[id]);
   }
   return out;
 }
@@ -86,6 +90,8 @@ export interface Settings {
   leftHanded: boolean;
   /** how fast the camera turns while scoped (0.4 - 1.8) */
   scopeSens: number;
+  /** tap scope once to stay zoomed instead of holding it */
+  aimToggle: boolean;
   /** free-form button placement from the layout editor (empty = defaults) */
   layout: Partial<Record<ControlId, BtnBox>>;
 }
@@ -116,6 +122,8 @@ export interface SaveData {
   weapon: string;
   /** sniper rifles owned by the player */
   weapons: string[];
+  /** upgrade tier per weapon id, 1..WEAPON_MAX_LEVEL */
+  weaponLevels: Record<string, number>;
   lang: Lang;
   /** true once the player picked a language manually */
   langSet: boolean;
@@ -146,6 +154,7 @@ function defaults(): SaveData {
     finishes: {},
     weapon: "awm",
     weapons: [...FREE_WEAPONS],
+    weaponLevels: {},
     lang: "en",
     langSet: false,
     relayUrl: "",
@@ -167,6 +176,7 @@ function defaults(): SaveData {
       padY: 0,
       leftHanded: false,
       scopeSens: 1,
+      aimToggle: false,
       layout: {},
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
@@ -195,6 +205,7 @@ function load(): SaveData {
       langSet: !!p.langSet,
       mode: p.mode === "tdm" ? "tdm" : "ffa",
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
+      weaponLevels: p.weaponLevels && typeof p.weaponLevels === "object" ? p.weaponLevels : {},
     };
   } catch {
     return d;
@@ -229,6 +240,34 @@ export function updateSettings(patch: Partial<Settings>) {
 /** settings only — coins, weapons, skins and stats are untouched */
 export function resetSettings() {
   updateSave({ settings: { ...defaults().settings } });
+}
+
+/* ---------------- weapon upgrades ---------------- */
+export const WEAPON_MAX_LEVEL = 5;
+/** price of going from level n to n+1 (index 0 = 1 -> 2) */
+export const UPGRADE_COST = [1200, 3000, 7000, 15000];
+
+export function weaponLevel(id: string): number {
+  const n = state.weaponLevels?.[id];
+  return Math.max(1, Math.min(WEAPON_MAX_LEVEL, Number.isFinite(n) ? (n as number) : 1));
+}
+
+export function upgradeCost(id: string): number {
+  const lv = weaponLevel(id);
+  return lv >= WEAPON_MAX_LEVEL ? 0 : UPGRADE_COST[lv - 1];
+}
+
+/** spend coins to raise a weapon one tier; returns true on success */
+export function upgradeWeapon(id: string): boolean {
+  const lv = weaponLevel(id);
+  if (lv >= WEAPON_MAX_LEVEL) return false;
+  const cost = UPGRADE_COST[lv - 1];
+  if (state.coins < cost) return false;
+  updateSave({
+    coins: state.coins - cost,
+    weaponLevels: { ...state.weaponLevels, [id]: lv + 1 },
+  });
+  return true;
 }
 
 /** save a hand-placed button layout (see LayoutEditor) */

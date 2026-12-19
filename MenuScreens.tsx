@@ -7,10 +7,11 @@ import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
 import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
+import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
-import { SKINS, bodyURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
+import { SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, unlockSkin, unlockWeapon, updateSave, updateSettings, useSave,
+  DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
 import { sfx } from "./audio";
@@ -80,6 +81,8 @@ export function sanitizeName(s: string) {
 /* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
+const NAME_COST = 500;
+
 export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean; onVolume?: (v: number) => void }) {
   const t = useT();
   const lang = useLang();
@@ -93,17 +96,35 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
     <div className="flex flex-col gap-2">
       {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
       {!compact && (
-        <Row label={t("set.username")} hint={t("set.usernameHint")}>
-          <input
-            value={name}
-            maxLength={16}
-            onChange={(e) => {
-              const v = sanitizeName(e.target.value);
-              setName(v);
-              if (v.length >= 3) updateSave({ name: v, nameSet: true });
-            }}
-            className="w-36 rounded-lg border-2 border-white/20 bg-black/50 px-2 py-1 text-sm font-extrabold text-white outline-none focus:border-[#ffb12e]"
-          />
+        <Row label={t("set.username")} hint={save.nameSet ? t("set.nameCostHint", { n: NAME_COST.toLocaleString() }) : t("set.usernameHint")}>
+          <div className="flex items-center gap-1.5">
+            <input
+              value={name}
+              maxLength={16}
+              onChange={(e) => setName(sanitizeName(e.target.value))}
+              className="w-32 rounded-lg border-2 border-white/20 bg-black/50 px-2 py-1 text-sm font-extrabold text-white outline-none focus:border-[#ffb12e]"
+            />
+            <Btn
+              variant={name.trim().length >= 3 ? "green" : "gray"}
+              silent
+              className="px-2 py-1 text-xs"
+              onClick={() => {
+                const v = name.trim();
+                if (v.length < 3) { sfx.error(); setResetS(false); return; }
+                const changed = v !== save.name;
+                const free = !save.nameSet;
+                if (changed && !free) {
+                  if (save.coins < NAME_COST) { sfx.error(); return; }
+                  updateSave({ coins: save.coins - NAME_COST, name: v });
+                } else {
+                  updateSave({ name: v, nameSet: true });
+                }
+                if (changed) sfx.buy(); else sfx.click();
+              }}
+            >
+              {t("shop.equip")}
+            </Btn>
+          </div>
         </Row>
       )}
       <Row label={t("set.language")} hint={t("set.languageHint")}>
@@ -118,6 +139,9 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       </Row>
       <Row label={t("set.scopeSens")} hint={t("set.scopeSensHint")}>
         <Slider value={s.scopeSens} min={0.4} max={1.8} step={0.1} onChange={(v) => updateSettings({ scopeSens: v })} />
+      </Row>
+      <Row label={t("set.aimToggle")} hint={t("set.aimToggleHint")}>
+        <Toggle on={s.aimToggle === true} onChange={(v) => updateSettings({ aimToggle: v })} />
       </Row>
       <Row label={t("set.volume")}>
         <Slider value={s.volume} min={0} max={1} step={0.1} onChange={(v) => { updateSettings({ volume: v }); sfx.setVolume(v); onVolume?.(v); }} />
@@ -454,26 +478,43 @@ function DailyGift() {
 }
 
 function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selected: boolean; owned: boolean; equipped: boolean; onClick: () => void }) {
-  const t = useT();
+  const lang = useLang();
   const url = useMemo(() => bodyURL(s), [s]);
+  const flag = useMemo(() => (s.flag ? flagURL(s.flag) : null), [s.flag]);
   const c = RARITY_COLOR[s.rarity];
+  const theme = s.theme ?? [c, "#0b1020"];
+  const name = lang === "fa" ? s.fa ?? s.name : s.name;
   return (
     <button
       type="button"
       onClick={() => { sfx.click(); onClick(); }}
-      className="btn-3d relative flex flex-col items-center rounded-2xl border-[3px] bg-[#111936] p-1.5 transition-all"
-      style={{ borderColor: selected ? c : "rgba(255,255,255,0.1)", boxShadow: selected ? `0 0 18px ${c}77` : "none", touchAction: "manipulation" }}
+      className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5 transition-all"
+      style={{
+        borderColor: selected ? c : "rgba(255,255,255,0.1)",
+        background: `linear-gradient(160deg, ${theme[0]}44, ${theme[1]}ee 70%)`,
+        boxShadow: selected ? `0 0 20px ${c}88` : "none",
+        touchAction: "manipulation",
+      }}
     >
-      <div className="relative flex h-[84px] w-full items-center justify-center rounded-xl" style={{ background: `radial-gradient(circle at 50% 70%, ${c}44, transparent 70%)` }}>
-        <img src={url} alt={s.name} draggable={false} className="pixel h-[78px] w-auto" style={{ filter: owned ? "none" : "brightness(0.35) saturate(0.6)" }} />
+      {flag && <img src={flag} alt="" draggable={false} className="absolute left-1.5 top-1.5 h-3 w-[18px] rounded-[2px] ring-1 ring-white/40" />}
+      {s.ability && (
+        <span
+          className="absolute right-1 top-1 rounded-full bg-black/60 px-1 text-[9px] font-black text-white/90"
+          title={s.ability === "slide" ? "Slide+" : "Steady"}
+        >
+          {s.ability === "slide" ? "⏩" : "🎯"}
+        </span>
+      )}
+      <div className="relative flex h-[88px] w-full items-center justify-center rounded-xl" style={{ background: `radial-gradient(circle at 50% 72%, ${theme[0]}66, transparent 72%)` }}>
+        <img src={url} alt={name} draggable={false} className="pixel h-[80px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" style={{ filter: owned ? "none" : "brightness(0.4) saturate(0.55)" }} />
         {!owned && (
           <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
         )}
         {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
       </div>
-      <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{s.name}</div>
+      <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{name}</div>
       <div className="flex h-5 items-center justify-center text-[12px] font-extrabold">
-        {owned ? <span className="text-[#86efac]">{equipped ? t("shop.equipped") : t("shop.owned")}</span> : (
+        {owned ? <span className="text-[#86efac]">✓</span> : (
           <span className="flex items-center gap-1 text-[#fde68a]"><Coin size={14} />{s.price.toLocaleString()}</span>
         )}
       </div>
@@ -495,9 +536,23 @@ function StatBar({ label, value, color }: { label: string; value: number; color:
   );
 }
 
+function LevelPips({ level, accent }: { level: number; accent: string }) {
+  return (
+    <span className="flex items-center gap-[3px]">
+      {Array.from({ length: WEAPON_MAX_LEVEL }).map((_, i) => (
+        <span
+          key={i}
+          className="block h-1.5 w-1.5 rounded-full"
+          style={{ background: i < level ? accent : "rgba(255,255,255,0.18)", boxShadow: i < level ? `0 0 5px ${accent}` : undefined }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function WeaponCard({
-  w, fa, selected, owned, equipped, onClick,
-}: { w: WeaponDef; fa: boolean; selected: boolean; owned: boolean; equipped: boolean; onClick: () => void }) {
+  w, fa, selected, owned, equipped, level, onClick,
+}: { w: WeaponDef; fa: boolean; selected: boolean; owned: boolean; equipped: boolean; level: number; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -510,8 +565,10 @@ function WeaponCard({
         touchAction: "manipulation",
       }}
     >
-      <div className="flex items-center gap-1.5">
-        <span className="text-xl leading-none">{w.icon}</span>
+      <div className="flex items-center justify-center rounded-lg bg-black/30 px-1 py-0.5" style={{ boxShadow: level >= 3 ? `inset 0 0 14px ${w.accent}44` : undefined }}>
+        <WeaponArt id={w.id} level={level} className="h-8 w-full" />
+      </div>
+      <div className="mt-1 flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-white">{fa ? w.fa : w.name}</span>
         {!owned && <IconLock size={13} className="shrink-0 text-white/40" />}
         {equipped && <IconCheck size={14} className="shrink-0 text-[#86efac]" />}
@@ -522,7 +579,7 @@ function WeaponCard({
         <span>🔍 {w.scopeFov}°</span>
       </div>
       <div className="mt-1 flex items-center justify-between gap-1">
-        <RarityTag rarity={w.rarity} />
+        <LevelPips level={level} accent={w.accent} />
         {owned ? (
           <span className="rounded bg-[#22c55e]/20 px-1.5 py-0.5 text-[10px] font-black text-[#86efac]">✓</span>
         ) : (
@@ -546,6 +603,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
   const owned = save.weapons.includes(w.id);
   const equipped = save.weapon === w.id;
   const st = weaponStats(w);
+  const lv = weaponLevel(w.id);
 
   const buy = () => {
     if (save.coins < w.price) {
@@ -568,7 +626,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
             className="flex flex-1 items-center justify-center rounded-xl"
             style={{ background: `radial-gradient(circle at 50% 45%, ${w.accent}33 0%, transparent 70%)` }}
           >
-            <span style={{ fontSize: "clamp(46px,14vh,96px)", filter: `drop-shadow(0 0 22px ${w.accent})` }}>{w.icon}</span>
+            <WeaponArt id={w.id} level={weaponLevel(w.id)} className="w-[86%] drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
           </div>
           <div className="text-center">
             <div className="flex items-center justify-center gap-1.5">
@@ -596,6 +654,38 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </Btn>
               )}
             </div>
+            {owned && (
+              <div className="mt-1.5 space-y-1 rounded-xl border border-white/10 bg-black/25 px-1.5 py-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-white/50">
+                    {t("weapons.level")} {lv}/{WEAPON_MAX_LEVEL}
+                  </span>
+                  <LevelPips level={lv} accent={w.accent} />
+                </div>
+                <div className="flex items-stretch gap-1">
+                  <div className="flex-1 overflow-hidden rounded-md bg-black/40">
+                    <div className="h-1.5 rounded-md transition-all" style={{ width: `${(lv / WEAPON_MAX_LEVEL) * 100}%`, background: w.accent }} />
+                  </div>
+                </div>
+                {lv >= WEAPON_MAX_LEVEL ? (
+                  <div className="rounded-lg bg-[#f59e0b]/20 py-1 text-center text-[11px] font-extrabold text-[#fde68a]">
+                    ★ {t("weapons.maxed")}
+                  </div>
+                ) : (
+                  <Btn
+                    variant={save.coins >= upgradeCost(w.id) ? "orange" : "gray"}
+                    silent
+                    className="flex w-full items-center justify-center gap-1 py-1 text-[12px]"
+                    onClick={() => {
+                      if (upgradeWeapon(w.id)) { sfx.buy(); setMsg(`${t("weapons.upgraded")} ${weaponLevel(w.id)}`); }
+                      else { sfx.error(); setMsg(t("shop.needCoins", { n: (upgradeCost(w.id) - save.coins).toLocaleString() })); }
+                    }}
+                  >
+                    ⬆ {t("weapons.upgrade")} <Coin size={12} /> {upgradeCost(w.id).toLocaleString()}
+                  </Btn>
+                )}
+              </div>
+            )}
             {owned && (
               <div className="mt-1.5">
                 <div className="mb-1 text-[10px] font-extrabold tracking-wide text-white/45">{t("weapons.finish")}</div>
@@ -630,6 +720,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 selected={x.id === sel}
                 owned={save.weapons.includes(x.id)}
                 equipped={save.weapon === x.id}
+                level={weaponLevel(x.id)}
                 onClick={() => { sfx.click(); setSel(x.id); setMsg(""); }}
               />
             ))}
@@ -643,14 +734,22 @@ export function WeaponScreen({ back }: { back: () => void }) {
 
 export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: () => void }) {
   const t = useT();
+  const lang = useLang();
+  const faName = lang === "fa";
   const save = useSave();
   const [sel, setSel] = useState(save.skin);
   const [msg, setMsg] = useState("");
   const skin = getSkin(sel);
   const owned = save.unlocked.includes(sel);
   const equipped = save.skin === sel;
+  // guest stars always come first, then the season roster
+  const featured = useMemo(
+    () => SKINS.filter((x) => x.featured).sort((a, b) => b.price - a.price),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [save.unlocked.length]
+  );
   const list = useMemo(() => {
-    const l = [...SKINS];
+    const l = SKINS.filter((x) => !x.featured);
     if (mode === "characters") l.sort((a, b) => Number(save.unlocked.includes(b.id)) - Number(save.unlocked.includes(a.id)) || a.price - b.price);
     else l.sort((a, b) => Number(save.unlocked.includes(a.id)) - Number(save.unlocked.includes(b.id)) || a.price - b.price);
     return l;
@@ -674,12 +773,18 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
     <ScreenFrame title={mode === "shop" ? t("nav.shop") : t("nav.characters")} onBack={back} right={mode === "shop" ? <DailyGift /> : undefined}>
       <div className="flex h-full gap-3">
         <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/0">
-          <CharacterPreview skin={skin} accent={RARITY_COLOR[skin.rarity]} className="min-h-0 flex-1" />
+          <CharacterPreview skin={skin} accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]} className="min-h-0 flex-1" />
           <div className="px-2 pb-2 text-center">
             <div className="flex items-center justify-center gap-1.5">
-              <span className="font-display text-lg leading-tight">{skin.name}</span>
+              <span className="font-display text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
               <RarityTag rarity={skin.rarity} />
             </div>
+            {skin.flag && <img src={flagURL(skin.flag)} alt="" className="mx-auto mt-1 h-3.5 w-6 rounded-[2px] ring-1 ring-white/30" />}
+            {(skin.faTag || skin.ability) && (
+              <div className="mt-1 text-[10px] font-bold leading-tight text-white/55">
+                {faName ? skin.faTag : skin.ability === "slide" ? "Longer slide" : skin.ability === "steady" ? "Steadier aim" : ""}
+              </div>
+            )}
             <div className="mt-1.5">
               {owned ? (
                 equipped ? (
@@ -697,6 +802,24 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
           </div>
         </div>
         <div className="scroll-y min-w-0 flex-1 pr-1">
+          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#fbbf24" }}>
+            ⭐ {t("shop.guests")}
+          </div>
+          <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
+            {featured.map((s) => (
+              <SkinCard
+                key={s.id}
+                s={s}
+                selected={s.id === sel}
+                owned={save.unlocked.includes(s.id)}
+                equipped={save.skin === s.id}
+                onClick={() => { setSel(s.id); setMsg(""); }}
+              />
+            ))}
+          </div>
+          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white/45">
+            🎖 {t("shop.season")}
+          </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
             {list.map((s) => (
               <SkinCard

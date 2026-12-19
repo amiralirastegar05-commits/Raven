@@ -172,7 +172,7 @@ function buildCity(b: MapBuilder) {
       b.deco(sx * 26.3, 2.7, sz * 13, 1.6, 0.2, 11, i % 2 ? "awn2" : "awn1");
       b.stairs(sx * 20.6, sz * 9.5, sx > 0 ? "px" : "nx", 3, 8, 0.5, 0.8, "concrete");
       // plaza clutter
-      car(b, sx * 13, sz * 12.5, "x", ["carR", "carB", "carY", "carW"][i]);
+      if (i === 0) car(b, sx * 13, sz * 12.5, "x", sx > 0 ? "carR" : "carB");
       b.box(sx * 17, 0.15, sz * 17.5, 3, 0.5, 0.8, "wood");
       b.box(sx * 17, 0.65, sz * 17.9, 3, 0.5, 0.2, "wood", { solid: false });
       b.box(sx * 10.5, 0.15, sz * 16.5, 0.7, 2.2, 0.7, "trunk");
@@ -185,13 +185,8 @@ function buildCity(b: MapBuilder) {
   }
   // street cars
   car(b, -16, -2.8, "x", "carR");
-  car(b, -24, 3.2, "x", "carB");
   car(b, 20, -3, "x", "carY");
-  car(b, 29, 3.4, "x", "carW");
-  car(b, -3, -18, "z", "carB");
-  car(b, 3.2, -27, "z", "carR");
   car(b, -3.2, 17, "z", "carW");
-  car(b, 3, 25, "z", "carY");
   // street lamps
   lamp(b, 6.2, -15, -1); lamp(b, -6.2, 15, 1); lamp(b, 6.2, 31, -1); lamp(b, -6.2, -31, 1);
   lamp(b, -15, 6.2, 1); lamp(b, 15, -6.2, -1); lamp(b, 31, -6.2, -1); lamp(b, -31, 6.2, 1);
