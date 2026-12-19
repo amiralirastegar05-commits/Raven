@@ -65,32 +65,31 @@ export function Splash({ onDone }: { onDone: () => void }) {
 
       {/* logo */}
       <div className="relative flex flex-col items-center gap-2 px-6">
-        <div className="flex items-end gap-1" style={{ animation: "logoDrop 0.6s cubic-bezier(.2,1.4,.4,1) both" }}>
-          <span className="font-display block h-6 w-6 rounded-md" style={{ background: "#38bdf8", boxShadow: "0 0 16px #38bdf8" }} />
-          <span className="font-display block h-9 w-9 rounded-md" style={{ background: "#fbbf24", boxShadow: "0 0 20px #fbbf24" }} />
-          <span className="font-display block h-6 w-6 rounded-md" style={{ background: "#34d399", boxShadow: "0 0 16px #34d399" }} />
-        </div>
-
         <div
-          className="font-display font-logo text-center leading-none"
+          className="font-display font-logo relative text-center leading-none"
           style={{
-            fontSize: "clamp(34px,12vh,84px)",
+            fontSize: "clamp(40px,14vh,104px)",
             color: "#ffb12e",
-            textShadow: "0 5px 0 #9a3d00, 0 0 40px rgba(255,150,30,.75)",
-            animation: "logoPop 0.75s cubic-bezier(.2,1.5,.35,1) 0.12s both",
+            textShadow: "0 6px 0 #9a3d00, 0 12px 26px rgba(0,0,0,.7), 0 0 46px rgba(255,150,30,.8)",
+            animation: "logoPop 0.9s cubic-bezier(.16,1,.3,1) both",
+            willChange: "transform, opacity",
           }}
         >
-          BLOCK STRIKE
+          RAVEN
+          <span
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+            style={{ background: "linear-gradient(105deg, transparent 38%, rgba(255,255,255,.75) 50%, transparent 62%)", animation: "logoShine 2.2s ease-in-out .9s both" }}
+          />
         </div>
 
         <div
           className="font-display tracking-[0.42em] text-[#7dd3fc]"
-          style={{ fontSize: "clamp(10px,2.8vh,16px)", animation: "logoFade 0.7s ease 0.65s both" }}
+          style={{ fontSize: "clamp(10px,2.8vh,16px)", animation: "logoFade 0.7s ease 0.55s both" }}
         >
           {t("app.tagline")}
         </div>
 
-        <div className="mt-3 h-1.5 w-44 overflow-hidden rounded-full bg-white/15" style={{ animation: "logoFade 0.5s ease 0.8s both" }}>
+        <div className="mt-3 h-1.5 w-44 overflow-hidden rounded-full bg-white/15" style={{ animation: "logoFade 0.5s ease 0.7s both" }}>
           <div className="h-full rounded-full bg-gradient-to-r from-[#38bdf8] via-[#fbbf24] to-[#34d399]" style={{ animation: "logoLoad 2.1s ease-in-out both" }} />
         </div>
       </div>
@@ -129,7 +128,7 @@ export function WarpTransition() {
             animation: "warpLogo 0.82s cubic-bezier(.3,.9,.3,1) both",
           }}
         >
-          BLOCK STRIKE
+          RAVEN
         </div>
       </div>
     </div>

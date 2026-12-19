@@ -181,7 +181,12 @@ export function ScreenFrame({ title, onBack, children, right }: { title: string;
         {right}
         <CoinChip />
       </div>
-      <div className="flex-1 min-h-0 relative safe-pad" style={{ paddingTop: 2 }}>{children}</div>
+      <div
+        className="flex-1 min-h-0 relative safe-pad scroll-y"
+        style={{ paddingTop: 2, paddingBottom: "clamp(12px, 3.4vh, 30px)", WebkitOverflowScrolling: "touch" }}
+      >
+        {children}
+      </div>
     </div>
   );
 }

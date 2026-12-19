@@ -380,6 +380,9 @@ export class Engine {
   fpsAcc = 0;
   fpsFrames = 0;
   fps = 60;
+  /** consecutive slow half-seconds before the renderer drops its resolution */
+  slowRuns = 0;
+  perfZoomedOut = false;
 
   // input
   joy = { x: 0, y: 0 };
@@ -1050,6 +1053,7 @@ export class Engine {
     this.fire.held = false;
     this.fire.zoomed = false;
     this.aimHeld = false;
+    this.jumpQueued = 0;
     sfx.click();
   }
 
@@ -1136,6 +1140,10 @@ export class Engine {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    if (typeof document !== "undefined" && document.hidden) {
+      this.last = performance.now();
+      return;
+    }
     const now = performance.now();
     let dt = (now - this.last) / 1000;
     this.last = now;
@@ -1147,6 +1155,18 @@ export class Engine {
       this.fps = Math.round(this.fpsFrames / this.fpsAcc);
       this.fpsAcc = 0;
       this.fpsFrames = 0;
+      // adaptive resolution: a phone that cannot hold ~45 fps renders at 1x
+      // no matter what preset was picked, which is the single biggest win
+      if (this.fps < 45) this.slowRuns++;
+      else if (this.fps > 56 && this.slowRuns > 0) this.slowRuns--;
+      if (!this.perfZoomedOut && this.slowRuns >= 4) {
+        this.perfZoomedOut = true;
+        this.renderer.setPixelRatio(1);
+      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 58) {
+        this.perfZoomedOut = false;
+        const q = this.cfg.settings.quality;
+        this.renderer.setPixelRatio(q === "low" ? 1 : q === "medium" ? 1.5 : 2);
+      }
     }
     if (!this.paused) this.update(dt);
     this.applyGrade();
@@ -1520,8 +1540,13 @@ export class Engine {
     if (this.danceT >= 0) {
       this.danceT += dt;
       const wantMove = Math.hypot(this.joy.x, this.joy.y) > 0.25;
-      if (this.danceT > 5.5 || wantMove || this.fire.held || this.jumpQueued > 0 || !p.alive) this.danceT = -1;
+      // a tap on the dance button must survive a sticky fire/joystick for a
+      // moment, otherwise the emote cancels on its very first frame
+      const committed = this.danceT > 0.45;
+      if (this.danceT > 5.5 || !p.alive || (committed && (wantMove || this.fire.held || this.jumpQueued > 0))) this.danceT = -1;
     }
+    // the emote camera is third person, so the body has to be there for it
+    if (this.player.char && this.danceT >= 0) this.player.char.root.visible = true;
 
     // --- camera ---
     this.recoilPitch *= Math.exp(-dt * 8);
@@ -2568,6 +2593,9 @@ export class Engine {
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
       if (f.alive) c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
+      // the emote swings the camera around the player: the body must never be
+      // culled by the spawn blink or a stale visibility flag while it plays
+      if (f.isPlayer && this.danceT >= 0) c.root.visible = true;
       const teamMode = isTeamMode(this.mode);
       const sameTeam = teamMode && f.team >= 0 && f.team === this.player.team;
       c.setTagStyle(f.isPlayer ? "self" : sameTeam ? "ally" : teamMode ? "enemy" : "self");

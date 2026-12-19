@@ -3,10 +3,14 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "./character";
 import type { SkinDef } from "./skins";
+import { LOW_END } from "./perf";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null }) {
+export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
+  /** stops the draw loop while something covers the preview (no stale frame lost) */
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const api = useRef<{ setSkin: (s: SkinDef) => void } | null>(null);
   const skinRef = useRef(skin);
   skinRef.current = skin;
@@ -21,11 +25,11 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     if (!el) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({ antialias: !LOW_END, alpha: true, powerPreference: "high-performance" });
     } catch {
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW_END ? 1 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -113,9 +117,19 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     let last = performance.now();
     let t = 0;
     let nextShot = 2.5;
+    // the mannequin never needs more than 30 fps on a weak phone, and it must
+    // stop drawing while it is scrolled away or the tab is in the background
+    let visible = true;
+    let lastDraw = 0;
+    const minStep = LOW_END ? 33 : 16;
+    const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; }, { threshold: 0.01 }) : null;
+    io?.observe(el);
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
+      if (document.hidden || !visible || pausedRef.current) { last = now; return; }
+      if (now - lastDraw < minStep) return;
+      lastDraw = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt;
@@ -144,6 +158,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
 
     return () => {
       cancelAnimationFrame(raf);
+      io?.disconnect();
       ro.disconnect();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);

@@ -256,16 +256,21 @@ export function WheelScreen({ back }: { back: () => void }) {
           {WHEEL.map((s, i) => {
             const a = i * step;
             return (
-              <span
+              <div
                 key={s.id}
-                className="pointer-events-none absolute origin-center"
-                style={{ transform: `rotate(${a}deg) translateY(-38%)`, inset: 0, display: "flex", alignItems: "flex-start", justifyContent: "center" }}
+                className="pointer-events-none absolute inset-2 rounded-full"
+                style={{ transform: `rotate(${angle + a}deg)` }}
               >
-                <span className="flex flex-col items-center" style={{ transform: `rotate(${-a}deg)` }}>
-                  <Icon name={s.icon} size={16} color="#0b1220" />
-                  <span className="font-display text-[9px] leading-none text-[#0b1220]">{s.amount}</span>
-                </span>
-              </span>
+                <div className="absolute left-1/2 top-[5%] flex -translate-x-1/2 flex-col items-center gap-[1px]">
+                  <Icon name={s.icon} size={15} color="#08111f" />
+                  <span
+                    className="font-display text-[clamp(8px,2.4vh,12px)] font-black leading-none text-[#08111f]"
+                    style={{ textShadow: "0 1px 0 rgba(255,255,255,.45)" }}
+                  >
+                    {s.amount}
+                  </span>
+                </div>
+              </div>
             );
           })}
           <button

@@ -266,31 +266,56 @@ export default function App() {
   return (
     <Stage>
       <div className="absolute inset-0 overflow-hidden bg-[#070b16] text-white" style={{ fontFamily: "var(--font-body)" }}>
-        {screen === "menu" && <MainMenu go={go} />}
-        {screen === "play" && <PlaySetupScreen back={toMenu} start={start} />}
-        {screen === "maps" && <MapSelectScreen back={toMenu} />}
-        {screen === "characters" && <SkinScreen mode="characters" back={toMenu} />}
-        {screen === "weapons" && <WeaponScreen back={toMenu} />}
-        {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
-        {screen === "settings" && <SettingsScreen back={toMenu} />}
-        {screen === "profile" && <ProfileScreen back={toMenu} />}
-        {screen === "board" && <Leaderboard back={toMenu} />}
-        {screen === "missions" && <MissionsScreen back={toMenu} />}
-        {screen === "wheel" && <WheelScreen back={toMenu} />}
-        {screen === "friends" && <FriendsScreen back={toMenu} />}
-        {screen === "account" && <AccountScreen back={toMenu} />}
-        {screen === "online" && (
-          <OnlineScreen
-            session={net}
-            onBack={toMenu}
-            onLeave={() => {
-              setJoinCode(null);
-              toMenu();
-            }}
-            onStarted={startNet}
-            initialCode={joinCode || undefined}
-            autoJoin={!!joinCode}
-          />
+        {/* the lobby stays on screen; every other page opens as a card on top of it */}
+        <div className={screen === "menu" || screen === "game" ? "absolute inset-0" : "pointer-events-none absolute inset-0"}>
+          {screen !== "game" && <MainMenu go={go} covered={screen !== "menu"} />}
+        </div>
+
+        {screen !== "menu" && screen !== "game" && (
+          <div className="absolute inset-0 z-40 flex items-stretch justify-center p-[clamp(6px,2.2vh,18px)] anim-fade">
+            <div className="absolute inset-0" style={{ background: "rgba(3,7,18,.62)" }} />
+            <div
+              className="relative h-full w-full overflow-hidden rounded-[20px] border border-white/15"
+              style={{ background: "#070b16", boxShadow: "0 26px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(120,160,255,.22), inset 0 1px 0 rgba(255,255,255,.16)" }}
+            >
+              {screen === "play" && <PlaySetupScreen back={toMenu} start={start} />}
+              {screen === "maps" && <MapSelectScreen back={toMenu} />}
+              {screen === "characters" && <SkinScreen mode="characters" back={toMenu} />}
+              {screen === "weapons" && <WeaponScreen back={toMenu} />}
+              {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
+              {screen === "settings" && <SettingsScreen back={toMenu} />}
+              {screen === "profile" && <ProfileScreen back={toMenu} />}
+              {screen === "board" && <Leaderboard back={toMenu} />}
+              {screen === "missions" && <MissionsScreen back={toMenu} />}
+              {screen === "wheel" && <WheelScreen back={toMenu} />}
+              {screen === "friends" && <FriendsScreen back={toMenu} />}
+              {screen === "account" && <AccountScreen back={toMenu} />}
+              {screen === "online" && (
+                <OnlineScreen
+                  session={net}
+                  onBack={toMenu}
+                  onLeave={() => {
+                    setJoinCode(null);
+                    toMenu();
+                  }}
+                  onStarted={startNet}
+                  initialCode={joinCode || undefined}
+                  autoJoin={!!joinCode}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {screen === "game" && (
+          <div key={matchKey} className="anim-spin-in absolute inset-0">
+            <GameScreen
+              onExit={exitGame}
+              onReplay={replay}
+              net={netMatch ? net : null}
+              match={netMatch}
+            />
+          </div>
         )}
         {screen !== "game" && invites[0] && (
           <InviteBanner
@@ -303,16 +328,6 @@ export default function App() {
             }}
             onSkip={() => dropInvite(invites[0].id)}
           />
-        )}
-        {screen === "game" && (
-          <div key={matchKey} className="anim-spin-in absolute inset-0">
-            <GameScreen
-              onExit={exitGame}
-              onReplay={replay}
-              net={netMatch ? net : null}
-              match={netMatch}
-            />
-          </div>
         )}
         {gift && (
           <div
