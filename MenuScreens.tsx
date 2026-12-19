@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { Icon } from "./icons";
 import homeBg from "./assets/home-bg.webp";
@@ -1000,19 +1000,29 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
   const [creators, setCreators] = useState(false);
   const [rank, setRank] = useState<number | null>(null);
   const [onlineFriends, setOnlineFriends] = useState<number | null>(null);
-  const taps = useRef({ n: 0, t: 0 });
-  // 5 quick taps on the coin chip reveal the hidden admin panel
-  const countTap = () => {
-    const now = Date.now();
-    if (now - taps.current.t > 1200) taps.current.n = 0;
-    taps.current.t = now;
-    taps.current.n += 1;
-    if (taps.current.n >= 5) {
-      taps.current.n = 0;
-      sfx.click();
+  /* ----------------------------- secret door ----------------------------- */
+  /** hold the logo for 1.6 s to open the developer panel (nothing on the HUD hints at it) */
+  const hold = useRef<number | null>(null);
+  const holdArm = () => {
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = window.setTimeout(() => {
+      hold.current = null;
+      try {
+        navigator.vibrate?.(35);
+      } catch {
+        /* no haptics */
+      }
+      sfx.buy();
       setAdmin(true);
+    }, 1600);
+  };
+  const holdDrop = () => {
+    if (hold.current) {
+      window.clearTimeout(hold.current);
+      hold.current = null;
     }
   };
+  useEffect(() => holdDrop, []);
   useEffect(() => {
     syncDay();
     let alive = true;
@@ -1159,7 +1169,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
       <div className="safe-pad absolute inset-0 flex flex-col">
         {/* ---------------- top bar ---------------- */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <div onPointerDown={countTap} className="select-none"><Currency kind="coin" value={save.coins} /></div>
+          <Currency kind="coin" value={save.coins} />
           <Currency kind="gem" value={save.gems} />
           <div className="flex-1" />
           <button
@@ -1250,7 +1260,15 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
 
           {/* brand + primary actions */}
           <div className="flex w-[36%] min-w-[186px] max-w-[330px] flex-col justify-center gap-[clamp(4px,1.7vh,11px)]">
-            <div className="relative text-center leading-[0.84]">
+            <div
+              className="relative select-none text-center leading-[0.84]"
+              onPointerDown={holdArm}
+              onPointerUp={holdDrop}
+              onPointerLeave={holdDrop}
+              onPointerCancel={holdDrop}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ touchAction: "manipulation", WebkitTouchCallout: "none" } as CSSProperties}
+            >
               <span className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 h-2 -translate-y-1/2" style={{ background: "linear-gradient(90deg, transparent, rgba(255,214,120,.55), transparent)", filter: "blur(3px)" }} />
               <div className="font-logo text-outline text-gold" style={{ fontSize: "clamp(21px,7.8vh,46px)" }}>BLOCK</div>
               <div className="font-logo text-outline -mt-1" style={{ fontSize: "clamp(19px,6.8vh,40px)", color: "#ff8a1f", textShadow: "0 3px 0 #7a2f00, 0 0 20px rgba(255,140,30,.55)" }}>STRIKE</div>

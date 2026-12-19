@@ -11,6 +11,7 @@ import { addCoins, addGems, getSave } from "./storage";
 import { claimGrants } from "./cloud";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
+import { Icon } from "./icons";
 import { NetSession, type MatchConfig } from "./net";
 import { setStageGeometry, toStageDelta } from "./stage";
 
@@ -147,14 +148,43 @@ export default function App() {
     document.body.setAttribute("data-lang", lang);
   }, [lang]);
 
-  /* admin gifts and the daily reset, once per boot */
-  useEffect(() => {
-    syncDay();
+  /* admin gifts land on boot, when the tab wakes up, after a match and every 90 s */
+  const [gift, setGift] = useState<{ coins: number; gems: number; id: number } | null>(null);
+  const drainGrants = useCallback(() => {
     void claimGrants().then((g) => {
+      if (!g.coins && !g.gems) return;
       if (g.coins) addCoins(g.coins);
       if (g.gems) addGems(g.gems);
+      setGift({ coins: g.coins, gems: g.gems, id: Date.now() });
     });
   }, []);
+
+  useEffect(() => {
+    syncDay();
+    drainGrants();
+    const wake = () => {
+      if (document.visibilityState === "visible") drainGrants();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", drainGrants);
+    const timer = window.setInterval(drainGrants, 90000);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("focus", drainGrants);
+      window.clearInterval(timer);
+    };
+  }, [drainGrants]);
+
+  /* a match just finished: collect anything the admin sent meanwhile */
+  useEffect(() => {
+    if (screen === "menu") drainGrants();
+  }, [screen, drainGrants]);
+
+  useEffect(() => {
+    if (!gift) return;
+    const id = window.setTimeout(() => setGift(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [gift]);
 
   /* unlock WebAudio on the first user gesture */
   useEffect(() => {
@@ -253,6 +283,20 @@ export default function App() {
               net={netMatch ? net : null}
               match={netMatch}
             />
+          </div>
+        )}
+        {gift && (
+          <div
+            key={gift.id}
+            className="glass anim-pop safe-pad pointer-events-none absolute inset-x-0 top-1 z-[80] mx-auto flex w-fit items-center gap-2 rounded-xl px-3 py-1.5"
+            style={{ borderColor: "#fbbf24aa" }}
+          >
+            <Icon name="gift" size={16} color="#ffd54f" />
+            <span className="text-[11px] font-black text-white">
+              {lang === "fa" ? "از طرف مدیر:" : "From the admin:"}
+              {gift.coins > 0 && <span className="ms-1 text-[#ffe27a]">{gift.coins.toLocaleString()} {lang === "fa" ? "سکه" : "coins"}</span>}
+              {gift.gems > 0 && <span className="ms-1 text-[#ddd6fe]">{gift.gems.toLocaleString()} {lang === "fa" ? "الماس" : "gems"}</span>}
+            </span>
           </div>
         )}
         {warp && <WarpTransition />}
