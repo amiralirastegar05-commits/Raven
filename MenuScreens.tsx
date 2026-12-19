@@ -9,6 +9,11 @@ import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
 import ModePicker from "./ModePicker";
 import { getMode } from "./modes";
+
+const gunName = (id: string, fa: boolean) => {
+  const w = getWeapon(id);
+  return fa && w.fa ? w.fa : w.name;
+};
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
@@ -424,11 +429,19 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             onChange={(v) => updateSave({ difficulty: v })}
           />
           <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
-          <Seg<string>
-            value={save.weapon}
-            options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: lang === "fa" ? w.fa : w.name }))}
-            onChange={(v) => updateSave({ weapon: v })}
-          />
+          {skin.gun ? (
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#fbbf24]/60 bg-[#fbbf24]/10 px-2 py-1">
+              <span className="text-[13px]">🔫</span>
+              <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-[#fde68a]">{gunName(skin.gun, lang === "fa")}</span>
+              <span className="shrink-0 rounded bg-black/40 px-1 text-[9px] font-black uppercase tracking-wide text-white/55">{t("setup.signature")}</span>
+            </div>
+          ) : (
+            <Seg<string>
+              value={save.weapon}
+              options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: lang === "fa" ? w.fa : w.name }))}
+              onChange={(v) => updateSave({ weapon: v })}
+            />
+          )}
         </div>
         </div>
         {/* the start button never scrolls away */}
@@ -507,6 +520,11 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
         {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
       </div>
       <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{name}</div>
+      {s.gun && (
+        <div className="mt-0.5 w-full truncate rounded bg-black/35 px-1 text-center text-[9px] font-bold text-white/70">
+          🔫 {gunName(s.gun, lang === "fa")}
+        </div>
+      )}
       <div className="flex h-5 items-center justify-center text-[12px] font-extrabold">
         {owned ? <span className="text-[#86efac]">✓</span> : (
           <span className="flex items-center gap-1 text-[#fde68a]"><Coin size={14} />{s.price.toLocaleString()}</span>

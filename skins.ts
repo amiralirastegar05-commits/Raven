@@ -1,3 +1,4 @@
+import type { WeaponId } from "./weapons";
 export type FaceType =
   | "smile" | "angry" | "visor" | "robot" | "zombie" | "cool" | "mask" | "pirate" | "king"
   | "spider" | "skull" | "grin" | "beard" | "whiskers" | "hockey" | "iron";
@@ -25,6 +26,8 @@ export interface SkinDef {
   flag?: "ir" | "gb" | "br" | "pt" | null;
   /** real in-match perk */
   ability?: Ability;
+  /** signature weapon: always equipped while this character is selected */
+  gun?: WeaponId;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
@@ -104,110 +107,128 @@ export const SKINS: SkinDef[] = [
   {
     // Lucía — redesigned: warm brown skin, long dark hair with a copper streak,
     // crimson jacket over a black top, ability = steadier aim
-    id: "lucia", name: "Lucía", fa: "لوسیا", faTag: "قهرمان اصلی · نشانه‌گیری آرام", price: 400, rarity: "Rare",
+    id: "lucia",
+    gun: "sidearm", name: "Lucía", fa: "لوسیا", faTag: "قهرمان اصلی · نشانه‌گیری آرام", price: 400, rarity: "Rare",
     theme: ["#f43f5e", "#4c0519"], ability: "steady",
     skin: "#d9a273", hair: "#1e1a26", hairStyle: "long", shirt: "#c81e3a", accent: "#fde68a", pants: "#2a2233", shoes: "#141019",
     face: "smile", faceColor: "#c81e3a", gear: ["headband"], gearColor: "#e11d48",
   },
   /* ---------------- guest stars (first row, premium) ---------------- */
   {
-    id: "ghostf", name: "Ghost", fa: "گوست", faTag: "سُرخوردن طولانی", price: 50000, rarity: "Legendary", featured: true,
+    id: "ghostf",
+    gun: "ghost", name: "Ghost", fa: "گوست", faTag: "سُرخوردن طولانی", price: 50000, rarity: "Legendary", featured: true,
     theme: ["#0ea5e9", "#0b1220"], ability: "slide",
     skin: "#e8e6e1", hair: "#15181d", hairStyle: "none", shirt: "#1b1f27", accent: "#0ea5e9", pants: "#232833", shoes: "#0b0d10",
     face: "skull", faceColor: "#e8e6e1", gear: ["helmet"], gearColor: "#1b1f27",
   },
   {
-    id: "legendir", name: "Iranian Legend", fa: "افسانه ایرانی", faTag: "پرچم ایران · نسخه ویژه", price: 120000, rarity: "Legendary", featured: true,
+    id: "legendir",
+    gun: "titan", name: "Iranian Legend", fa: "افسانه ایرانی", faTag: "پرچم ایران · نسخه ویژه", price: 120000, rarity: "Legendary", featured: true,
     theme: ["#22c55e", "#052e16"], flag: "ir", ability: "steady",
     skin: "#3a3f4a", hair: "#0b0d10", hairStyle: "none", shirt: "#12151b", accent: "#e11d48", pants: "#0f1218", shoes: "#05070a",
     face: "visor", faceColor: "#ef4444", gear: ["helmet", "cape"], gearColor: "#0b0d10",
   },
   {
-    id: "spidey", name: "Spider-Man", fa: "اسپایدرمن", faTag: "قهرمان محله", price: 75000, rarity: "Legendary", featured: true,
+    id: "spidey",
+    gun: "viper", name: "Spider-Man", fa: "اسپایدرمن", faTag: "قهرمان محله", price: 75000, rarity: "Legendary", featured: true,
     theme: ["#ef4444", "#1e3a8a"],
     skin: "#cf2f2f", hair: "#cf2f2f", hairStyle: "none", shirt: "#cf2f2f", accent: "#f8fafc", pants: "#1e3a8a", shoes: "#111827",
     face: "spider", faceColor: "#f8fafc", gear: [], gearColor: "#cf2f2f",
   },
   {
-    id: "ironman", name: "Iron Man", fa: "آیرون‌من", faTag: "زره طلایی", price: 95000, rarity: "Legendary", featured: true,
+    id: "ironman",
+    gun: "titan", name: "Iron Man", fa: "آیرون‌من", faTag: "زره طلایی", price: 95000, rarity: "Legendary", featured: true,
     theme: ["#f59e0b", "#7c2d12"],
     skin: "#d4a017", hair: "#b8860b", hairStyle: "none", shirt: "#b91c1c", accent: "#fde68a", pants: "#b91c1c", shoes: "#7f1d1d",
     face: "iron", faceColor: "#fde68a", gear: [], gearColor: "#f59e0b",
   },
   {
-    id: "chief", name: "Master Chief", fa: "مستر چیف", faTag: "زره اسپارتان", price: 70000, rarity: "Legendary", featured: true,
+    id: "chief",
+    gun: "heavy", name: "Master Chief", fa: "مستر چیف", faTag: "زره اسپارتان", price: 70000, rarity: "Legendary", featured: true,
     theme: ["#65a30d", "#1a2e05"],
     skin: "#8ea36a", hair: "#4d6b2f", hairStyle: "none", shirt: "#4d6b2f", accent: "#d9f99d", pants: "#3f5525", shoes: "#26331a",
     face: "visor", faceColor: "#fbbf24", gear: ["helmet", "backpack"], gearColor: "#4d6b2f",
   },
   {
-    id: "wick", name: "John Wick", fa: "جان ویک", faTag: "کت‌وشلوار · بیباک", price: 60000, rarity: "Legendary", featured: true,
+    id: "wick",
+    gun: "nova", name: "John Wick", fa: "جان ویک", faTag: "کت‌وشلوار · بیباک", price: 60000, rarity: "Legendary", featured: true,
     theme: ["#64748b", "#0f172a"],
     skin: "#e9c3a0", hair: "#1c1917", hairStyle: "short", shirt: "#1f2937", accent: "#94a3b8", pants: "#111827", shoes: "#0b0f19",
     face: "beard", faceColor: "#1c1917", gear: [], gearColor: "#111827",
   },
   {
-    id: "kratos", name: "Kratos", fa: "کریتوس", faTag: "خشم اسپارتان", price: 65000, rarity: "Legendary", featured: true,
+    id: "kratos",
+    gun: "breacher", name: "Kratos", fa: "کریتوس", faTag: "خشم اسپارتان", price: 65000, rarity: "Legendary", featured: true,
     theme: ["#dc2626", "#450a0a"],
     skin: "#e8ddd2", hair: "#f1f5f9", hairStyle: "short", shirt: "#6b7280", accent: "#dc2626", pants: "#3f3f46", shoes: "#27272a",
     face: "beard", faceColor: "#e11d48", gear: [], gearColor: "#dc2626",
   },
   {
-    id: "joker", name: "Joker", fa: "جوکر", faTag: "لبخند همیشگی", price: 60000, rarity: "Legendary", featured: true,
+    id: "joker",
+    gun: "sidearm", name: "Joker", fa: "جوکر", faTag: "لبخند همیشگی", price: 60000, rarity: "Legendary", featured: true,
     theme: ["#a855f7", "#2e1065"],
     skin: "#f5f0ea", hair: "#22c55e", hairStyle: "spiky", shirt: "#7c3aed", accent: "#22c55e", pants: "#4c1d95", shoes: "#1e1b4b",
     face: "grin", faceColor: "#a855f7", gear: [], gearColor: "#22c55e",
   },
   {
-    id: "scorpion", name: "Scorpion", fa: "اسکورپیون", faTag: "نینجای زرد", price: 58000, rarity: "Legendary", featured: true,
+    id: "scorpion",
+    gun: "rail", name: "Scorpion", fa: "اسکورپیون", faTag: "نینجای زرد", price: 58000, rarity: "Legendary", featured: true,
     theme: ["#eab308", "#422006"],
     skin: "#e8cfa0", hair: "#eab308", hairStyle: "hood", shirt: "#eab308", accent: "#111827", pants: "#111827", shoes: "#0b0d10",
     face: "mask", faceColor: "#111827", gear: ["headband"], gearColor: "#facc15",
   },
   {
-    id: "naruto", name: "Naruto", fa: "ناروتو", faTag: "نینجای نارنجی", price: 55000, rarity: "Legendary", featured: true,
+    id: "naruto",
+    gun: "viper", name: "Naruto", fa: "ناروتو", faTag: "نینجای نارنجی", price: 55000, rarity: "Legendary", featured: true,
     theme: ["#f97316", "#431407"],
     skin: "#f6c99a", hair: "#facc15", hairStyle: "spiky", shirt: "#f97316", accent: "#1e3a8a", pants: "#f97316", shoes: "#1e3a8a",
     face: "whiskers", faceColor: "#f97316", gear: ["headband"], gearColor: "#1e3a8a",
   },
   {
-    id: "tracker", name: "Urban Tracker", fa: "ردیاب شهری", faTag: "پرچم ایران · تک‌تیرانداز", price: 55000, rarity: "Legendary", featured: true,
+    id: "tracker",
+    gun: "awm", name: "Urban Tracker", fa: "ردیاب شهری", faTag: "پرچم ایران · تک‌تیرانداز", price: 55000, rarity: "Legendary", featured: true,
     theme: ["#ec4899", "#500724"], flag: "ir", ability: "steady",
     skin: "#efc9a4", hair: "#8b5a2b", hairStyle: "long", shirt: "#111318", accent: "#ec4899", pants: "#0d0f14", shoes: "#05070a",
     face: "cool", faceColor: "#ec4899", gear: ["cap"], gearColor: "#111318",
   },
   {
-    id: "cj", name: "CJ", fa: "سی‌جی", faTag: "خیابان‌های لس‌سانتوس", price: 45000, rarity: "Epic", featured: true,
+    id: "cj",
+    gun: "heavy", name: "CJ", fa: "سی‌جی", faTag: "خیابان‌های لس‌سانتوس", price: 45000, rarity: "Epic", featured: true,
     theme: ["#22c55e", "#0f2f18"],
     skin: "#8a5a3b", hair: "#141310", hairStyle: "short", shirt: "#e5e7eb", accent: "#1e3a8a", pants: "#1d4ed8", shoes: "#e5e7eb",
     face: "angry", faceColor: "#8a5a3b", gear: [], gearColor: "#1e3a8a",
   },
   {
-    id: "jason", name: "Jason", fa: "جیسون", faTag: "ماسک هاکی", price: 48000, rarity: "Epic", featured: true,
+    id: "jason",
+    gun: "breacher", name: "Jason", fa: "جیسون", faTag: "ماسک هاکی", price: 48000, rarity: "Epic", featured: true,
     theme: ["#64748b", "#0b1220"],
     skin: "#c9c6bf", hair: "#2b2b2b", hairStyle: "none", shirt: "#3f4a3a", accent: "#8f8b82", pants: "#2f3a2c", shoes: "#1b1f1a",
     face: "hockey", faceColor: "#14161b", gear: [], gearColor: "#3f4a3a",
   },
   {
-    id: "marsh", name: "Marshmello", fa: "مارشملو", faTag: "دی‌جی نقاب‌دار", price: 45000, rarity: "Epic", featured: true,
+    id: "marsh",
+    gun: "nova", name: "Marshmello", fa: "مارشملو", faTag: "دی‌جی نقاب‌دار", price: 45000, rarity: "Epic", featured: true,
     theme: ["#f8fafc", "#334155"],
     skin: "#f8fafc", hair: "#f8fafc", hairStyle: "none", shirt: "#f1f5f9", accent: "#0f172a", pants: "#e2e8f0", shoes: "#94a3b8",
     face: "grin", faceColor: "#0f172a", gear: ["helmet"], gearColor: "#f1f5f9",
   },
   {
-    id: "pishro", name: "Reza Pishro", fa: "رضا پیشرو", faTag: "رپ فارسی", price: 42000, rarity: "Epic", featured: true,
+    id: "pishro",
+    gun: "viper", name: "Reza Pishro", fa: "رضا پیشرو", faTag: "رپ فارسی", price: 42000, rarity: "Epic", featured: true,
     theme: ["#facc15", "#1c1917"], flag: "ir",
     skin: "#d9a273", hair: "#141210", hairStyle: "short", shirt: "#14161b", accent: "#facc15", pants: "#1f232b", shoes: "#e5e7eb",
     face: "beard", faceColor: "#141210", gear: ["cap"], gearColor: "#14161b",
   },
   {
-    id: "ronaldo", name: "CR7", fa: "رونالدو", faTag: "شماره ۷", price: 50000, rarity: "Legendary", featured: true,
+    id: "ronaldo",
+    gun: "rail", name: "CR7", fa: "رونالدو", faTag: "شماره ۷", price: 50000, rarity: "Legendary", featured: true,
     theme: ["#16a34a", "#7f1d1d"], flag: "pt",
     skin: "#e0ab7e", hair: "#1c1917", hairStyle: "short", shirt: "#dc2626", accent: "#16a34a", pants: "#15803d", shoes: "#f8fafc",
     face: "smile", faceColor: "#dc2626", gear: [], gearColor: "#16a34a",
   },
   {
-    id: "messi", name: "Messi", fa: "مسی", faTag: "شماره ۱۰", price: 50000, rarity: "Legendary", featured: true,
+    id: "messi",
+    gun: "nova", name: "Messi", fa: "مسی", faTag: "شماره ۱۰", price: 50000, rarity: "Legendary", featured: true,
     theme: ["#1d4ed8", "#7f1d1d"], flag: "br",
     skin: "#dfae83", hair: "#221a14", hairStyle: "short", shirt: "#1d4ed8", accent: "#dc2626", pants: "#1e40af", shoes: "#f8fafc",
     face: "beard", faceColor: "#221a14", gear: [], gearColor: "#dc2626",

@@ -319,6 +319,21 @@ const ActionButtons = memo(function ActionButtons({
         <div className={`absolute inset-0 rounded-full border-[3px] ${proneOn ? "border-[#c4b5fd] bg-[#7c3aed]/60" : "border-[#c4b5fd]/55 bg-black/45"}`} />
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("prone") * 0.42 }}>🛌</div>
       </div>
+      {/* DANCE — signature emote for the selected character */}
+      <div
+        className="pointer-events-auto absolute z-20 select-none"
+        style={box("dance")}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          sfx.resume();
+          engineRef.current?.dance();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="absolute inset-0 rounded-full border-[3px] border-[#f472b6]/60 bg-black/45" />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("dance") * 0.42 }}>💃</div>
+      </div>
     </div>
   );
 });
@@ -817,6 +832,9 @@ export default function GameScreen({
       if (cancelled || !hostRef.current) return;
       try {
         const s = getSave();
+        const cos = getSkin(s.skin);
+        // guest characters always carry their signature weapon
+        const gun = cos.gun ?? s.weapon;
         engine = new Engine({
           container: hostRef.current,
           map: getMap(mapIdRef.current),
@@ -826,9 +844,9 @@ export default function GameScreen({
           difficulty: s.difficulty,
           botCount: s.botCount,
           settings: s.settings,
-          weapon: s.weapon,
-          finish: s.finishes?.[s.weapon],
-          weaponLevel: s.weaponLevels?.[s.weapon] ?? 1,
+          weapon: gun,
+          finish: s.finishes?.[gun],
+          weaponLevel: s.weaponLevels?.[gun] ?? 1,
           mode: match?.mode ?? s.mode,
           team: match ? Math.max(0, match.players.findIndex((p) => p.id === net?.selfId)) % 2 : 0,
           cb,

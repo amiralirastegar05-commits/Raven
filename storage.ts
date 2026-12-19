@@ -8,7 +8,7 @@ export type Quality = "low" | "medium" | "high";
 /* on-screen control layout                                            */
 /* ------------------------------------------------------------------ */
 /** the buttons the player may drag around and resize */
-export type ControlId = "fire" | "aim" | "jump" | "nade" | "slide" | "prone";
+export type ControlId = "fire" | "aim" | "jump" | "nade" | "slide" | "prone" | "dance";
 
 /** x/y are the centre of the button as a fraction of the screen (0..1) */
 export interface BtnBox {
@@ -19,7 +19,7 @@ export interface BtnBox {
 }
 
 /** reference diameter in px at controlScale = 1 */
-export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58 };
+export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58, dance: 54 };
 
 export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   fire: { en: "Fire", fa: "شلیک" },
@@ -28,9 +28,10 @@ export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   nade: { en: "Grenade", fa: "نارنجک" },
   slide: { en: "Slide", fa: "سرخوردن" },
   prone: { en: "Down", fa: "دراز کشیدن" },
+  dance: { en: "Dance", fa: "رقص" },
 };
 
-export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "prone"];
+export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "prone", "dance"];
 
 /** right-handed defaults, mirrored for left-handed players */
 function baseLayout(s: Settings): Record<ControlId, BtnBox> {
@@ -42,6 +43,7 @@ function baseLayout(s: Settings): Record<ControlId, BtnBox> {
     jump: { x: mirror(0.91) + (s.padX || 0) / 100, y: 0.90 + (s.padY || 0) / 100, size: 0.78 },
     slide: { x: mirror(0.78) + (s.padX || 0) / 100, y: 0.88 + (s.padY || 0) / 100, size: 0.66 },
     prone: { x: mirror(0.63) + (s.padX || 0) / 100, y: 0.92 + (s.padY || 0) / 100, size: 0.6 },
+    dance: { x: mirror(0.92) + (s.padX || 0) / 100, y: 0.40 + (s.padY || 0) / 100, size: 0.7 },
   };
 }
 

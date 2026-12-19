@@ -295,6 +295,8 @@ export class Engine {
   slideCd = 0;
   /** lying flat on the floor */
   prone = false;
+  /** seconds into the signature dance emote, -1 when not dancing */
+  danceT = -1;
   /** 0 = standing, 1 = fully down (smoothed) */
   crouch = 0;
   /* ---- mode state ---- */
@@ -711,6 +713,7 @@ export class Engine {
       this.slideT = 0;
       this.slideCd = 0;
       this.crouch = 0;
+      this.danceT = -1;
     }
     if (f.char) {
       f.char.root.visible = true;
@@ -802,6 +805,18 @@ export class Engine {
     sfx.click();
   }
 
+  /** signature dance: third-person emote, cancelled as soon as you move or shoot */
+  dance() {
+    if (!this.canAct) return;
+    this.danceT = 0;
+    this.prone = false;
+    this.slideT = 0;
+    this.fire.held = false;
+    this.fire.zoomed = false;
+    this.aimHeld = false;
+    sfx.click();
+  }
+
   /** lob a grenade where the camera points */
   throwGrenade() {
     if (!this.canAct || this.nadeCount <= 0 || this.nadeCd > 0) return;
@@ -845,6 +860,7 @@ export class Engine {
       case "ShiftLeft": case "ShiftRight": this.keys.shift = true; break;
       case "Space": this.jump(); break;
       case "KeyG": this.throwGrenade(); break;
+      case "KeyB": this.dance(); break;
       default: return;
     }
     e.preventDefault();
@@ -1252,6 +1268,13 @@ export class Engine {
     // health regen
     if (p.alive && this.time - p.lastHurt > 4.5 && p.health < 100) p.health = Math.min(100, p.health + 14 * dt);
 
+    // --- emote ---
+    if (this.danceT >= 0) {
+      this.danceT += dt;
+      const wantMove = Math.hypot(this.joy.x, this.joy.y) > 0.25;
+      if (this.danceT > 5.5 || wantMove || this.fire.held || this.jumpQueued > 0 || !p.alive) this.danceT = -1;
+    }
+
     // --- camera ---
     this.recoilPitch *= Math.exp(-dt * 8);
     this.slideT = Math.max(0, this.slideT - dt);
@@ -1269,13 +1292,21 @@ export class Engine {
     const bobAmp = p.alive && p.onGround ? Math.min(1, hs / 5) * (1 - this.scopeT) : 0;
     const bobY = Math.sin(this.bobPhase * 2) * 0.035 * bobAmp;
     const bobX = Math.cos(this.bobPhase) * 0.018 * bobAmp;
-    cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
-    cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
+    if (this.danceT >= 0) {
+      // orbit shot around the dancing character
+      const ang = p.yaw + Math.PI + Math.sin(this.danceT * 0.55) * 0.6;
+      const dist = 3.4 + Math.sin(this.danceT * 1.1) * 0.2;
+      cam.position.set(p.pos.x + Math.sin(ang) * dist, p.pos.y + 1.85 + Math.sin(this.danceT * 2) * 0.1, p.pos.z + Math.cos(ang) * dist);
+      cam.lookAt(p.pos.x, p.pos.y + 1.02, p.pos.z);
+    } else {
+      cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
+      cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
+    }
 
     // --- viewmodel ---
     this.vmRecoil = Math.max(0, this.vmRecoil - dt * 5);
     const vm = this.vm;
-    vm.group.visible = p.alive && this.scopeT < 0.35;
+    vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0;
     vm.group.position.set(this.swayX + bobX * 1.5, this.swayY + bobY * 1.2 - ease * 0.14, 0);
     vm.gun.position.z = -0.3 + this.vmRecoil * 0.09;
     vm.gun.rotation.x = this.vmRecoil * 0.1;
@@ -1599,6 +1630,7 @@ export class Engine {
       this.fire.pending = false;
       this.aimHeld = false;
       sfx.die();
+      this.danceT = -1;
       this.cb.onDeath({
         killer: killer.name, killerSkin: killer.skin.id, head,
         kills: victim.kills, deaths: victim.deaths, lostStreak, earned: this.earned,
@@ -2017,7 +2049,10 @@ export class Engine {
       c.root.rotation.y = f.yaw;
       const hs = Math.hypot(f.vel.x, f.vel.z);
       const fwd = -Math.sin(f.yaw) * f.vel.x - Math.cos(f.yaw) * f.vel.z;
-      c.update(dt, { speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time });
+      c.update(dt, {
+        speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
+        dance: f.isPlayer ? this.danceT : -1,
+      });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
       if (f.alive) c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
