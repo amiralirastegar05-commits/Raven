@@ -331,6 +331,62 @@ export async function removeFriend(name: string): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* friend chat — every message self-destructs after 24 hours            */
+/* ------------------------------------------------------------------ */
+export interface ChatMsg {
+  id: number;
+  body: string;
+  mine: boolean;
+  at: string;
+}
+
+export interface ChatPing {
+  unread: number;
+  last: string;
+  at: string | null;
+}
+
+export async function chatSend(withName: string, body: string): Promise<{ ok: boolean; reason?: string }> {
+  await joinCloudSafe();
+  try {
+    return await rpc<{ ok: boolean; reason?: string }>("raven_chat_send", {
+      p_key: playerKey(),
+      p_with: withName,
+      p_body: body.slice(0, 300),
+    });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export async function chatList(withName: string): Promise<ChatMsg[]> {
+  try {
+    const rows = await rpc<ChatMsg[]>("raven_chat_list", { p_key: playerKey(), p_with: withName });
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+/** server-side purge of everything older than 24 hours */
+export async function chatWipe(): Promise<void> {
+  try {
+    await rpc("raven_chat_wipe", {}, 6000);
+  } catch {
+    /* offline is fine, the next call will clean up */
+  }
+}
+
+export async function chatInbox(): Promise<Record<string, ChatPing>> {
+  try {
+    const out = await rpc<Record<string, ChatPing>>("raven_chat_inbox", { p_key: playerKey() });
+    return out && typeof out === "object" ? out : {};
+  } catch {
+    return {};
+  }
+}
+
 export type BoardPeriod = "day" | "week" | "month" | "year" | "all";
 
 export async function fetchPeriodBoard(mode: string, period: BoardPeriod, limit = 25): Promise<BoardRow[]> {
