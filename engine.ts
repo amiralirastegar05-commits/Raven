@@ -7,13 +7,13 @@ import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
-import { addCoins, addXp, addStats, type Settings, type Difficulty } from "./storage";
+import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
 import { getWeapon, type WeaponDef } from "./weapons";
 import { blastDamage, soakArmor } from "./combat";
 import { applyFinish } from "./finishes";
 import { TEAM_SCORE_LIMIT, teamOf } from "./teams";
-import { asMode, isLastStand, type MatchMode } from "./modes";
+import { asMode, isHorde, isLastStand, isTeamMode, type MatchMode } from "./modes";
 
 /* ------------------------------------------------------------------ */
 /* public types                                                        */
@@ -93,6 +93,10 @@ export interface ModeMeta {
   safe: boolean;
   bounty: string;
   bountyKills: number;
+  /** one short objective line for the HUD chip (already symbol driven) */
+  obj: string;
+  /** 0..1 objective progress: plant, repair, checkpoints, capture */
+  pct: number;
 }
 
 export interface MatchResult {
@@ -314,6 +318,44 @@ export class Engine {
   bounty: Fighter | null = null;
   bountyKills = 0;
   private modeObjs: THREE.Object3D[] = [];
+  /* ---- objective state (bomb / rescue / speed / build / deliver / story) ---- */
+  /** target bomb site centre + radius */
+  private site = { x: 0, z: 0, r: 4.6, label: "A" };
+  bombPlanted = false;
+  /** seconds left on the fuse once planted */
+  bombFuse = 0;
+  private plantT = 0;
+  private defuseT = 0;
+  /** rescue: how many downed people are back up, and the current one */
+  rescued = 0;
+  private rescueSpot: { x: number; z: number; objs: THREE.Object3D[] } = { x: 0, z: 0, objs: [] };
+  private rescueT = 0;
+  /** speed run: checkpoint index + clock */
+  cpIdx = 0;
+  cpTotal = 5;
+  private cpT = 0;
+  private cpPts: { x: number; z: number }[] = [];
+  /** build & defend: reactor health + salvage */
+  coreHp = 100;
+  core = { x: 0, z: 0 };
+  private coreMesh: THREE.Mesh | null = null;
+  private coreBeam: THREE.Mesh | null = null;
+  private repairT = 0;
+  materials = 0;
+  /** delivery: carrying the package, how many made it home, package world position */
+  carrying = false;
+  delivered = 0;
+  private packPos = new THREE.Vector3();
+  private packMesh: THREE.Mesh | null = null;
+  private packBeam: THREE.Mesh | null = null;
+  private home = { x: 0, z: 0, r: 5.5 };
+  /** story: mission index + timers */
+  storyStep = 0;
+  storyKills = 0;
+  private storyT = 0;
+  private storyGoal = { x: 0, z: 0 };
+  /** set once the mode objective has been completed (used for the victory check) */
+  objDone = false;
   weapon: WeaponDef = getWeapon("awm");
   freePoints: { x: number; y: number; z: number }[] = [];
 
@@ -454,11 +496,12 @@ export class Engine {
 
     // fighters
     this.player = new Fighter("player", cfg.name, cfg.skin, true);
-    this.player.team = this.mode === "tdm" ? (cfg.team === 1 ? 1 : 0) : -1;
+    this.player.team = isTeamMode(this.mode) ? (cfg.team === 1 ? 1 : 0) : -1;
     this.fighters.push(this.player);
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
-    const nBots = cfg.net ? 0 : clamp(cfg.botCount, 3, 9);
+    // a duel is exactly one rival; every other solo mode fills the lobby
+    const nBots = cfg.net ? 0 : this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
     let netIndex = 0;
     const remoteSkins: Fighter[] = [];
     const shuffled = [...skins].sort(() => Math.random() - 0.5);
@@ -467,7 +510,7 @@ export class Engine {
         const skin = SKINS.find((sk) => sk.id === other.skin) || shuffled[netIndex++ % shuffled.length];
         const f = new Fighter(other.id, other.name, skin, false);
         f.remoteId = other.id;
-        f.team = this.mode === "tdm" ? (other.team === 1 ? 1 : 0) : -1;
+        f.team = isTeamMode(this.mode) ? (other.team === 1 ? 1 : 0) : -1;
         f.char = new Character(skin, other.name, q !== "low");
         f.char.root.visible = false;
         this.scene.add(f.char.root);
@@ -478,10 +521,10 @@ export class Engine {
     }
     for (let i = 0; i < nBots; i++) {
       // zombie waves dress the whole bot roster up as the undead
-      const skin = this.mode === "zombie" ? getSkin("zombie") : shuffled[i % shuffled.length];
+      const skin = isHorde(this.mode) ? getSkin("zombie") : shuffled[i % shuffled.length];
       const f = new Fighter("bot" + i, names[i % names.length], skin, false);
       // team deathmatch splits everybody evenly: player is blue, bots alternate
-      f.team = this.mode === "tdm" ? (i % 2 === 0 ? 1 : 0) : -1;
+      f.team = isTeamMode(this.mode) ? (i % 2 === 0 ? 1 : 0) : -1;
       f.char = new Character(skin, f.name, q !== "low");
       f.char.root.visible = false;
       this.scene.add(f.char.root);
@@ -492,7 +535,7 @@ export class Engine {
       };
       this.fighters.push(f);
     }
-    if (this.mode === "tdm") for (const f of this.fighters) this.addTeamRing(f);
+    if (isTeamMode(this.mode)) for (const f of this.fighters) this.addTeamRing(f);
     this.setupMode();
     for (const f of this.fighters) this.spawn(f, true);
     this.player.protectUntil = 0;
@@ -583,6 +626,82 @@ export class Engine {
   }
 
 
+  /* ---- objective helpers -------------------------------------------- */
+
+  /** nearest walkable point to (x,z) */
+  private snap(x: number, z: number) {
+    let best = this.freePoints[0] ?? { x, y: 0, z };
+    let bd = Infinity;
+    for (const p of this.freePoints) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** a random walkable point at least `min` metres from the player */
+  private farPoint(min = 12) {
+    const pts = this.freePoints;
+    for (let i = 0; i < 60; i++) {
+      const c = pts[Math.floor(Math.random() * pts.length)];
+      if (Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) > min) return c;
+    }
+    return pts[Math.floor(Math.random() * pts.length)];
+  }
+
+  /** flat ring on the floor */
+  private ring(x: number, z: number, r: number, color: string, opacity = 0.75) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(r - 0.28, r, 44),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.06, z);
+    this.scene.add(m);
+    this.modeObjs.push(m);
+    return m;
+  }
+
+  /** thin pillar of light over a point */
+  private beacon(x: number, z: number, r: number, h: number, color: string) {
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(r, r, h, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
+    );
+    m.position.set(x, h / 2, z);
+    this.scene.add(m);
+    this.modeObjs.push(m);
+    return m;
+  }
+
+  /** a body on the floor for search & rescue */
+  private downedProp(x: number, z: number) {
+    const g = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: "#3b5ba5", roughness: 0.8 });
+    const dark = new THREE.MeshStandardMaterial({ color: "#20293c", roughness: 0.9 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: "#e6c3a1", roughness: 0.85 });
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, px: number, py: number, pz: number, rx = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.rotation.set(rx, 0, rz);
+      m.castShadow = true;
+      g.add(m);
+    };
+    add(new THREE.BoxGeometry(0.5, 0.34, 1.0), suit, 0, 0.19, 0);
+    add(new THREE.BoxGeometry(0.28, 0.28, 0.28), skinMat, 0, 0.22, 0.62);
+    add(new THREE.BoxGeometry(0.16, 0.16, 0.62), dark, 0.16, 0.12, -0.2);
+    add(new THREE.BoxGeometry(0.16, 0.16, 0.62), dark, -0.16, 0.12, -0.2);
+    add(new THREE.BoxGeometry(0.13, 0.13, 0.6), suit, 0.34, 0.16, 0.34, 0, 0.35);
+    g.position.set(x, 0, z);
+    g.rotation.y = Math.random() * Math.PI * 2;
+    this.scene.add(g);
+    this.modeObjs.push(g);
+    return g;
+  }
+
   /** per-mode scenery and starting state */
   private setupMode() {
     const b = this.world.bounds;
@@ -635,7 +754,118 @@ export class Engine {
       this.scoreTheirs = 0;
     } else if (this.mode === "bounty") {
       this.pickBounty();
+    } else if (this.mode === "bomb") {
+      // two sites, one of them live this round
+      const sites = [
+        { x: -half * 0.52, z: -half * 0.42, label: "A" },
+        { x: half * 0.52, z: half * 0.42, label: "B" },
+      ];
+      const pick = sites[Math.random() < 0.5 ? 0 : 1];
+      const s0 = this.snap(pick.x, pick.z);
+      this.site = { x: s0.x, z: s0.z, r: 4.6, label: pick.label };
+      this.ring(this.site.x, this.site.z, this.site.r, "#f43f5e");
+      this.beacon(this.site.x, this.site.z, this.site.r - 0.5, 9, "#f43f5e");
+    } else if (this.mode === "rescue") {
+      this.rescued = 0;
+      this.placeRescue();
+    } else if (this.mode === "speed") {
+      this.cpIdx = 0;
+      this.cpT = 0;
+      const pool = [...this.freePoints].sort(() => Math.random() - 0.5);
+      const chosen: { x: number; z: number }[] = [];
+      for (const c of pool) {
+        if (chosen.length >= this.cpTotal) break;
+        if (chosen.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > 13)) chosen.push({ x: c.x, z: c.z });
+      }
+      while (chosen.length < this.cpTotal) {
+        const c = pool[chosen.length % Math.max(1, pool.length)] ?? { x: 0, z: 0 };
+        chosen.push({ x: c.x + Math.random() * 6 - 3, z: c.z + Math.random() * 6 - 3 });
+      }
+      this.cpPts = chosen;
+      this.showCheckpoint();
+    } else if (this.mode === "build") {
+      this.coreHp = 100;
+      this.materials = 0;
+      this.wave = 1;
+      this.repairT = 0;
+      const c = this.snap(half * 0.25, -half * 0.25);
+      this.core = { x: c.x, z: c.z };
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 1.7, 1.3),
+        new THREE.MeshStandardMaterial({ color: "#fbbf24", emissive: "#f59e0b", emissiveIntensity: 1.5, roughness: 0.35, metalness: 0.2 })
+      );
+      mesh.position.set(c.x, 0.9, c.z);
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+      this.modeObjs.push(mesh);
+      this.coreMesh = mesh;
+      this.coreBeam = this.beacon(c.x, c.z, 1.6, 14, "#fbbf24");
+      this.ring(c.x, c.z, 4.6, "#fbbf24", 0.5);
+      const light = new THREE.PointLight("#fbbf24", 40, 22, 2);
+      light.position.set(c.x, 2.4, c.z);
+      this.scene.add(light);
+      this.modeObjs.push(light);
+    } else if (this.mode === "deliver") {
+      this.delivered = 0;
+      this.carrying = false;
+      const mid = this.snap(0, 0);
+      this.packPos.set(mid.x, 0.55, mid.z);
+      const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 0.7, 0.8),
+        new THREE.MeshStandardMaterial({ color: "#c2410c", emissive: "#f97316", emissiveIntensity: 0.8, roughness: 0.6 })
+      );
+      pack.position.copy(this.packPos);
+      this.scene.add(pack);
+      this.modeObjs.push(pack);
+      this.packMesh = pack;
+      this.packBeam = this.beacon(mid.x, mid.z, 1.1, 12, "#f97316");
+      // home zone: the walkable point farthest from the middle
+      let far = this.freePoints[0] ?? { x: 0, z: 0 };
+      let fd = -1;
+      for (const c of this.freePoints) {
+        const d = Math.hypot(c.x - mid.x, c.z - mid.z);
+        if (d > fd) {
+          fd = d;
+          far = c;
+        }
+      }
+      this.home = { x: far.x, z: far.z, r: 5.5 };
+      this.ring(this.home.x, this.home.z, this.home.r, "#38bdf8", 0.55);
+      this.beacon(this.home.x, this.home.z, 1.4, 12, "#38bdf8");
+    } else if (this.mode === "story") {
+      this.storyStep = 0;
+      this.storyKills = 0;
+      this.storyT = 0;
     }
+  }
+
+  /** rescue: drop a new downed operative somewhere far from the player */
+  private placeRescue() {
+    for (const o of this.rescueSpot.objs) {
+      o.removeFromParent();
+      this.modeObjs = this.modeObjs.filter((x) => x !== o);
+    }
+    const c = this.farPoint(16);
+    const body = this.downedProp(c.x, c.z);
+    const ring = this.ring(c.x, c.z, 2.4, "#a78bfa", 0.7);
+    const beam = this.beacon(c.x, c.z, 0.8, 10, "#a78bfa");
+    this.rescueSpot = { x: c.x, z: c.z, objs: [body, ring, beam] };
+    this.rescueT = 0;
+  }
+
+  /** speed run: only the active checkpoint is drawn */
+  private showCheckpoint() {
+    const dead = this.modeObjs.filter((o) => o.name === "cp");
+    for (const o of dead) {
+      o.removeFromParent();
+      this.modeObjs = this.modeObjs.filter((x) => x !== o);
+    }
+    const cp = this.cpPts[this.cpIdx];
+    if (!cp) return;
+    const ring = this.ring(cp.x, cp.z, 3.2, "#34d399", 0.85);
+    ring.name = "cp";
+    const beam = this.beacon(cp.x, cp.z, 1.0, 16, "#34d399");
+    beam.name = "cp";
   }
 
   /** a thin column of light that marks something from far away */
@@ -931,6 +1161,12 @@ export class Engine {
       if (this.countdown <= 0) {
         this.phase = "playing";
         this.cb.onCountdown("FIGHT!");
+        if (this.mode === "story") this.cb.onPopup("MISSION 1: CLEAR THE SQUAD", "streak");
+        if (this.mode === "bomb") this.cb.onPopup(`PLANT AT SITE ${this.site.label}`, "info");
+        if (this.mode === "speed") this.cb.onPopup("RUN THE CHECKPOINTS", "info");
+        if (this.mode === "build") this.cb.onPopup("DEFEND THE REACTOR", "info");
+        if (this.mode === "deliver") this.cb.onPopup("MOVE THE PACKAGE HOME", "info");
+        if (this.mode === "rescue") this.cb.onPopup("REVIVE THREE DOWNED OPERATIVES", "info");
         sfx.beep(true);
         for (const f of this.fighters) f.protectUntil = this.time + 1.5;
       }
@@ -944,6 +1180,10 @@ export class Engine {
       } else if (this.mode === "tdm") {
         const tk = this.teamKills();
         if (Math.max(tk[0], tk[1]) >= TEAM_SCORE_LIMIT) this.finish();
+      } else if (this.mode === "duel") {
+        let best = 0;
+        for (const f of this.fighters) if (f.kills > best) best = f.kills;
+        if (best >= 5) this.finish();
       }
     }
 
@@ -1216,6 +1456,8 @@ export class Engine {
       if (this.scopeT > 0.2) speed *= 0.5;
       if (this.prone) speed *= 0.42;
       if (this.slideT > 0) speed *= 0.9;
+      // carrying the package slows you down: the delivery run needs an escort
+      if (this.carrying) speed *= 0.84;
     if (this.slideT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.6) this.slideT = 0;
       const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
       const wx = (-sy * my + cy * mx) * (mag === 0 ? 0 : 1) * (mag === 0 ? 0 : 1 / Math.max(mag, 0.0001));
@@ -1373,6 +1615,169 @@ export class Engine {
       }
     } else if (this.mode === "bounty") {
       if (!this.bounty || !this.bounty.alive) this.pickBounty();
+    } else if (this.mode === "bomb") {
+      if (!this.bombPlanted) {
+        const inside = p.alive && Math.hypot(p.pos.x - this.site.x, p.pos.z - this.site.z) < this.site.r;
+        this.plantT = clamp(this.plantT + (inside ? dt : -dt * 1.6), 0, 3);
+        if (this.plantT >= 3) {
+          this.bombPlanted = true;
+          this.bombFuse = 45;
+          this.defuseT = 0;
+          this.cb.onPopup("BOMB PLANTED!", "streak");
+          this.cb.onCountdown("GET BACK!");
+          sfx.coin();
+        }
+      } else {
+        this.bombFuse = Math.max(0, this.bombFuse - dt);
+        const near = this.bots.filter((f) => f.alive && f.team === 1 && Math.hypot(f.pos.x - this.site.x, f.pos.z - this.site.z) < 3.4).length;
+        if (near > 0) {
+          this.defuseT += dt;
+          if (this.defuseT >= 2.6) {
+            this.cb.onPopup("BOMB DEFUSED", "warn");
+            this.bombFuse = 1;
+            this.finish();
+            return;
+          }
+        } else this.defuseT = Math.max(0, this.defuseT - dt);
+        if (this.bombFuse <= 0) {
+          this.objDone = true;
+          this.cb.onPopup("TARGET DOWN!", "streak");
+          this.finish();
+          return;
+        }
+      }
+    } else if (this.mode === "rescue") {
+      const d = Math.hypot(p.pos.x - this.rescueSpot.x, p.pos.z - this.rescueSpot.z);
+      if (p.alive && d < 2.6) {
+        this.rescueT += dt;
+        if (this.rescueT >= 1.8) {
+          this.rescued += 1;
+          sfx.coin();
+          this.cb.onPopup(`${this.rescued}/3 RESCUED`, "coin");
+          if (this.rescued >= 3) {
+            this.objDone = true;
+            this.finish();
+            return;
+          }
+          this.placeRescue();
+        }
+      } else this.rescueT = Math.max(0, this.rescueT - dt * 2);
+    } else if (this.mode === "speed") {
+      if (!p.alive) return;
+      this.cpT += dt;
+      const cp = this.cpPts[this.cpIdx];
+      if (cp && Math.hypot(p.pos.x - cp.x, p.pos.z - cp.z) < 3.2) {
+        this.cpIdx += 1;
+        sfx.coin();
+        if (this.cpIdx >= this.cpTotal) {
+          this.objDone = true;
+          this.cb.onPopup(`COURSE CLEARED ${this.cpT.toFixed(1)}s`, "streak");
+          this.finish();
+          return;
+        }
+        this.cb.onPopup(`CHECKPOINT ${this.cpIdx}/${this.cpTotal}`, "coin");
+        this.showCheckpoint();
+      }
+    } else if (this.mode === "build") {
+      if (this.coreMesh) {
+        const k = Math.max(0.15, this.coreHp / 100);
+        (this.coreMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35 + k * 1.5;
+        this.coreMesh.position.y = 0.9 + Math.sin(this.time * 2) * 0.05;
+      }
+      if (this.coreBeam) this.coreBeam.visible = (this.time * 1.6) % 1 < 0.72;
+      let dps = 0;
+      for (const f of this.bots) {
+        if (f.alive && Math.hypot(f.pos.x - this.core.x, f.pos.z - this.core.z) < 3.2) dps += 9;
+      }
+      if (dps > 0 && this.coreHp > 0) {
+        this.coreHp = Math.max(0, this.coreHp - dps * dt);
+        if (this.coreHp <= 0) {
+          this.cb.onPopup("REACTOR DESTROYED", "warn");
+          this.finish();
+          return;
+        }
+      }
+      const atCore = Math.hypot(p.pos.x - this.core.x, p.pos.z - this.core.z) < 4.6;
+      if (p.alive && atCore && this.materials >= 3 && this.coreHp < 100) {
+        this.repairT += dt;
+        if (this.repairT >= 1.4) {
+          this.repairT = 0;
+          this.materials -= 3;
+          this.coreHp = Math.min(100, this.coreHp + 26);
+          sfx.buy();
+          this.cb.onPopup("+REPAIR", "coin");
+        }
+      } else this.repairT = 0;
+    } else if (this.mode === "deliver") {
+      if (!this.carrying) {
+        if (p.alive && Math.hypot(p.pos.x - this.packPos.x, p.pos.z - this.packPos.z) < 2.4) {
+          this.carrying = true;
+          if (this.packMesh) this.packMesh.visible = false;
+          if (this.packBeam) this.packBeam.visible = false;
+          this.cb.onPopup("PACKAGE PICKED UP", "coin");
+          sfx.coin();
+        }
+      } else {
+        this.packPos.set(p.pos.x, 0.55, p.pos.z);
+        if (!p.alive) {
+          // drop it where you fell
+          this.carrying = false;
+          if (this.packMesh) {
+            this.packMesh.position.set(p.pos.x, 0.55, p.pos.z);
+            this.packMesh.visible = true;
+          }
+          if (this.packBeam) {
+            this.packBeam.position.set(p.pos.x, 6, p.pos.z);
+            this.packBeam.visible = true;
+          }
+        } else if (Math.hypot(p.pos.x - this.home.x, p.pos.z - this.home.z) < this.home.r) {
+          this.carrying = false;
+          this.delivered += 1;
+          sfx.win();
+          this.cb.onPopup(`DELIVERED ${this.delivered}/3`, "streak");
+          if (this.delivered >= 3) {
+            this.objDone = true;
+            this.finish();
+            return;
+          }
+          const mid = this.snap(0, 0);
+          this.packPos.set(mid.x, 0.55, mid.z);
+          if (this.packMesh) {
+            this.packMesh.position.copy(this.packPos);
+            this.packMesh.visible = true;
+          }
+          if (this.packBeam) {
+            this.packBeam.position.set(mid.x, 6, mid.z);
+            this.packBeam.visible = true;
+          }
+        }
+      }
+    } else if (this.mode === "story") {
+      this.storyT += dt;
+      if (this.storyStep === 0) {
+        if (this.storyKills >= 6) {
+          this.storyStep = 1;
+          this.storyT = 0;
+          const c = this.farPoint(20);
+          this.storyGoal = { x: c.x, z: c.z };
+          this.ring(c.x, c.z, 4, "#60a5fa");
+          this.beacon(c.x, c.z, 1.2, 14, "#60a5fa");
+          this.cb.onPopup("MISSION 2: EXTRACTION POINT", "streak");
+        }
+      } else if (this.storyStep === 1) {
+        if (p.alive && Math.hypot(p.pos.x - this.storyGoal.x, p.pos.z - this.storyGoal.z) < 4) {
+          this.storyStep = 2;
+          this.storyT = 0;
+          this.cb.onPopup("MISSION 3: HOLD OUT 40s", "streak");
+        }
+      } else if (this.storyStep === 2) {
+        if (this.storyT >= 40) {
+          this.objDone = true;
+          this.cb.onPopup("EXTRACTION COMPLETE", "streak");
+          this.finish();
+          return;
+        }
+      }
     }
   }
 
@@ -1529,7 +1934,7 @@ export class Engine {
     if (!victim.alive || this.phase === "ended") return;
     if (this.time < victim.protectUntil) return;
     // team deathmatch: no friendly fire (your own grenade still hurts you)
-    if (this.mode === "tdm" && victim !== attacker && victim.team >= 0 && victim.team === attacker.team) return;
+    if (isTeamMode(this.mode) && victim !== attacker && victim.team >= 0 && victim.team === attacker.team) return;
     // armor eats body damage; a headshot or a grenade goes straight through
     const soak = soakArmor(victim.armor, dmg, head, pierce);
     victim.armor = soak.armor;
@@ -1596,15 +2001,29 @@ export class Engine {
       this.bounty = null;
       this.pickBounty();
     }
-    // zombie waves: clearing the board starts the next wave
-    if (this.mode === "zombie" && !victim.isPlayer && this.bots.every((f) => !f.alive)) {
+    // horde modes: clearing the board starts the next wave
+    if (isHorde(this.mode) && !victim.isPlayer && this.bots.every((f) => !f.alive)) {
       this.wave++;
       this.player.health = Math.min(100, this.player.health + 25);
+      this.materials += 3;
       this.cb.onPopup(`WAVE ${this.wave}`, "info");
+      if (this.mode === "build" && this.wave > 4) {
+        this.objDone = true;
+        this.cb.onPopup("ALL WAVES CLEARED", "streak");
+        this.finish();
+        return;
+      }
       for (const f of this.bots) {
         f.protectUntil = 0;
         this.spawn(f);
       }
+    }
+    // every horde kill drops salvage for the reactor
+    if (this.mode === "build" && killer.isPlayer && !victim.isPlayer) this.materials += 2;
+    // story mode counts your own eliminations toward mission one
+    if (this.mode === "story" && killer.isPlayer && !victim.isPlayer && this.storyStep === 0) {
+      this.storyKills += 1;
+      if (this.storyKills === 6) this.cb.onPopup("MISSION 1 COMPLETE", "streak");
     }
     if (killer.isPlayer) {
       this.bestStreak = Math.max(this.bestStreak, killer.streak);
@@ -1772,6 +2191,30 @@ export class Engine {
       ai.goalT = 8 + Math.random() * 4;
       return;
     }
+    if (this.mode === "bomb" && f.team === 1 && this.bombPlanted) {
+      ai.goalX = this.site.x + (Math.random() - 0.5) * 3;
+      ai.goalZ = this.site.z + (Math.random() - 0.5) * 3;
+      ai.goalT = 6 + Math.random() * 3;
+      return;
+    }
+    if (this.mode === "bomb" && f.team === 1 && !this.bombPlanted) {
+      ai.goalX = this.site.x + (Math.random() - 0.5) * 8;
+      ai.goalZ = this.site.z + (Math.random() - 0.5) * 8;
+      ai.goalT = 8 + Math.random() * 4;
+      return;
+    }
+    if (this.mode === "deliver" && f.team === 1 && this.carrying) {
+      ai.goalX = this.player.pos.x + (Math.random() - 0.5) * 6;
+      ai.goalZ = this.player.pos.z + (Math.random() - 0.5) * 6;
+      ai.goalT = 4 + Math.random() * 3;
+      return;
+    }
+    if (this.mode === "rescue" && f.team === 1) {
+      ai.goalX = this.rescueSpot.x + (Math.random() - 0.5) * 6;
+      ai.goalZ = this.rescueSpot.z + (Math.random() - 0.5) * 6;
+      ai.goalT = 6 + Math.random() * 3;
+      return;
+    }
     if (this.mode === "bounty" && this.bounty && this.bounty !== f && this.bounty.alive) {
       ai.goalX = this.bounty.pos.x + (Math.random() - 0.5) * 8;
       ai.goalZ = this.bounty.pos.z + (Math.random() - 0.5) * 8;
@@ -1864,24 +2307,32 @@ export class Engine {
     const ai = f.ai!;
     const sk = this.skill;
     if (!f.alive) {
-      if (this.phase === "playing" && !isLastStand(this.mode) && this.time >= f.respawnAt) this.spawn(f);
+      // horde modes keep the dead down until the whole wave is cleared
+      if (this.phase === "playing" && !isLastStand(this.mode) && !isHorde(this.mode) && this.time >= f.respawnAt) this.spawn(f);
       return;
     }
     // ---- zombie waves: charge straight at the nearest living human ----
     if (ai.zombie) {
       const prey = this.player;
-      if (this.phase === "playing" && prey.alive) {
-        const dx = prey.pos.x - f.pos.x, dz = prey.pos.z - f.pos.z;
+      // build & defend: the horde wants the reactor, not you (unless you block it)
+      const huntingCore = this.mode === "build" && this.coreHp > 0;
+      const playerClose = Math.hypot(prey.pos.x - f.pos.x, prey.pos.z - f.pos.z) < 7;
+      const goalX = huntingCore && !playerClose ? this.core.x : prey.pos.x;
+      const goalZ = huntingCore && !playerClose ? this.core.z : prey.pos.z;
+      if (this.phase === "playing" && (prey.alive || huntingCore)) {
+        const dx = goalX - f.pos.x, dz = goalZ - f.pos.z;
         const dist = Math.hypot(dx, dz) || 0.01;
         const want = Math.atan2(-dx, -dz);
         f.yaw += clamp(wrap(want - f.yaw), -8 * dt, 8 * dt);
-        const sp = dist > 1.3 ? 6.6 : 0;
+        const stopAt = huntingCore && !playerClose ? 2.0 : 1.3;
+        const sp = dist > stopAt ? 6.6 : 0;
         const k = Math.min(1, 10 * dt);
         f.vel.x += ((dx / dist) * sp - f.vel.x) * k;
         f.vel.z += ((dz / dist) * sp - f.vel.z) * k;
         if (f.onGround && this.blocked(f, want, 0.9, 1.2) && Math.random() < dt * 6) f.vel.y = 8.2;
         ai.claw = (ai.claw ?? 0) - dt;
-        if (dist < 2.0 && ai.claw <= 0) {
+        const clawRange = huntingCore && !playerClose ? 0 : 2.0;
+        if (dist < clawRange && ai.claw <= 0) {
           ai.claw = 0.9;
           this.damage(prey, f, 11, false);
           sfx.hurt();
@@ -2068,6 +2519,35 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   private modeMeta(): ModeMeta {
     const p = this.player;
+    let obj = "";
+    let pct = 0;
+    if (this.mode === "bomb") {
+      if (!this.bombPlanted) {
+        obj = `💣 ${this.site.label} · ${Math.floor((this.plantT / 3) * 100)}%`;
+        pct = this.plantT / 3;
+      } else {
+        obj = `💣 ${Math.ceil(this.bombFuse)}s${this.defuseT > 0 ? ` · 🛠 ${Math.min(99, Math.round((this.defuseT / 2.6) * 100))}%` : ""}`;
+        pct = this.bombFuse / 45;
+      }
+    } else if (this.mode === "rescue") {
+      obj = `🔍 ${this.rescued}/3`;
+      pct = clamp((this.rescued + this.rescueT / 1.8) / 3, 0, 1);
+    } else if (this.mode === "speed") {
+      obj = `⏱ ${this.cpIdx}/${this.cpTotal} · ${this.cpT.toFixed(1)}s`;
+      pct = this.cpIdx / this.cpTotal;
+    } else if (this.mode === "build") {
+      obj = `⚙ ${Math.round(this.coreHp)}% · 🧱 ${this.materials} · ☣ ${this.wave}`;
+      pct = this.coreHp / 100;
+    } else if (this.mode === "deliver") {
+      obj = `📦 ${this.delivered}/3${this.carrying ? " · CARRY" : ""}`;
+      pct = this.delivered / 3;
+    } else if (this.mode === "duel") {
+      obj = `🥊 ${p.kills}/5`;
+      pct = p.kills / 5;
+    } else if (this.mode === "story") {
+      obj = `📖 ${this.storyStep + 1}/3`;
+      pct = this.storyStep === 0 ? clamp(this.storyKills / 6, 0, 1) : this.storyStep === 2 ? clamp(this.storyT / 40, 0, 1) : 0;
+    }
     return {
       alive: this.fighters.filter((f) => f.alive).length,
       wave: this.wave,
@@ -2076,6 +2556,8 @@ export class Engine {
       safe: Math.hypot(p.pos.x, p.pos.z) <= this.zoneR,
       bounty: this.bounty?.name ?? "",
       bountyKills: this.bountyKills,
+      obj,
+      pct,
     };
   }
 
@@ -2128,14 +2610,21 @@ export class Engine {
     const tdm = this.mode === "tdm" && myTeam >= 0;
     // team deathmatch is won by the team, not by the individual
     const base = tdm ? teamKills[myTeam] > teamKills[1 - myTeam] : rank === 1 && rows[0].kills > 0;
+    const objectiveWin =
+      this.mode === "bomb" || this.mode === "rescue" || this.mode === "speed" ||
+      this.mode === "build" || this.mode === "deliver" || this.mode === "story";
     const won =
       this.mode === "br" ? p.alive
       : this.mode === "zombie" ? this.wave >= 4
       : this.mode === "point" ? this.scoreMine > this.scoreTheirs
       : this.mode === "bounty" ? this.bountyKills >= 2
+      : objectiveWin ? this.objDone
       : base;
+    const objective = this.mode === "bomb" || this.mode === "rescue" || this.mode === "speed" ||
+      this.mode === "build" || this.mode === "deliver" || this.mode === "story";
     const bonus = tdm
       ? (won ? 60 : teamKills[myTeam] === teamKills[1 - myTeam] ? 35 : 15)
+      : objective ? (won ? 60 : rank <= 3 ? 25 : 10)
       : rank === 1 ? 60 : rank === 2 ? 35 : rank === 3 ? 20 : 0;
     // scores were tuned down on purpose: the shop is meant to be a long climb
     const coins = 30 + bonus;
@@ -2143,6 +2632,21 @@ export class Engine {
     addCoins(coins);
     addXp(xp);
     addStats({ matches: 1, wins: won ? 1 : 0 });
+    // personal best for this mode
+    const measure =
+      this.mode === "zombie" || this.mode === "build" ? this.wave
+      : this.mode === "br" ? (p.alive ? 1 : 0)
+      : this.mode === "point" ? this.scoreMine
+      : this.mode === "bounty" ? this.bountyKills
+      : this.mode === "rescue" ? this.rescued
+      : this.mode === "deliver" ? this.delivered
+      : this.mode === "story" ? this.storyStep + 1
+      : this.mode === "bomb" ? (this.objDone ? 1 : 0)
+      : p.kills;
+    if (this.mode === "speed") {
+      // speed runs are scored by time, so only a finished lap counts
+      if (this.objDone) recordBest(this.mode, this.cpT, true);
+    } else recordBest(this.mode, measure);
     this.earned += coins;
     this.xpEarned += xp;
     if (won) sfx.win();
@@ -2151,6 +2655,12 @@ export class Engine {
     this.cb.onCountdown(
       this.mode === "br" ? (p.alive ? "VICTORY ROYALE!" : "ELIMINATED")
       : this.mode === "zombie" ? `WAVE ${this.wave} ${p.alive ? "CLEARED" : "FAILED"}`
+      : this.mode === "bomb" ? (won ? "BOMB DETONATED" : "BOMB STOPPED")
+      : this.mode === "rescue" ? (won ? "ALL RESCUED" : "RESCUE FAILED")
+      : this.mode === "speed" ? (won ? `FINISH ${this.cpT.toFixed(1)}s` : "TIME UP!")
+      : this.mode === "build" ? (won ? "REACTOR HELD" : "REACTOR LOST")
+      : this.mode === "deliver" ? (won ? "DELIVERED" : "RUN OUT")
+      : this.mode === "story" ? (won ? "MISSION COMPLETE" : "MISSION FAILED")
       : this.mode === "point" ? "OBJECTIVE" : this.mode === "bounty" ? "BOUNTY" : "TIME UP!"
     );
     setTimeout(() => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import GameScreen from "./GameScreen";
-import { MainMenu, MapSelectScreen, PlaySetupScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
+import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import OnlineScreen from "./OnlineScreen";
 import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
@@ -225,6 +225,7 @@ export default function App() {
         {screen === "weapons" && <WeaponScreen back={toMenu} />}
         {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
         {screen === "settings" && <SettingsScreen back={toMenu} />}
+        {screen === "profile" && <ProfileScreen back={toMenu} />}
         {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
         {screen === "game" && (
           <div key={matchKey} className="anim-spin-in absolute inset-0">

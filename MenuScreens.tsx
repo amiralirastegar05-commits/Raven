@@ -8,7 +8,7 @@ import { FINISHES } from "./finishes";
 import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
 import ModePicker from "./ModePicker";
-import { getMode } from "./modes";
+import { MODES, getMode } from "./modes";
 
 const gunName = (id: string, fa: boolean) => {
   const w = getWeapon(id);
@@ -24,7 +24,7 @@ import {
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 
-export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "game";
+export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "game";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -1055,7 +1055,15 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
                 <div className="font-display text-sm leading-tight">{v}</div>
               </div>
             ))}
-            <div className="flex items-center rounded-lg bg-black/45 px-1.5 text-[#fbbf24]"><IconTrophy size={16} /></div>
+            <button
+              type="button"
+              onClick={() => { sfx.click(); go("profile"); }}
+              className="btn-3d flex items-center gap-1 rounded-lg border border-[#fbbf24]/50 bg-black/55 px-1.5 text-[#fbbf24]"
+              style={{ touchAction: "manipulation" }}
+              title={t("prof.title")}
+            >
+              <IconTrophy size={16} />
+            </button>
           </div>
           </div>
           <CreatorStrip onOpen={() => setCreators(true)} />
@@ -1065,5 +1073,84 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
       {admin && <AdminPanel onClose={() => setAdmin(false)} />}
       {creators && <CreatorsModal onClose={() => setCreators(false)} />}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* profile & records                                                   */
+/* ------------------------------------------------------------------ */
+export function ProfileScreen({ back }: { back: () => void }) {
+  const t = useT();
+  const lang = useLang();
+  const save = useSave();
+  const lv = levelInfo(save.xp);
+  const st = save.stats;
+  const skin = getSkin(save.skin);
+  const kd = st.deaths ? st.kills / st.deaths : st.kills;
+  const rate = st.matches ? Math.round((st.wins / st.matches) * 100) : 0;
+  const cards: [string, string | number, string][] = [
+    [t("menu.matches"), st.matches, "🎮"],
+    [t("menu.wins"), st.wins, "🏆"],
+    [t("prof.rate"), `${rate}%`, "📈"],
+    [t("menu.kills"), st.kills, "🎯"],
+    [t("menu.kd"), kd.toFixed(2), "⚖️"],
+    [t("menu.best"), st.bestStreak, "🔥"],
+    [t("prof.heads"), st.headshots, "💥"],
+    [t("prof.deaths"), st.deaths, "💀"],
+  ];
+  return (
+    <ScreenFrame title={t("prof.title")} onBack={back} right={<CoinChip />}>
+      <div className="scroll-y flex h-full flex-col gap-2 pe-0.5">
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-white/12 bg-white/5 p-2.5">
+          <Avatar skinId={skin.id} size={58} ring={RARITY_COLOR[skin.rarity]} />
+          <div className="min-w-0 flex-1">
+            <div className="font-display truncate text-lg leading-tight">{save.name}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-[#ffb12e] px-1.5 text-[11px] font-black text-[#3a1d00]">{t("menu.level")} {lv.level}</span>
+              <span className="relative h-2 w-24 overflow-hidden rounded-full bg-white/15">
+                <span className="absolute inset-y-0 left-0 rounded-full bg-[#38bdf8]" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%` }} />
+              </span>
+              <span className="text-[10px] font-bold text-white/50">{Math.round(lv.cur)}/{Math.round(lv.need)}</span>
+            </div>
+            <div className="mt-0.5 text-[11px] font-bold text-white/55">
+              {lang === "fa" ? skin.fa ?? skin.name : skin.name} · {skin.rarity}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {cards.map(([label, value, icon]) => (
+            <div key={label} className="rounded-xl border border-white/10 bg-black/35 px-1 py-1.5 text-center">
+              <div className="text-[14px] leading-none">{icon}</div>
+              <div className="font-display mt-0.5 text-[15px] leading-none">{value}</div>
+              <div className="mt-0.5 truncate text-[8px] font-extrabold uppercase tracking-wider text-white/45">{label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/45">{t("prof.records")}</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {MODES.map((m) => {
+            const rec = save.records?.[m.id];
+            const lower = m.id === "speed";
+            return (
+              <div
+                key={m.id}
+                className="flex items-center gap-1.5 rounded-xl border px-2 py-1"
+                style={{ borderColor: rec !== undefined ? `${m.color}66` : "rgba(255,255,255,0.1)", background: rec !== undefined ? `${m.color}14` : "rgba(0,0,0,0.25)" }}
+              >
+                <span className="text-[14px]">{m.icon}</span>
+                <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-white/80">{lang === "fa" ? m.fa : m.name}</span>
+                <span className="font-display text-[13px]" style={{ color: rec !== undefined ? m.color : "rgba(255,255,255,0.35)" }}>
+                  {rec === undefined ? "—" : m.id === "speed" ? `${rec}s` : m.id === "br" ? (rec ? "👑" : "—") : rec}
+                </span>
+                {lower && <span className="text-[8px] font-black text-white/35">s</span>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="pb-1 text-center text-[10px] font-bold text-white/35">{t("prof.hint")}</div>
+      </div>
+    </ScreenFrame>
   );
 }

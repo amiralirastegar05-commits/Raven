@@ -18,7 +18,8 @@ export default function ModePicker({ onClose }: { onClose: () => void }) {
       return;
     }
     sfx.click();
-    updateSave({ mode: m.id as never });
+    // picking a mode also points you at a map that suits it
+    updateSave(m.map ? { mode: m.id as never, map: m.map } : { mode: m.id as never });
     onClose();
   };
 

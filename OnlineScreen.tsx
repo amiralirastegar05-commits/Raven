@@ -3,7 +3,8 @@ import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./commo
 import { getMap, isRandomMap, pickMapId } from "./maps";
 import { getSkin, RARITY_COLOR } from "./skins";
 import { updateSave, useSave } from "./storage";
-import { useT } from "./i18n";
+import { useLang, useT } from "./i18n";
+import { getMode } from "./modes";
 import { sfx } from "./audio";
 import { probeServer, useNetSession, type MatchConfig, type NetSession } from "./net";
 
@@ -55,6 +56,7 @@ export default function OnlineScreen({
   onStarted: (cfg: MatchConfig) => void;
 }) {
   const t = useT();
+  const fa = useLang() === "fa";
   const save = useSave();
   const net = useNetSession(session);
   const [code, setCode] = useState(() => {
@@ -267,6 +269,38 @@ export default function OnlineScreen({
               )}
             </div>
 
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-white/45">{t("net.rules")}</span>
+              <div className="flex min-w-0 flex-1 gap-1">
+                {(["ffa", "tdm", "duel"] as const).map((id) => {
+                  const md = getMode(id);
+                  const on = (save.mode === id) || (id === "ffa" && save.mode !== "tdm" && save.mode !== "duel");
+                  const locked = id === "duel" && net.players.length !== 2;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={!net.isHost || locked}
+                      onClick={() => {
+                        sfx.click();
+                        updateSave({ mode: id });
+                      }}
+                      className="flex-1 rounded-lg border-2 px-1 py-0.5 text-[11px] font-extrabold"
+                      style={{
+                        borderColor: on ? md?.color ?? "#38bdf8" : "rgba(255,255,255,0.16)",
+                        background: on ? `${md?.color ?? "#38bdf8"}22` : "transparent",
+                        color: on ? "#fff" : "rgba(255,255,255,0.6)",
+                        opacity: net.isHost ? (locked ? 0.4 : 1) : 0.7,
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      {md?.icon} {fa ? md?.fa : md?.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex items-center justify-center gap-2 rounded-xl bg-black/40 px-2 py-1.5 text-[12px] font-bold text-white/70">
               <span>{randomMap ? `🎲 ${t("maps.random")}` : `${map.emoji} ${map.name}`}</span>
               <span className="text-white/30">•</span>
@@ -282,8 +316,8 @@ export default function OnlineScreen({
                 onClick={() => {
                   sfx.click();
                   updateSave({ map: save.map, duration: save.duration });
-                  // online rooms only play team fight or free for all: solo modes need bots
-                  net.startMatch(pickMapId(save.map), save.duration, save.mode === "tdm" ? "tdm" : "ffa");
+                  // online rooms host team fight, free for all or a straight 1v1 duel
+                  net.startMatch(pickMapId(save.map), save.duration, save.mode === "tdm" ? "tdm" : save.mode === "duel" ? "duel" : "ffa");
                 }}
               >
                 <span className="flex items-center justify-center gap-2"><IconPlay size={22} /> {t("net.start")}</span>

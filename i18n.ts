@@ -41,6 +41,13 @@ const en = {
 
   "menu.level": "LV",
   "menu.free": "FREE",
+  "menu.matches": "Matches",
+  "prof.rate": "Win rate",
+  "prof.heads": "Headshots",
+  "prof.deaths": "Deaths",
+  "prof.title": "Profile",
+  "prof.records": "Personal records",
+  "prof.hint": "Records are saved on this device after every match.",
   "menu.kills": "KILLS",
   "menu.kd": "K/D",
   "menu.wins": "WINS",
@@ -182,6 +189,7 @@ const en = {
   "net.waitingHint": "Share the code with your friend. Both phones must be online.",
   "net.connecting": "Connecting…",
   "net.lobby": "Lobby",
+  "net.rules": "Rules",
   "net.players": "Players",
   "net.you": "you",
   "net.host": "host",
@@ -220,6 +228,13 @@ const en = {
 export type StrKey = keyof typeof en;
 
 const fa: Record<StrKey, string> = {
+  "menu.matches": "مسابقه‌ها",
+  "prof.rate": "درصد برد",
+  "prof.heads": "هدشات",
+  "prof.deaths": "مرگ‌ها",
+  "prof.title": "پروفایل",
+  "prof.records": "رکوردهای شخصی",
+  "prof.hint": "رکوردها بعد از هر مسابقه روی همین دستگاه ذخیره می‌شوند.",
   "app.title": "بلوک استرایک",
   "app.tagline": "میدان تک‌تیرانداز سه‌بعدی",
 
@@ -395,6 +410,7 @@ const fa: Record<StrKey, string> = {
   "net.waitingHint": "کد را برای دوستت بفرست. هر دو گوشی باید به اینترنت وصل باشند.",
   "net.connecting": "در حال اتصال…",
   "net.lobby": "اتاق انتظار",
+  "net.rules": "قوانین",
   "net.players": "بازیکنان",
   "net.you": "تو",
   "net.host": "میزبان",
@@ -500,6 +516,24 @@ export const MAP_LOCALE: Record<string, { name: string; tagline: string; desc: s
     tagline: "جرثقیل و کانتینر",
     desc: "بندری در گرگ‌ومیش: کانتینرهای روی هم، دو جرثقیل، پشت‌بام انبار و یک برج فولادی با سکوی بالا.",
     difficulty: "عمودی",
+  },
+  villa: {
+    name: "ویلا",
+    tagline: "دو طبقه، یک حیاط",
+    desc: "خانه‌ای دو طبقه با حیاط دیوارکشی‌شده. پله به طبقه بالا، بالکن و اتاق‌های تنگ.",
+    difficulty: "نزدیک",
+  },
+  vault: {
+    name: "گاوصندوق",
+    tagline: "دو سایت، بدون نور سقف",
+    desc: "سنگر زیرزمینی با دو اتاق بمب. هر راهرو یک گلوگاه است.",
+    difficulty: "داخل سالن",
+  },
+  circuit: {
+    name: "پیست",
+    tagline: "لپ استادیوم و سکو",
+    desc: "پیست استادیومی زیر نورافکن دور یک سکوی مرتفع. دویدن طولانی، جای پنهان نیست.",
+    difficulty: "باز",
   },
   shipment: {
     name: "شیپمنت",

@@ -137,6 +137,8 @@ export interface SaveData {
   channels: Record<string, number>;
   settings: Settings;
   stats: Stats;
+  /** personal best per mode: kills, waves, seconds, deliveries … */
+  records: Record<string, number>;
 }
 
 const KEY = "blockstrike.save.v1";
@@ -182,6 +184,7 @@ function defaults(): SaveData {
       layout: {},
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
+    records: {},
   };
 }
 
@@ -197,6 +200,7 @@ function load(): SaveData {
       settings: { ...d.settings, ...(p.settings || {}) },
       stats: { ...d.stats, ...(p.stats || {}) },
       channels: { ...d.channels, ...(p.channels || {}) },
+      records: { ...d.records, ...(p.records || {}) },
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
       map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,
@@ -302,6 +306,18 @@ export function addStats(patch: Partial<Stats>) {
     else s[k] += patch[k] || 0;
   });
   updateSave({ stats: s });
+}
+
+/** keeps the best result the player has ever posted in a mode */
+export function recordBest(mode: string, value: number, lowerIsBetter = false) {
+  if (!Number.isFinite(value)) return;
+  const prev = state.records[mode];
+  const better = prev === undefined || (lowerIsBetter ? value < prev : value > prev);
+  if (better) updateSave({ records: { ...state.records, [mode]: Math.round(value * 10) / 10 } });
+}
+
+export function getRecord(mode: string): number | undefined {
+  return state.records[mode];
 }
 
 export function unlockWeapon(id: string, price: number): boolean {

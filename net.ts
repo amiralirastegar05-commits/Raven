@@ -52,8 +52,8 @@ export interface MatchConfig {
   map: string;
   duration: number;
   players: NetPlayerInfo[];
-  /** online duels only ever play free-for-all or team deathmatch */
-  mode: "ffa" | "tdm";
+  /** online rooms only host these three rule sets */
+  mode: "ffa" | "tdm" | "duel";
 }
 
 /** public brokers – none of them needs an account; tried in order */
@@ -674,7 +674,10 @@ export class NetSession {
       this.players = msg.players;
       this.phase = "lobby";
       this.notify();
-      this.onStart?.({ map: msg.map, duration: msg.duration, players: msg.players, mode: msg.mode === "tdm" ? "tdm" : "ffa" });
+      this.onStart?.({
+        map: msg.map, duration: msg.duration, players: msg.players,
+        mode: msg.mode === "tdm" ? "tdm" : msg.mode === "duel" ? "duel" : "ffa",
+      });
       return;
     }
 
@@ -724,7 +727,7 @@ export class NetSession {
     this.publish(packet);
     window.setTimeout(() => this.publish(packet), 250);
     window.setTimeout(() => this.publish(packet), 700);
-    this.onStart?.({ map, duration, players, mode: mode === "tdm" ? "tdm" : "ffa" });
+    this.onStart?.({ map, duration, players, mode: mode === "tdm" ? "tdm" : mode === "duel" ? "duel" : "ffa" });
   }
 
   sendGame(msg: GameMsg) {
