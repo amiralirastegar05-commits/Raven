@@ -8,7 +8,7 @@ import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
 import { addCoins, addGems, getSave } from "./storage";
-import { claimGrants } from "./cloud";
+import { chatWipe, claimGrants } from "./cloud";
 import { startProgressSync } from "./sync";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
@@ -167,6 +167,18 @@ export default function App() {
 
   /* wallet + inventory follow the signed-in account */
   useEffect(() => startProgressSync(), []);
+
+  /* once a day ask the server to drop chat rows older than 24 hours */
+  useEffect(() => {
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      if (localStorage.getItem("raven.chatwipe.v1") === day) return;
+      localStorage.setItem("raven.chatwipe.v1", day);
+      void chatWipe();
+    } catch {
+      /* private mode */
+    }
+  }, []);
 
   useEffect(() => {
     syncDay();

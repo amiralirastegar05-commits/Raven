@@ -24,7 +24,7 @@ const gunName = (id: string, fa: boolean) => {
 };
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
-import { CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
+import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
   DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
@@ -507,7 +507,8 @@ function DailyGift() {
 
 function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selected: boolean; owned: boolean; equipped: boolean; onClick: () => void }) {
   const lang = useLang();
-  const url = useMemo(() => bodyURL(s), [s]);
+  // the studio mutates the custom skin in place, so the stamp is part of the key
+  const url = useMemo(() => bodyURL(s), [s, s.stamp]);
   const flag = useMemo(() => (s.flag ? flagURL(s.flag) : null), [s.flag]);
   const c = RARITY_COLOR[s.rarity];
   const theme = s.theme ?? [c, "#0b1020"];
@@ -533,10 +534,11 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
           <Icon name={s.ability === "slide" ? "slide" : "scope"} size={10} color="#fff" />
         </span>
       )}
-      <div className="relative flex h-[88px] w-full items-center justify-center overflow-hidden rounded-xl">
+      <div className="relative flex h-[92px] w-full items-center justify-center overflow-hidden rounded-xl">
         <SkinScene skin={s} flat className="pointer-events-none absolute inset-0 h-full w-full" />
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3" style={{ background: "linear-gradient(0deg, rgba(6,10,24,.55), transparent)" }} />
-        <img src={url} alt={name} draggable={false} className="pixel h-[80px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" style={{ filter: owned ? "none" : "brightness(0.96)" }} />
+        {/* a soft spot under the character keeps it readable on the bright stage */}
+        <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 56%, rgba(4,8,20,.55) 0%, rgba(4,8,20,.22) 42%, transparent 68%)" }} />
+        <img src={url} alt={name} draggable={false} className="pixel relative h-[84px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.75)]" style={{ filter: owned ? "none" : "brightness(0.96)" }} />
         {!owned && (
           <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
         )}
@@ -761,66 +763,6 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </div>
               </div>
             )}
-            {sel === CUSTOM_ID && (
-              <div className="mt-1 space-y-1 rounded-xl border border-white/12 bg-black/35 p-1.5">
-                <div className="flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-white/50">
-                  <span>{lang === "fa" ? "طرح شخصی" : "skin studio"}</span>
-                  <label className="cursor-pointer rounded-md bg-[#38bdf8]/20 px-1.5 py-0.5 text-[9px] font-black text-[#bae6fd]">
-                    {save.custom.photo ? (lang === "fa" ? "تغییر عکس" : "change photo") : lang === "fa" ? "آپلود عکس" : "upload photo"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                          const img = new Image();
-                          img.onload = () => {
-                            const c = document.createElement("canvas");
-                            c.width = c.height = 128;
-                            const g = c.getContext("2d");
-                            if (!g) return;
-                            const s0 = Math.min(img.width, img.height);
-                            g.drawImage(img, (img.width - s0) / 2, (img.height - s0) / 2, s0, s0, 0, 0, 128, 128);
-                            updateSave({ custom: { ...save.custom, photo: c.toDataURL("image/jpeg", 0.82) } });
-                            setMsg(lang === "fa" ? "عکس روی صورت نشست" : "photo painted on the face");
-                            sfx.buy();
-                          };
-                          img.src = String(reader.result);
-                        };
-                        reader.readAsDataURL(f);
-                      }}
-                    />
-                  </label>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(["shirt", "pants", "skin", "hair", "accent"] as const).map((k) => (
-                    <label key={k} className="relative h-5 flex-1 overflow-hidden rounded-md ring-1 ring-white/25">
-                      <span className="absolute inset-0" style={{ background: save.custom[k] }} />
-                      <input
-                        type="color"
-                        value={save.custom[k]}
-                        onChange={(e) => updateSave({ custom: { ...save.custom, [k]: e.target.value } })}
-                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                        aria-label={k}
-                      />
-                    </label>
-                  ))}
-                  {save.custom.photo && (
-                    <button
-                      type="button"
-                      onClick={() => updateSave({ custom: { ...save.custom, photo: "" } })}
-                      className="rounded-md bg-red-500/25 px-1 py-0.5 text-[9px] font-black text-red-200"
-                      style={{ touchAction: "manipulation" }}
-                    >
-                      {lang === "fa" ? "حذف" : "clear"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
             <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
           </div>
         </div>
@@ -843,6 +785,164 @@ export function WeaponScreen({ back }: { back: () => void }) {
         </div>
       </div>
     </ScreenFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* skin studio: paint your own block skin                              */
+/* ------------------------------------------------------------------ */
+const STUDIO_PARTS = ["shirt", "pants", "skin", "hair", "accent"] as const;
+
+function StudioPanel({ lang, onBack }: { lang: Lang; onBack: () => void }) {
+  const save = useSave();
+  const fa = lang === "fa";
+  const [msg, setMsg] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const label: Record<(typeof STUDIO_PARTS)[number], string> = {
+    shirt: fa ? "پیراهن" : "shirt",
+    pants: fa ? "شلوار" : "pants",
+    skin: fa ? "رنگ پوست" : "skin",
+    hair: fa ? "مو" : "hair",
+    accent: fa ? "رنگ مکمل" : "accent",
+  };
+
+  const set = (k: (typeof STUDIO_PARTS)[number], v: string) => {
+    updateSave({ custom: { ...save.custom, [k]: v } });
+  };
+
+  const onPhoto = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 128;
+        const g = c.getContext("2d");
+        if (!g) return;
+        const side = Math.min(img.width, img.height);
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+        updateSave({ custom: { ...save.custom, photo: c.toDataURL("image/jpeg", 0.82) } });
+        sfx.buy();
+        setMsg(fa ? "عکس روی صورت نشست" : "photo painted on the face");
+      };
+      img.onerror = () => setMsg(fa ? "این عکس خوانده نشد" : "that image could not be read");
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="pb-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#7dd3fc]">
+          <Icon name="shirt" size={13} color="#7dd3fc" /> {fa ? "استودیو اسکین" : "skin studio"}
+        </span>
+        <button
+          type="button"
+          onClick={() => { sfx.back(); onBack(); }}
+          className="rounded-lg border border-white/20 bg-white/5 px-2 py-0.5 text-[10px] font-black text-white/70"
+          style={{ touchAction: "manipulation" }}
+        >
+          {fa ? "بازگشت به اسکین‌ها" : "back to skins"}
+        </button>
+      </div>
+
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {/* photo */}
+        <div className="rounded-xl border border-white/12 bg-black/30 p-2">
+          <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-white/45">{fa ? "عکس صورت" : "face photo"}</div>
+          <div className="flex items-center gap-2">
+            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10 ring-1 ring-white/25">
+              {save.custom.photo ? (
+                <img src={save.custom.photo} alt="" draggable={false} className="h-full w-full object-cover" />
+              ) : (
+                <Icon name="user" size={20} color="rgba(255,255,255,.55)" />
+              )}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => { sfx.click(); fileRef.current?.click(); }}
+                className="rounded-lg bg-[#38bdf8]/25 px-2 py-1 text-[10px] font-black text-[#bae6fd] ring-1 ring-[#38bdf8]/50"
+                style={{ touchAction: "manipulation" }}
+              >
+                {save.custom.photo ? (fa ? "تغییر عکس" : "change photo") : fa ? "آپلود عکس" : "upload photo"}
+              </button>
+              {save.custom.photo && (
+                <button
+                  type="button"
+                  onClick={() => { updateSave({ custom: { ...save.custom, photo: "" } }); setMsg(fa ? "عکس برداشته شد" : "photo removed"); }}
+                  className="rounded-lg bg-red-500/25 px-2 py-1 text-[10px] font-black text-red-200 ring-1 ring-red-400/40"
+                  style={{ touchAction: "manipulation" }}
+                >
+                  {fa ? "حذف عکس" : "remove photo"}
+                </button>
+              )}
+            </div>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onPhoto(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        {/* palette */}
+        <div className="rounded-xl border border-white/12 bg-black/30 p-2">
+          <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-white/45">{fa ? "رنگ‌ها" : "colours"}</div>
+          <div className="flex flex-col gap-1">
+            {STUDIO_PARTS.map((k) => (
+              <label key={k} className="flex items-center gap-2" style={{ touchAction: "manipulation" }}>
+                <span className="h-6 w-6 shrink-0 overflow-hidden rounded-md ring-1 ring-white/30">
+                  <span className="block h-full w-full" style={{ background: save.custom[k] }} />
+                </span>
+                <span className="flex-1 text-[10px] font-bold text-white/70">{label[k]}</span>
+                <span className="font-mono text-[9px] uppercase text-white/40">{save.custom[k]}</span>
+                <input
+                  type="color"
+                  value={save.custom[k]}
+                  onChange={(e) => set(k, e.target.value)}
+                  className="h-6 w-8 cursor-pointer rounded border border-white/25 bg-transparent p-0"
+                  aria-label={label[k]}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <Btn
+          variant="green"
+          className="flex-1 py-1.5 text-sm"
+          onClick={() => {
+            updateSave({ skin: CUSTOM_ID });
+            sfx.buy();
+            setMsg(fa ? "اسکین شخصی پوشیده شد" : "your skin is on");
+          }}
+        >
+          <Icon name="check" size={14} stroke={3} /> {fa ? "بپوش" : "wear it"}
+        </Btn>
+        <Btn
+          variant="dark"
+          className="px-2 py-1.5 text-[10px]"
+          onClick={() => {
+            updateSave({ custom: { ...CUSTOM_DEFAULT } });
+            setMsg(fa ? "به حالت اول برگشت" : "back to the default palette");
+          }}
+        >
+          <Icon name="reload" size={12} /> {fa ? "ریست" : "reset"}
+        </Btn>
+      </div>
+      <div className="mt-1 h-5 text-[10px] font-bold text-[#fde68a]">{msg}</div>
+    </div>
   );
 }
 
@@ -1174,6 +1274,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 })}
               </div>
             </>
+          ) : tab === "skins" && sel === CUSTOM_ID ? (
+            <StudioPanel lang={lang} onBack={() => { setSel(save.skin === CUSTOM_ID ? "rookie" : save.skin); setMsg(""); }} />
           ) : mode === "characters" && tab === "dances" ? (
             <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
               {DANCES.map((d) => {
@@ -1628,8 +1730,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                   src={ravenLogo}
                   alt="RAVEN"
                   draggable={false}
-                  className="relative w-auto max-w-full select-none"
-                  style={{ height: "clamp(40px,15vh,96px)", filter: "drop-shadow(0 4px 14px rgba(0,0,0,.75)) drop-shadow(0 0 22px rgba(139,92,246,.45))" }}
+                  className="relative h-auto max-w-full select-none"
+                  style={{ width: "min(100%, clamp(170px, 62vh, 430px))", filter: "drop-shadow(0 6px 16px rgba(0,0,0,.7)) drop-shadow(0 0 26px rgba(139,92,246,.5))" }}
                 />
                 <div className="mt-[clamp(1px,.5vh,4px)] flex w-[86%] items-center gap-2">
                   <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(90deg, transparent, rgba(255,225,160,.85))" }} />
