@@ -2191,6 +2191,12 @@ export class Engine {
       ai.goalT = 8 + Math.random() * 4;
       return;
     }
+    if (this.mode === "bomb" && f.team === 0 && this.bombPlanted) {
+      ai.goalX = this.site.x + (Math.random() - 0.5) * 6;
+      ai.goalZ = this.site.z + (Math.random() - 0.5) * 6;
+      ai.goalT = 6 + Math.random() * 3;
+      return;
+    }
     if (this.mode === "bomb" && f.team === 1 && this.bombPlanted) {
       ai.goalX = this.site.x + (Math.random() - 0.5) * 3;
       ai.goalZ = this.site.z + (Math.random() - 0.5) * 3;
@@ -2203,6 +2209,19 @@ export class Engine {
       ai.goalT = 8 + Math.random() * 4;
       return;
     }
+    if (this.mode === "deliver" && f.team === 1 && !this.carrying) {
+      ai.goalX = this.packPos.x + (Math.random() - 0.5) * 8;
+      ai.goalZ = this.packPos.z + (Math.random() - 0.5) * 8;
+      ai.goalT = 6 + Math.random() * 3;
+      return;
+    }
+    if (this.mode === "deliver" && f.team === 0 && this.carrying) {
+      // escort the carrier
+      ai.goalX = this.player.pos.x + (Math.random() - 0.5) * 5;
+      ai.goalZ = this.player.pos.z + (Math.random() - 0.5) * 5;
+      ai.goalT = 4 + Math.random() * 2;
+      return;
+    }
     if (this.mode === "deliver" && f.team === 1 && this.carrying) {
       ai.goalX = this.player.pos.x + (Math.random() - 0.5) * 6;
       ai.goalZ = this.player.pos.z + (Math.random() - 0.5) * 6;
@@ -2213,6 +2232,12 @@ export class Engine {
       ai.goalX = this.rescueSpot.x + (Math.random() - 0.5) * 6;
       ai.goalZ = this.rescueSpot.z + (Math.random() - 0.5) * 6;
       ai.goalT = 6 + Math.random() * 3;
+      return;
+    }
+    if (this.mode === "story" && this.storyStep >= 1) {
+      ai.goalX = this.player.pos.x + (Math.random() - 0.5) * 10;
+      ai.goalZ = this.player.pos.z + (Math.random() - 0.5) * 10;
+      ai.goalT = 3 + Math.random() * 2;
       return;
     }
     if (this.mode === "bounty" && this.bounty && this.bounty !== f && this.bounty.alive) {
@@ -2523,29 +2548,29 @@ export class Engine {
     let pct = 0;
     if (this.mode === "bomb") {
       if (!this.bombPlanted) {
-        obj = `💣 ${this.site.label} · ${Math.floor((this.plantT / 3) * 100)}%`;
+        obj = `${this.site.label} · ${Math.floor((this.plantT / 3) * 100)}%`;
         pct = this.plantT / 3;
       } else {
-        obj = `💣 ${Math.ceil(this.bombFuse)}s${this.defuseT > 0 ? ` · 🛠 ${Math.min(99, Math.round((this.defuseT / 2.6) * 100))}%` : ""}`;
+        obj = `${Math.ceil(this.bombFuse)}s${this.defuseT > 0 ? ` · ${Math.min(99, Math.round((this.defuseT / 2.6) * 100))}%` : ""}`;
         pct = this.bombFuse / 45;
       }
     } else if (this.mode === "rescue") {
-      obj = `🔍 ${this.rescued}/3`;
+      obj = `${this.rescued}/3`;
       pct = clamp((this.rescued + this.rescueT / 1.8) / 3, 0, 1);
     } else if (this.mode === "speed") {
-      obj = `⏱ ${this.cpIdx}/${this.cpTotal} · ${this.cpT.toFixed(1)}s`;
+      obj = `${this.cpIdx}/${this.cpTotal} · ${this.cpT.toFixed(1)}s`;
       pct = this.cpIdx / this.cpTotal;
     } else if (this.mode === "build") {
-      obj = `⚙ ${Math.round(this.coreHp)}% · 🧱 ${this.materials} · ☣ ${this.wave}`;
+      obj = `${Math.round(this.coreHp)}% · ${this.materials}/${this.wave}`;
       pct = this.coreHp / 100;
     } else if (this.mode === "deliver") {
-      obj = `📦 ${this.delivered}/3${this.carrying ? " · CARRY" : ""}`;
+      obj = `${this.delivered}/3${this.carrying ? " · CARRY" : ""}`;
       pct = this.delivered / 3;
     } else if (this.mode === "duel") {
-      obj = `🥊 ${p.kills}/5`;
+      obj = `${p.kills}/5`;
       pct = p.kills / 5;
     } else if (this.mode === "story") {
-      obj = `📖 ${this.storyStep + 1}/3`;
+      obj = `${this.storyStep + 1}/3`;
       pct = this.storyStep === 0 ? clamp(this.storyKills / 6, 0, 1) : this.storyStep === 2 ? clamp(this.storyT / 40, 0, 1) : 0;
     }
     return {

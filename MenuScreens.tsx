@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
+import { Icon } from "./icons";
 import { Avatar, Btn, Coin, CoinChip, IconBag, IconCheck, IconGear, IconGift, IconLock, IconMap, IconPlay, IconTrophy, IconUser, RarityTag, ScreenFrame } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
@@ -88,7 +89,7 @@ export function sanitizeName(s: string) {
 /* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
-const NAME_COST = 500;
+const NAME_COST = 2000;
 
 export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean; onVolume?: (v: number) => void }) {
   const t = useT();
@@ -265,7 +266,7 @@ function MapCard({ m: rawMap, selected, onSelect, width = 168 }: { m: MapDef; se
     >
       <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: `linear-gradient(135deg, ${m.sky[0]}, ${m.sky[1]})` }}>
         <img src={url} alt="" className="pixel absolute inset-0 h-full w-full object-contain p-1" draggable={false} />
-        <span className="absolute left-1 top-0.5 text-xl drop-shadow">{m.emoji}</span>
+        <span className="absolute left-1 top-0.5 drop-shadow"><Icon name={m.icon} size={22} color="#fff" /></span>
         {selected && (
           <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-white" style={{ background: m.accent }}>
             <IconCheck size={15} />
@@ -293,7 +294,9 @@ function RandomMapCard({ selected, onSelect, width = 150 }: { selected: boolean;
       style={{ width, borderColor: selected ? "#a3e635" : "rgba(255,255,255,0.12)", boxShadow: selected ? "0 0 22px #a3e63566" : "none", touchAction: "manipulation" }}
     >
       <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: "linear-gradient(135deg, #1f3a1a, #3f6212 55%, #a3e635)" }}>
-        <div className="absolute inset-0 flex items-center justify-center text-4xl" style={{ animation: "floaty 2.6s ease-in-out infinite" }}>🎲</div>
+        <div className="absolute inset-0 flex items-center justify-center text-[#a3e635]" style={{ animation: "floaty 2.6s ease-in-out infinite" }}>
+          <Icon name="dice" size={40} color="#a3e635" />
+        </div>
         {selected && (
           <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#a3e635] text-[#1a2e05]">
             <IconCheck size={15} />
@@ -304,7 +307,7 @@ function RandomMapCard({ selected, onSelect, width = 150 }: { selected: boolean;
         <div className="font-display truncate text-[15px] leading-tight">{t("maps.random")}</div>
         <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-white/55">
           <span className="truncate">{t("maps.randomHint")}</span>
-          <span className="ml-1 shrink-0 rounded bg-[#a3e63533] px-1 text-[#bef264]">🎲</span>
+          <span className="ml-1 flex shrink-0 items-center rounded bg-[#a3e63533] px-1 text-[#bef264]"><Icon name="dice" size={11} /></span>
         </div>
       </div>
     </button>
@@ -327,7 +330,7 @@ export function MapSelectScreen({ back }: { back: () => void }) {
           ))}
         </div>
         <div className="flex min-h-0 flex-1 items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3">
-          <div className="text-5xl">{random ? "🎲" : sel.emoji}</div>
+          <div className="flex h-14 w-14 items-center justify-center">{random ? <Icon name="dice" size={44} color="#a3e635" /> : <Icon name={sel.icon} size={44} color={sel.accent} />}</div>
           <div className="min-w-0 flex-1">
             <div className="font-display text-outline" style={{ fontSize: "clamp(20px,6vh,30px)", color: random ? "#a3e635" : sel.accent }}>
               {random ? t("maps.random") : sel.name}
@@ -379,7 +382,10 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             <Avatar skinId={skin.id} size={44} ring={RARITY_COLOR[skin.rarity]} />
             <div className="min-w-0 text-sm leading-snug">
               <div className="font-display text-base" style={{ color: random ? "#a3e635" : sel.accent }}>
-                {random ? `🎲 ${t("maps.random")}` : `${sel.emoji} ${sel.name}`}
+                <span className="flex items-center gap-1.5">
+                  <Icon name={random ? "dice" : sel.icon} size={16} color={random ? "#a3e635" : sel.accent} />
+                  {random ? t("maps.random") : sel.name}
+                </span>
               </div>
               <div className="line-clamp-2 text-[12px] text-white/65">{random ? t("maps.randomHint") : sel.desc}</div>
             </div>
@@ -411,7 +417,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
             className="btn-3d flex items-center gap-2 rounded-xl border-[3px] px-2 py-1.5 text-start"
             style={{ borderColor: mode.color, background: `${mode.color}22`, touchAction: "manipulation" }}
           >
-            <span style={{ fontSize: 20 }}>{mode.icon}</span>
+            <Icon name={mode.icon} size={20} color={mode.color} />
             <span className="min-w-0 flex-1">
               <span className="font-display block truncate text-[14px] leading-tight" style={{ color: mode.color }}>{faUi ? mode.fa : mode.name}</span>
               <span className="block truncate text-[10px] font-bold text-white/55">{faUi ? mode.faRule : mode.rule}</span>
@@ -431,7 +437,7 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
           <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
           {skin.gun ? (
             <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#fbbf24]/60 bg-[#fbbf24]/10 px-2 py-1">
-              <span className="text-[13px]">🔫</span>
+              <Icon name={getWeapon(skin.gun).icon} size={15} color="#fde68a" />
               <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-[#fde68a]">{gunName(skin.gun, lang === "fa")}</span>
               <span className="shrink-0 rounded bg-black/40 px-1 text-[9px] font-black uppercase tracking-wide text-white/55">{t("setup.signature")}</span>
             </div>
@@ -509,7 +515,7 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
           className="absolute right-1 top-1 rounded-full bg-black/60 px-1 text-[9px] font-black text-white/90"
           title={s.ability === "slide" ? "Slide+" : "Steady"}
         >
-          {s.ability === "slide" ? "⏩" : "🎯"}
+          <Icon name={s.ability === "slide" ? "slide" : "scope"} size={10} color="#fff" />
         </span>
       )}
       <div className="relative flex h-[88px] w-full items-center justify-center rounded-xl" style={{ background: `radial-gradient(circle at 50% 72%, ${theme[0]}66, transparent 72%)` }}>
@@ -522,11 +528,13 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
       <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{name}</div>
       {s.gun && (
         <div className="mt-0.5 w-full truncate rounded bg-black/35 px-1 text-center text-[9px] font-bold text-white/70">
-          🔫 {gunName(s.gun, lang === "fa")}
+          <span className="flex items-center justify-center gap-0.5">
+            <Icon name={getWeapon(s.gun).icon} size={10} color="rgba(255,255,255,0.75)" /> {gunName(s.gun, lang === "fa")}
+          </span>
         </div>
       )}
       <div className="flex h-5 items-center justify-center text-[12px] font-extrabold">
-        {owned ? <span className="text-[#86efac]">✓</span> : (
+        {owned ? <Icon name="check" size={13} color="#86efac" stroke={3} /> : (
           <span className="flex items-center gap-1 text-[#fde68a]"><Coin size={14} />{s.price.toLocaleString()}</span>
         )}
       </div>
@@ -586,14 +594,14 @@ function WeaponCard({
         {equipped && <IconCheck size={14} className="shrink-0 text-[#86efac]" />}
       </div>
       <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-white/45">
-        <span>⏱ {w.cooldown.toFixed(2)}s</span>
+        <span className="flex items-center gap-0.5"><Icon name="clock" size={10} /> {w.cooldown.toFixed(2)}s</span>
         <span>·</span>
-        <span>🔍 {w.scopeFov}°</span>
+        <span className="flex items-center gap-0.5"><Icon name="scope" size={10} /> {w.scopeFov}°</span>
       </div>
       <div className="mt-1 flex items-center justify-between gap-1">
         <LevelPips level={level} accent={w.accent} />
         {owned ? (
-          <span className="rounded bg-[#22c55e]/20 px-1.5 py-0.5 text-[10px] font-black text-[#86efac]">✓</span>
+          <span className="flex items-center rounded bg-[#22c55e]/20 px-1.5 py-0.5 text-[#86efac]"><Icon name="check" size={10} stroke={3} /></span>
         ) : (
           <span className="flex items-center gap-0.5 rounded bg-black/40 px-1.5 py-0.5 text-[11px] font-black text-[#fde68a]">
             <Coin size={12} /> {w.price.toLocaleString()}
@@ -654,7 +662,9 @@ export function WeaponScreen({ back }: { back: () => void }) {
             <div className="mt-1.5">
               {owned ? (
                 equipped ? (
-                  <div className="rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">✓ {t("shop.equipped")}</div>
+                  <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
+                  <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
+                </div>
                 ) : (
                   <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
                     {t("shop.equip")}
@@ -681,7 +691,9 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 </div>
                 {lv >= WEAPON_MAX_LEVEL ? (
                   <div className="rounded-lg bg-[#f59e0b]/20 py-1 text-center text-[11px] font-extrabold text-[#fde68a]">
-                    ★ {t("weapons.maxed")}
+                    <span className="flex items-center justify-center gap-1">
+                      <Icon name="star" size={12} fill color="#fde68a" /> {t("weapons.maxed")}
+                    </span>
                   </div>
                 ) : (
                   <Btn
@@ -693,7 +705,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
                       else { sfx.error(); setMsg(t("shop.needCoins", { n: (upgradeCost(w.id) - save.coins).toLocaleString() })); }
                     }}
                   >
-                    ⬆ {t("weapons.upgrade")} <Coin size={12} /> {upgradeCost(w.id).toLocaleString()}
+                    <Icon name="up" size={12} /> {t("weapons.upgrade")} <Coin size={12} /> {upgradeCost(w.id).toLocaleString()}
                   </Btn>
                 )}
               </div>
@@ -800,7 +812,9 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
             <div className="mt-1.5">
               {owned ? (
                 equipped ? (
-                  <div className="rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">✓ {t("shop.equipped")}</div>
+                  <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
+                  <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
+                </div>
                 ) : (
                   <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { updateSave({ skin: skin.id }); setMsg(`${skin.name} · ${t("shop.equipped")}`); }}>{t("shop.equip")}</Btn>
                 )
@@ -815,7 +829,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
         </div>
         <div className="scroll-y min-w-0 flex-1 pr-1">
           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#fbbf24" }}>
-            ⭐ {t("shop.guests")}
+            <Icon name="star" size={12} fill color="#fde68a" /> {t("shop.guests")}
           </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
             {featured.map((s) => (
@@ -830,7 +844,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
             ))}
           </div>
           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white/45">
-            🎖 {t("shop.season")}
+            <Icon name="medal" size={13} color="#fde68a" /> {t("shop.season")}
           </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
             {list.map((s) => (
@@ -900,8 +914,8 @@ function CreatorStrip({ onOpen }: { onOpen: () => void }) {
               touchAction: "manipulation",
             }}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base" style={{ background: c.color + "33" }}>
-              {c.emoji}
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: c.color + "33" }}>
+              <Icon name={c.icon} size={17} color={c.color} />
             </span>
             <span className="min-w-0 flex-1 text-start">
               <span className="block truncate text-[12px] font-black leading-tight text-white">{fa ? c.fa : c.name}</span>
@@ -909,7 +923,13 @@ function CreatorStrip({ onOpen }: { onOpen: () => void }) {
                 className="block truncate text-[10px] font-extrabold leading-tight"
                 style={{ color: claimed ? "#86efac" : "#fde047" }}
               >
-                {claimed ? (fa ? "✔ جایزه گرفته شد" : "✔ Reward claimed") : `🎁 ${CHANNEL_REWARD.toLocaleString()} ${fa ? "سکه جایزه" : "coins"}`}
+                {claimed ? (
+                <span className="flex items-center justify-center gap-1"><Icon name="check" size={13} stroke={3} /> {fa ? "جایزه گرفته شد" : "Reward claimed"}</span>
+              ) : (
+                <span className="flex items-center justify-center gap-1">
+                  <Icon name="gift" size={13} /> {CHANNEL_REWARD.toLocaleString()} {fa ? "سکه جایزه" : "coins"}
+                </span>
+              )}
               </span>
             </span>
             {!claimed && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#facc15] ring-2 ring-[#0b1224]" />}
@@ -1020,18 +1040,22 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             className="flex w-full items-center justify-center gap-2"
             style={{ height: "clamp(36px,10vh,54px)", fontSize: "clamp(14px,4.4vh,22px)" }}
           >
-            <span style={{ fontSize: "clamp(16px,4.6vh,22px)" }}>📶</span> {t("nav.multiplayer")}
+            <Icon name="users" size={20} color="#fff" /> {t("nav.multiplayer")}
           </Btn>
           <div className="grid grid-cols-2 gap-[1.6vh]">
             {small(<IconMap size={20} />, t("nav.maps"), "maps", "blue")}
             {small(<IconUser size={20} />, t("nav.characters"), "characters", "purple")}
-            {small(<span style={{ fontSize: 18 }}>🎯</span>, t("nav.weapons"), "weapons", "green")}
+            {small(<Icon name="sniper" size={20} />, t("nav.weapons"), "weapons", "green")}
             {small(<IconBag size={20} />, t("nav.shop"), "shop", "orange")}
             {small(<IconGear size={20} />, t("nav.settings"), "settings", "dark")}
           </div>
           <div className="flex items-center gap-2 text-[11px] font-bold text-white/60">
-            <span className="rounded-md bg-black/40 px-2 py-1">{map.emoji} {map.name}</span>
-            <span className="rounded-md bg-black/40 px-2 py-1">⏱ {save.duration / 60} {t("menu.minutes")}</span>
+            <span className="flex items-center gap-1 rounded-md bg-black/40 px-2 py-1">
+              <Icon name={map.icon} size={14} color={map.accent} /> {map.name}
+            </span>
+            <span className="flex items-center gap-1 rounded-md bg-black/40 px-2 py-1">
+              <Icon name="clock" size={14} /> {save.duration / 60} {t("menu.minutes")}
+            </span>
           </div>
           </div>
         </div>
@@ -1089,14 +1113,14 @@ export function ProfileScreen({ back }: { back: () => void }) {
   const kd = st.deaths ? st.kills / st.deaths : st.kills;
   const rate = st.matches ? Math.round((st.wins / st.matches) * 100) : 0;
   const cards: [string, string | number, string][] = [
-    [t("menu.matches"), st.matches, "🎮"],
-    [t("menu.wins"), st.wins, "🏆"],
-    [t("prof.rate"), `${rate}%`, "📈"],
-    [t("menu.kills"), st.kills, "🎯"],
-    [t("menu.kd"), kd.toFixed(2), "⚖️"],
-    [t("menu.best"), st.bestStreak, "🔥"],
-    [t("prof.heads"), st.headshots, "💥"],
-    [t("prof.deaths"), st.deaths, "💀"],
+    [t("menu.matches"), st.matches, "play"],
+    [t("menu.wins"), st.wins, "trophy"],
+    [t("prof.rate"), `${rate}%`, "chart"],
+    [t("menu.kills"), st.kills, "target"],
+    [t("menu.kd"), kd.toFixed(2), "scale"],
+    [t("menu.best"), st.bestStreak, "flame"],
+    [t("prof.heads"), st.headshots, "scope"],
+    [t("prof.deaths"), st.deaths, "skull"],
   ];
   return (
     <ScreenFrame title={t("prof.title")} onBack={back} right={<CoinChip />}>
@@ -1121,7 +1145,7 @@ export function ProfileScreen({ back }: { back: () => void }) {
         <div className="grid grid-cols-4 gap-1.5">
           {cards.map(([label, value, icon]) => (
             <div key={label} className="rounded-xl border border-white/10 bg-black/35 px-1 py-1.5 text-center">
-              <div className="text-[14px] leading-none">{icon}</div>
+              <div className="flex justify-center text-white/70"><Icon name={icon} size={15} /></div>
               <div className="font-display mt-0.5 text-[15px] leading-none">{value}</div>
               <div className="mt-0.5 truncate text-[8px] font-extrabold uppercase tracking-wider text-white/45">{label}</div>
             </div>
@@ -1139,10 +1163,10 @@ export function ProfileScreen({ back }: { back: () => void }) {
                 className="flex items-center gap-1.5 rounded-xl border px-2 py-1"
                 style={{ borderColor: rec !== undefined ? `${m.color}66` : "rgba(255,255,255,0.1)", background: rec !== undefined ? `${m.color}14` : "rgba(0,0,0,0.25)" }}
               >
-                <span className="text-[14px]">{m.icon}</span>
+                <Icon name={m.icon} size={14} color={m.color} />
                 <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-white/80">{lang === "fa" ? m.fa : m.name}</span>
                 <span className="font-display text-[13px]" style={{ color: rec !== undefined ? m.color : "rgba(255,255,255,0.35)" }}>
-                  {rec === undefined ? "—" : m.id === "speed" ? `${rec}s` : m.id === "br" ? (rec ? "👑" : "—") : rec}
+                  {rec === undefined ? "—" : m.id === "speed" ? `${rec}s` : m.id === "br" ? (rec ? <Icon name="crown" size={13} fill color={m.color} /> : "—") : rec}
                 </span>
                 {lower && <span className="text-[8px] font-black text-white/35">s</span>}
               </div>

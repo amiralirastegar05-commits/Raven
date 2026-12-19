@@ -9,7 +9,8 @@ export interface MapDef {
   name: string;
   tagline: string;
   desc: string;
-  emoji: string;
+  /** icon name from icons.tsx */
+  icon: string;
   accent: string;
   difficulty: string;
   seed: number;
@@ -1190,7 +1191,7 @@ export function tower(b: MapBuilder, cx: number, cz: number, mat: string, trim: 
 /* ------------------------------------------------------------------ */
 export const MAPS: MapDef[] = [
   {
-    id: "city", name: "Modern City", tagline: "Downtown showdown", emoji: "🏙️", accent: "#fb923c", difficulty: "Open",
+    id: "city", name: "Modern City", tagline: "Downtown showdown", icon: "city", accent: "#fb923c", difficulty: "Open",
     desc: "A sunset downtown with a plaza fountain, parked cars, shops with climbable roofs and towering skyscrapers.",
     seed: 22, sky: ["#2d4a8a", "#ff9a62", "#ffd1a1"], fog: "#e9a37c", fogNear: 45, fogFar: 170,
     sun: { color: "#ffb472", intensity: 2.4, dir: [-0.6, 0.45, 0.5] },
@@ -1199,7 +1200,7 @@ export const MAPS: MapDef[] = [
     ambient: "city", clouds: true, sunDisc: "#ffd29a", build: buildCity,
   },
   {
-    id: "desert", name: "Desert Arena", tagline: "Ruins of the sun", emoji: "🏜️", accent: "#f59e0b", difficulty: "Long range",
+    id: "desert", name: "Desert Arena", tagline: "Ruins of the sun", icon: "dunes", accent: "#f59e0b", difficulty: "Long range",
     desc: "A scorching canyon with a stepped pyramid, sandstone ruins, market tents and a hidden oasis.",
     seed: 33, sky: ["#3f8fe0", "#ffd9a0", "#ffeccc"], fog: "#f2d3a0", fogNear: 45, fogFar: 160,
     sun: { color: "#fff0cf", intensity: 3.0, dir: [0.4, 0.85, -0.3] },
@@ -1208,7 +1209,7 @@ export const MAPS: MapDef[] = [
     ambient: "desert", clouds: true, sunDisc: "#fff3cf", build: buildDesert,
   },
   {
-    id: "industrial", name: "Industrial Building", tagline: "Warehouse warfare", emoji: "🏭", accent: "#facc15", difficulty: "Tight",
+    id: "industrial", name: "Industrial Building", tagline: "Warehouse warfare", icon: "factory", accent: "#facc15", difficulty: "Tight",
     desc: "A giant warehouse with stacked shipping containers, a central steel catwalk and heavy machinery.",
     seed: 44, sky: ["#14171d", "#262a31", "#262a31"], fog: "#2a2f37", fogNear: 25, fogFar: 110,
     sun: { color: "#cfe0ff", intensity: 0.9, dir: [0.3, 1, 0.2] },
@@ -1217,7 +1218,7 @@ export const MAPS: MapDef[] = [
     ambient: "industrial", indoor: true, build: buildIndustrial,
   },
   {
-    id: "jungle", name: "Jungle Temple", tagline: "Overgrown ruins", emoji: "🌴", accent: "#22c55e", difficulty: "Close range",
+    id: "jungle", name: "Jungle Temple", tagline: "Overgrown ruins", icon: "palms", accent: "#22c55e", difficulty: "Close range",
     desc: "A humid rainforest temple: vine covered ruins, a stepped pyramid, plank walkways through the canopy and a misty lagoon.",
     seed: 77, sky: ["#1d4636", "#7fcf9a", "#e2f6e4"], fog: "#a9d8b5", fogNear: 30, fogFar: 130,
     sun: { color: "#fff2c4", intensity: 2.2, dir: [0.35, 0.9, -0.25] },
@@ -1226,7 +1227,7 @@ export const MAPS: MapDef[] = [
     ambient: "wind", clouds: true, sunDisc: "#fffbe6", build: buildJungle,
   },
   {
-    id: "ice", name: "Ice Arena", tagline: "Frozen fortress", emoji: "❄️", accent: "#38bdf8", difficulty: "Balanced",
+    id: "ice", name: "Ice Arena", tagline: "Frozen fortress", icon: "snow", accent: "#38bdf8", difficulty: "Balanced",
     desc: "Slippery-looking glaciers, igloo bunkers and a central frozen tower. Sniper ledges on the north and south edges.",
     seed: 11, sky: ["#5aa8ff", "#bfe3ff", "#eaf6ff"], fog: "#cfe8fb", fogNear: 40, fogFar: 150,
     sun: { color: "#fff6e6", intensity: 2.6, dir: [0.5, 0.8, 0.35] },
@@ -1235,7 +1236,7 @@ export const MAPS: MapDef[] = [
     ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildIce,
   },
   {
-    id: "cyber", name: "Neon Cyber Arena", tagline: "Grid of the future", emoji: "🌐", accent: "#e879f9", difficulty: "Vertical",
+    id: "cyber", name: "Neon Cyber Arena", tagline: "Grid of the future", icon: "globe", accent: "#e879f9", difficulty: "Vertical",
     desc: "A glowing synthwave arena. Climb the sniper towers, cross the neon bridges and fight around the reactor core.",
     seed: 55, sky: ["#07061a", "#2a0f55", "#4a1a7a"], fog: "#1d0e3d", fogNear: 35, fogFar: 140,
     sun: { color: "#b58cff", intensity: 1.2, dir: [-0.4, 0.8, 0.5] },
@@ -1244,7 +1245,7 @@ export const MAPS: MapDef[] = [
     ambient: "cyber", stars: true, build: buildCyber,
   },
   {
-    id: "harbor", name: "Harbor Docks", tagline: "Cranes and containers", emoji: "⚓", accent: "#38bdf8", difficulty: "Vertical",
+    id: "harbor", name: "Harbor Docks", tagline: "Cranes and containers", icon: "anchor", accent: "#38bdf8", difficulty: "Vertical",
     desc: "A sea port at dusk: stacked containers, two cranes, a warehouse roof and a steel tower with a rooftop deck.",
     seed: 91, sky: ["#123a5e", "#4d90c0", "#cfe6f5"], fog: "#a9c9dd", fogNear: 42, fogFar: 165,
     sun: { color: "#ffd9a8", intensity: 2.3, dir: [-0.5, 0.6, 0.4] },
@@ -1253,7 +1254,7 @@ export const MAPS: MapDef[] = [
     ambient: "wind", clouds: true, sunDisc: "#ffd29a", build: buildHarbor,
   },
   {
-    id: "citadel", name: "Twin Citadel", tagline: "Siege of the two towers", emoji: "🏰", accent: "#e0b64a", difficulty: "Balanced",
+    id: "citadel", name: "Twin Citadel", tagline: "Siege of the two towers", icon: "castle", accent: "#e0b64a", difficulty: "Balanced",
     desc: "A sun-baked fortress with two climbable towers, a raised central dais and banners everywhere.",
     seed: 63, sky: ["#3c7fc4", "#ffd9a0", "#ffeccc"], fog: "#efd6ab", fogNear: 45, fogFar: 160,
     sun: { color: "#fff1cf", intensity: 2.9, dir: [0.45, 0.8, -0.35] },
@@ -1262,7 +1263,7 @@ export const MAPS: MapDef[] = [
     ambient: "desert", clouds: true, sunDisc: "#fff3cf", build: buildCitadel,
   },
   {
-    id: "shipment", name: "Shipment", tagline: "Containers at arm's length", emoji: "📦", accent: "#f59e0b", difficulty: "Tight",
+    id: "shipment", name: "Shipment", tagline: "Containers at arm's length", icon: "container", accent: "#f59e0b", difficulty: "Tight",
     desc: "A tiny container yard. No long sightlines, no hiding places — everything happens inside 30 metres.",
     seed: 8, sky: ["#243447", "#5d7288", "#c6d4e2"], fog: "#93a3b5", fogNear: 22, fogFar: 90,
     sun: { color: "#e8f1ff", intensity: 2.6, dir: [0.3, 0.85, 0.4] },
@@ -1271,7 +1272,7 @@ export const MAPS: MapDef[] = [
     ambient: "industrial", clouds: true, sunDisc: "#eaf4ff", build: buildShipment,
   },
   {
-    id: "villa", name: "Villa", tagline: "Two floors, one garden", emoji: "🏡", accent: "#e7dcc4", difficulty: "Close",
+    id: "villa", name: "Villa", tagline: "Two floors, one garden", icon: "house", accent: "#e7dcc4", difficulty: "Close",
     desc: "A quiet two-storey house with a garden wall. Stairs to the upper floor, balconies and tight rooms.",
     seed: 9, sky: ["#5fa8d3", "#a7d3ea", "#e8f4fb"], fog: "#cfe4f2", fogNear: 45, fogFar: 190,
     sun: { color: "#fff0d0", intensity: 2.9, dir: [0.55, 0.75, 0.3] },
@@ -1280,7 +1281,7 @@ export const MAPS: MapDef[] = [
     ambient: "wind", clouds: true, sunDisc: "#fff6d8", build: buildVilla,
   },
   {
-    id: "vault", name: "Vault", tagline: "Two sites, no roof light", emoji: "🏦", accent: "#59606c", difficulty: "Indoor",
+    id: "vault", name: "Vault", tagline: "Two sites, no roof light", icon: "bank", accent: "#59606c", difficulty: "Indoor",
     desc: "An underground bunker cut in two bomb rooms. Every corridor is a choke point.",
     seed: 10, sky: ["#141820", "#1c222c", "#262d38"], fog: "#1b2029", fogNear: 18, fogFar: 80,
     sun: { color: "#dfe9ff", intensity: 1.2, dir: [0.2, 1, 0.1] },
@@ -1289,7 +1290,7 @@ export const MAPS: MapDef[] = [
     ambient: "industrial", indoor: true, build: buildVault,
   },
   {
-    id: "circuit", name: "Circuit", tagline: "Stadium laps and a podium", emoji: "🏟️", accent: "#22d3ee", difficulty: "Open",
+    id: "circuit", name: "Circuit", tagline: "Stadium laps and a podium", icon: "stadium", accent: "#22d3ee", difficulty: "Open",
     desc: "A floodlit stadium track around a raised podium. Long runs, nowhere to hide.",
     seed: 11, sky: ["#2a3f63", "#6a7fa8", "#cbd9f0"], fog: "#9fb2d0", fogNear: 60, fogFar: 220,
     sun: { color: "#e6f0ff", intensity: 2.3, dir: [-0.4, 0.8, 0.35] },

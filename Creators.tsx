@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useEffect, useState } from "react";
 import { sfx } from "./audio";
 import { Btn, IconCheck } from "./common";
@@ -12,7 +13,7 @@ export const CREATOR_CHANNELS = [
     fa: "علی گراف",
     handle: "@Ali_Grapph",
     url: "https://eitaa.com/Ali_Grapph",
-    emoji: "🎮",
+    icon: "play",
     color: "#38bdf8",
   },
   {
@@ -21,7 +22,7 @@ export const CREATOR_CHANNELS = [
     fa: "پارسانو | هوش مصنوعی",
     handle: "@parsanoo_ai",
     url: "https://eitaa.com/parsanoo_ai",
-    emoji: "🤖",
+    icon: "globe",
     color: "#a78bfa",
   },
 ] as const;
@@ -96,14 +97,14 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
       <div className="anim-pop relative w-[min(470px,94vw)] rounded-2xl border-2 border-[#38bdf8] bg-[#0b1224] p-3 shadow-2xl">
         {flash && (
           <div className="anim-pop pointer-events-none absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-[#facc15] px-4 py-1 text-lg font-black text-black shadow-lg">
-            🪙 {flash}
+            <span className="flex items-center justify-center gap-1"><Icon name="coin" size={16} color="#000" /> {flash}</span>
           </div>
         )}
 
         <div className="mb-1 flex items-center justify-between">
-          <div className="font-display text-xl text-[#7dd3fc]">{fa ? "📢 کانال‌های سازنده" : "📢 CREATOR CHANNELS"}</div>
+          <div className="font-display text-xl text-[#7dd3fc]"><span className="flex items-center gap-1.5"><Icon name="sound" size={17} color="#7dd3fc" /> {fa ? "کانال‌های سازنده" : "CREATOR CHANNELS"}</span></div>
           <Btn variant="dark" silent className="px-2 py-0.5 text-xs" onClick={onClose}>
-            ✕
+            <Icon name="cross" size={14} stroke={2.6} />
           </Btn>
         </div>
         <div className="mb-2 text-[12px] font-bold leading-snug text-white/60">
@@ -126,7 +127,7 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
               >
                 <div className="flex items-center gap-2">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl" style={{ background: c.color + "22" }}>
-                    {c.emoji}
+                    <Icon name={c.icon} size={18} color={c.color} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-extrabold text-white">{fa ? c.fa : c.name}</div>
@@ -138,7 +139,7 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
                     className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black"
                     style={{ background: "#facc1522", color: "#facc15" }}
                   >
-                    🪙 {n(CHANNEL_REWARD)}
+                    <span className="flex items-center gap-0.5"><Icon name="coin" size={11} /> {n(CHANNEL_REWARD)}</span>
                   </div>
                 </div>
 
@@ -165,8 +166,12 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
                       style={{ borderColor: "#facc15", color: "#fde68a", background: ready ? "#facc1522" : "transparent", touchAction: "manipulation" }}
                     >
                       {openedAt > 0 && !ready
-                        ? `${Math.ceil(waitLeft / 1000)}s ⏳`
-                        : `🎁 ${fa ? "دریافت جایزه" : "Claim reward"}`}
+                        ? `${Math.ceil(waitLeft / 1000)}s`
+                        : (
+                          <span className="flex items-center gap-1">
+                            <Icon name="gift" size={13} /> {fa ? "دریافت جایزه" : "Claim reward"}
+                          </span>
+                        )}
                     </button>
                   )}
                 </div>
@@ -176,10 +181,10 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="mt-2 flex items-center gap-2 rounded-xl border-2 border-dashed border-[#facc15]/50 bg-[#facc15]/5 p-2">
-          <span className="text-xl">🏆</span>
+          <Icon name="trophy" size={20} color="#facc15" />
           <div className="min-w-0 flex-1 text-[12px] font-extrabold leading-tight text-white/80">
             {fa ? "جایزه عضویت در هر دو کانال" : "Bonus for joining both"}
-            <span className="ms-1 text-[#facc15]">+{n(BONUS_REWARD)} 🪙</span>
+            <span className="ms-1 flex items-center gap-0.5 text-[#facc15]">+{n(BONUS_REWARD)} <Icon name="coin" size={11} /></span>
           </div>
           {claimed.both ? (
             <div className="flex items-center gap-1 rounded-lg border-2 border-[#22c55e]/60 px-2 py-1 text-[12px] font-extrabold text-[#86efac]">
