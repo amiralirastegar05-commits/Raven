@@ -13,6 +13,7 @@ import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
 import { Icon } from "./icons";
 import { NetSession, type MatchConfig } from "./net";
+import { InviteBanner, useRoomInvites } from "./Rooms";
 import { setStageGeometry, toStageDelta } from "./stage";
 
 const SPLASH_KEY = "blockstrike.intro.v1";
@@ -140,6 +141,10 @@ export default function App() {
   if (!netRef.current) netRef.current = new NetSession();
   const net = netRef.current;
   const lang = useLang();
+
+  /* room invites land as a banner: tap join and the room opens by itself */
+  const [joinCode, setJoinCode] = useState<string | null>(null);
+  const { list: invites, drop: dropInvite } = useRoomInvites(screen !== "game");
 
   /* language direction */
   useEffect(() => {
@@ -274,7 +279,31 @@ export default function App() {
         {screen === "wheel" && <WheelScreen back={toMenu} />}
         {screen === "friends" && <FriendsScreen back={toMenu} />}
         {screen === "account" && <AccountScreen back={toMenu} />}
-        {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
+        {screen === "online" && (
+          <OnlineScreen
+            session={net}
+            onBack={toMenu}
+            onLeave={() => {
+              setJoinCode(null);
+              toMenu();
+            }}
+            onStarted={startNet}
+            initialCode={joinCode || undefined}
+            autoJoin={!!joinCode}
+          />
+        )}
+        {screen !== "game" && invites[0] && (
+          <InviteBanner
+            invite={invites[0]}
+            onJoin={() => {
+              const c = invites[0].code;
+              dropInvite(invites[0].id);
+              setJoinCode(c);
+              setScreen("online");
+            }}
+            onSkip={() => dropInvite(invites[0].id)}
+          />
+        )}
         {screen === "game" && (
           <div key={matchKey} className="anim-spin-in absolute inset-0">
             <GameScreen

@@ -383,3 +383,64 @@ export async function adminPlayers(code: string, limit = 40): Promise<AdminPlaye
     return [];
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* room invites                                                        */
+/* ------------------------------------------------------------------ */
+export interface RoomInvite {
+  id: number;
+  from_name: string;
+  from_avatar: string | null;
+  code: string;
+  map: string | null;
+  mode: string | null;
+  age: number;
+}
+
+/** pull a friend into my room code; `target` is their friend code or exact name */
+export async function inviteFriend(code: string, map: string, mode: string, target: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    return await rpc<{ ok: boolean; reason?: string }>("raven_room_invite", {
+      p_key: playerKey(),
+      p_code: code,
+      p_map: map,
+      p_mode: mode,
+      p_target: target,
+    });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+/** invite every friend that is online right now */
+export async function inviteOnline(code: string, map: string, mode: string): Promise<number> {
+  try {
+    const res = await rpc<{ ok: boolean; sent?: number }>("raven_room_invite_online", {
+      p_key: playerKey(),
+      p_code: code,
+      p_map: map,
+      p_mode: mode,
+    });
+    return res?.sent ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** invites waiting for this device */
+export async function invitesIn(): Promise<RoomInvite[]> {
+  try {
+    const rows = await rpc<RoomInvite[]>("raven_invites_in", { p_key: playerKey() });
+    return (rows || []).filter((r) => r && r.code);
+  } catch {
+    return [];
+  }
+}
+
+export async function inviteSeen(id: number): Promise<void> {
+  try {
+    await rpc("raven_invite_seen", { p_key: playerKey(), p_id: id });
+  } catch {
+    /* ignore */
+  }
+}
