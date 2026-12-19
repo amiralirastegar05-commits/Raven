@@ -25,7 +25,7 @@ import {
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 
-export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "game";
+export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "board" | "game";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -1047,6 +1047,7 @@ export function MainMenu({ go }: { go: (s: Screen) => void }) {
             {small(<IconUser size={20} />, t("nav.characters"), "characters", "purple")}
             {small(<Icon name="sniper" size={20} />, t("nav.weapons"), "weapons", "green")}
             {small(<IconBag size={20} />, t("nav.shop"), "shop", "orange")}
+            {small(<Icon name="globe" size={20} />, t("nav.board"), "board", "blue")}
             {small(<IconGear size={20} />, t("nav.settings"), "settings", "dark")}
           </div>
           <div className="flex items-center gap-2 text-[11px] font-bold text-white/60">

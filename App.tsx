@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import OnlineScreen from "./OnlineScreen";
+import Leaderboard from "./Leaderboard";
 import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
@@ -226,6 +227,7 @@ export default function App() {
         {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
         {screen === "settings" && <SettingsScreen back={toMenu} />}
         {screen === "profile" && <ProfileScreen back={toMenu} />}
+        {screen === "board" && <Leaderboard back={toMenu} />}
         {screen === "online" && <OnlineScreen session={net} onBack={toMenu} onLeave={toMenu} onStarted={startNet} />}
         {screen === "game" && (
           <div key={matchKey} className="anim-spin-in absolute inset-0">
