@@ -251,7 +251,7 @@ export function resetSettings() {
 /* ---------------- weapon upgrades ---------------- */
 export const WEAPON_MAX_LEVEL = 5;
 /** price of going from level n to n+1 (index 0 = 1 -> 2) */
-export const UPGRADE_COST = [1200, 3000, 7000, 15000];
+export const UPGRADE_COST = [3000, 8000, 20000, 45000];
 
 export function weaponLevel(id: string): number {
   const n = state.weaponLevels?.[id];

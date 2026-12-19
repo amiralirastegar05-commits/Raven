@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CONTROL_BASE, CONTROL_IDS, CONTROL_LABEL, controlLayout, resetLayout, setLayout, useSave, type BtnBox, type ControlId,
@@ -10,7 +11,7 @@ import { useLang, useT } from "./i18n";
 /* a hands-on mock of the in-game buttons: drag to move, corner to size */
 /* ------------------------------------------------------------------ */
 
-const ICON: Record<ControlId, string> = { fire: "🎯", aim: "◎", jump: "⤒", nade: "💣", slide: "⏩", prone: "🛌", dance: "💃" };
+const ICON: Record<ControlId, string> = { fire: "fire", aim: "scope", jump: "jump", nade: "grenade", slide: "slide", prone: "prone", dance: "dance" };
 const COLOR: Record<ControlId, string> = { fire: "#f87171", aim: "#7dd3fc", jump: "#e5e7eb", nade: "#fbbf24", slide: "#a3e635", prone: "#c4b5fd", dance: "#f472b6" };
 
 type Drag =
@@ -175,7 +176,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
                   style={{ right: -6, bottom: -6, cursor: "nwse-resize", touchAction: "none" }}
                   onPointerDown={(e) => startSize(e, id)}
                 >
-                  ⤡
+                  <Icon name="move" size={11} color="#000" stroke={2.6} />
                 </div>
               )}
             </div>

@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import { Engine, type DeathInfo, type EngineCallbacks, type FeedEntry, type HudState, type MatchResult } from "./engine";
+import { Icon } from "./icons";
 import { getMap, pickMapId } from "./maps";
 import { faceURL, getSkin } from "./skins";
 import { CONTROL_BASE, controlLayout, getSave, levelInfo, updateSave, useSave, type ControlId, type Difficulty } from "./storage";
@@ -263,7 +264,9 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="absolute inset-0 rounded-full border-[3px] border-[#f59e0b]/70 bg-black/50" />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("nade") * 0.42 }}>💣</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#fbbf24]">
+          <Icon name="grenade" size={size("nade") * 0.46} stroke={1.9} />
+        </div>
         <div className="font-display text-outline pointer-events-none absolute -right-0.5 -top-1 rounded-full bg-black/70 px-1 text-[10px] leading-tight text-[#fde68a]">{grenades}</div>
       </div>
       {/* JUMP */}
@@ -301,7 +304,9 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className={`absolute inset-0 rounded-full border-[3px] ${slidePressed ? "border-[#a3e635] bg-[#65a30d]/60" : "border-[#a3e635]/60 bg-black/45"}`} />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("slide") * 0.42 }}>⏩</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#d9f99d]">
+          <Icon name="slide" size={size("slide") * 0.5} fill color="#d9f99d" />
+        </div>
       </div>
       {/* PRONE */}
       <div
@@ -317,7 +322,9 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className={`absolute inset-0 rounded-full border-[3px] ${proneOn ? "border-[#c4b5fd] bg-[#7c3aed]/60" : "border-[#c4b5fd]/55 bg-black/45"}`} />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("prone") * 0.42 }}>🛌</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#ddd6fe]">
+          <Icon name="prone" size={size("prone") * 0.52} stroke={1.9} />
+        </div>
       </div>
       {/* DANCE — signature emote for the selected character */}
       <div
@@ -332,7 +339,9 @@ const ActionButtons = memo(function ActionButtons({
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="absolute inset-0 rounded-full border-[3px] border-[#f472b6]/60 bg-black/45" />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ fontSize: size("dance") * 0.42 }}>💃</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[#f9a8d4]">
+          <Icon name="dance" size={size("dance") * 0.52} stroke={1.9} />
+        </div>
       </div>
     </div>
   );
@@ -363,17 +372,17 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
         {hud.mode === "br" && (
           <div className="flex items-center gap-1">
             <Chip border={hud.meta.safe ? "#38bdf8" : "#ef4444"} className={hud.meta.safe ? "text-[#bae6fd]" : "animate-pulse text-[#fecaca]"}>
-              {hud.meta.safe ? "🛡" : "⚠"} {hud.meta.alive} · {hud.meta.mine}m
+              <Icon name={hud.meta.safe ? "shield" : "warn"} size={14} color={hud.meta.safe ? "#7dd3fc" : "#fca5a5"} /> {hud.meta.alive} · {hud.meta.mine}m
             </Chip>
           </div>
         )}
         {(hud.mode === "zombie" || hud.mode === "build") && (
-          <Chip border="#84cc16" className="text-[#d9f99d]">☣️ {t("mode.wave")} {hud.meta.wave}</Chip>
+          <Chip border="#84cc16" className="text-[#d9f99d]"><Icon name="virus" size={14} color="#bef264" /> {t("mode.wave")} {hud.meta.wave}</Chip>
         )}
         {hud.mode === "point" && (
           <div className="flex items-center gap-1">
-            <Chip border="#38bdf8" className="text-[#bae6fd]">🔵 {hud.meta.mine}</Chip>
-            <Chip border="#f87171" className="text-[#fecaca]">🔴 {hud.meta.theirs}</Chip>
+            <Chip border="#38bdf8" className="text-[#bae6fd]"><span className="h-2.5 w-2.5 rounded-full bg-[#38bdf8]" /> {hud.meta.mine}</Chip>
+            <Chip border="#f87171" className="text-[#fecaca]"><span className="h-2.5 w-2.5 rounded-full bg-[#f87171]" /> {hud.meta.theirs}</Chip>
           </div>
         )}
         {hud.meta.obj !== "" && (
@@ -381,6 +390,7 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
             className="flex items-center gap-1.5 rounded-full border-2 px-2 py-0.5 text-[12px] font-extrabold"
             style={{ borderColor: mdColor, background: `${mdColor}22`, color: "#fff" }}
           >
+            <Icon name={getMode(hud.mode)?.icon ?? "target"} size={13} color={mdColor} />
             <span className="truncate">{hud.meta.obj}</span>
             <span className="h-1.5 w-9 overflow-hidden rounded-full bg-black/50">
               <span className="block h-full rounded-full transition-[width] duration-200" style={{ width: `${Math.round(Math.max(0, Math.min(1, hud.meta.pct)) * 100)}%`, background: mdColor }} />
@@ -388,7 +398,7 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
           </div>
         )}
         {hud.mode === "bounty" && (
-          <Chip border="#facc15" className="text-[#fde68a]">⭐ {hud.meta.bountyKills} · {hud.meta.bounty || "—"}</Chip>
+          <Chip border="#facc15" className="text-[#fde68a]"><Icon name="star" size={13} fill color="#facc15" /> {hud.meta.bountyKills} · {hud.meta.bounty || "—"}</Chip>
         )}
         {hud.mode === "tdm" && (
           <div className="flex items-center gap-1">
@@ -435,7 +445,11 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
                   style={{ boxShadow: r.isPlayer ? "0 0 0 2px #22e07a, 0 0 10px #22e07a88" : "0 0 0 1.5px rgba(255,255,255,0.55)" }}
                 />
                 <span className="font-display text-outline absolute bottom-[-1px] left-[3px] leading-none text-white" style={{ fontSize: "clamp(10px,3vh,14px)" }}>{r.kills}</span>
-                {i === 0 && r.kills > 0 && <span className="absolute -left-1 -top-2 text-[13px]">👑</span>}
+                {i === 0 && r.kills > 0 && (
+                  <span className="absolute -left-1.5 -top-2.5 text-[#ffd34d] drop-shadow">
+                    <Icon name="crown" size={14} fill />
+                  </span>
+                )}
               </div>
             </div>
           ))}
@@ -451,7 +465,7 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
             style={{ borderColor: f.mine ? "#22c55e" : f.died ? "#ef4444" : "rgba(255,255,255,0.25)", animation: "feedIn 0.25s ease both" }}
           >
             <span className="truncate" style={{ color: f.mine ? "#86efac" : "#fff" }}>{f.killer}</span>
-            <span className={f.head ? "text-yellow-300" : "text-red-400"}>{f.head ? "⌖" : "→"}</span>
+            <span className={f.head ? "text-yellow-300" : "text-red-400"}>{f.head ? <Icon name="scope" size={12} /> : <Icon name="arrow" size={12} />}</span>
             <span className="truncate" style={{ color: f.died ? "#fca5a5" : "#fff" }}>{f.victim}</span>
           </div>
         ))}
@@ -475,7 +489,9 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
         {hud.armor > 0 && (
           <div className="relative h-[clamp(6px,2vh,10px)] overflow-hidden rounded-full border-2 border-black/70 bg-black/60">
             <div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${hud.armor}%`, background: "linear-gradient(#bae6fd,#0284c7)" }} />
-            <span className="absolute inset-0 flex items-center justify-center text-[8px] font-black leading-none text-white text-outline">🛡 {Math.ceil(hud.armor)}</span>
+            <span className="absolute inset-0 flex items-center justify-center gap-0.5 text-[8px] font-black leading-none text-white text-outline">
+              <Icon name="shield" size={9} color="#e0f2fe" /> {Math.ceil(hud.armor)}
+            </span>
           </div>
         )}
         <div className="flex items-end justify-between px-0.5 text-[9px] font-extrabold leading-none text-[#ffe9a0] text-outline">
@@ -488,7 +504,9 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
       </div>
 
       {hud.protect && (
-        <div className="font-display text-outline absolute left-1/2 top-[58%] -translate-x-1/2 rounded-full bg-sky-500/30 px-3 py-0.5 text-xs text-sky-100">🛡 {t("game.spawnShield")}</div>
+        <div className="font-display text-outline absolute left-1/2 top-[58%] flex -translate-x-1/2 items-center gap-1 rounded-full bg-sky-500/30 px-3 py-0.5 text-xs text-sky-100">
+          <Icon name="shield" size={12} color="#e0f2fe" /> {t("game.spawnShield")}
+        </div>
       )}
       {hud.health < 35 && hud.alive && <div className="absolute inset-0 animate-pulse" style={{ boxShadow: "inset 0 0 110px 20px rgba(255,0,0,0.45)" }} />}
     </div>
@@ -602,33 +620,46 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
       <div className="flex w-[40%] max-w-[360px] flex-col items-center gap-[1.4vh] text-center">
         <div className="font-display" style={{ fontSize: "clamp(28px,11vh,56px)", color: r.won ? "#ffd34d" : "#fff", textShadow: r.won ? "0 0 30px #ffb800aa, 0 4px 0 #7a4a00" : "0 4px 0 #000" }}>{title}</div>
         <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm font-bold text-white/70">
-          {md && <span className="rounded px-1.5 py-0.5 text-[11px] font-black" style={{ background: `${md.color}2e`, color: md.color }}>{md.icon} {fa ? md.fa : md.name}</span>}
+          {md && (
+            <span className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-black" style={{ background: `${md.color}2e`, color: md.color }}>
+              <Icon name={md.icon} size={12} /> {fa ? md.fa : md.name}
+            </span>
+          )}
           <span>{mapName} · {t("game.placed")} <span className="font-display text-lg text-[#ffd34d]">#{r.rank}</span></span>
         </div>
         {r.mode === "br" && (
           <div className="font-display rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">
-            👑 {r.meta.alive > 0 ? `${r.meta.alive} ${t("mode.alive")}` : t("mode.lastOne")}
+            <span className="flex items-center gap-1">
+              <Icon name="crown" size={16} fill color="#7dd3fc" /> {r.meta.alive > 0 ? `${r.meta.alive} ${t("mode.alive")}` : t("mode.lastOne")}
+            </span>
           </div>
         )}
         {r.mode === "zombie" && (
-          <div className="font-display rounded-lg border-2 border-[#84cc16] bg-[#84cc16]/15 px-3 py-0.5 text-lg text-[#d9f99d]">
-            ☣️ {t("mode.wave")} {r.meta.wave}
+          <div className="font-display flex items-center gap-1 rounded-lg border-2 border-[#84cc16] bg-[#84cc16]/15 px-3 py-0.5 text-lg text-[#d9f99d]">
+            <Icon name="virus" size={16} color="#bef264" /> {t("mode.wave")} {r.meta.wave}
           </div>
         )}
         {r.mode === "point" && (
           <div className="flex items-center gap-2">
-            <div className="font-display rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">🔵 {r.meta.mine}</div>
-            <div className="font-display rounded-lg border-2 border-[#f87171] bg-[#f87171]/15 px-3 py-0.5 text-lg text-[#fecaca]">🔴 {r.meta.theirs}</div>
+            <div className="font-display flex items-center gap-1 rounded-lg border-2 border-[#38bdf8] bg-[#38bdf8]/15 px-3 py-0.5 text-lg text-[#bae6fd]">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#38bdf8]" /> {r.meta.mine}
+            </div>
+            <div className="font-display flex items-center gap-1 rounded-lg border-2 border-[#f87171] bg-[#f87171]/15 px-3 py-0.5 text-lg text-[#fecaca]">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#f87171]" /> {r.meta.theirs}
+            </div>
           </div>
         )}
         {r.meta.obj !== "" && (
-          <div className="font-display rounded-lg border-2 px-3 py-0.5 text-lg" style={{ borderColor: mdColor, background: `${mdColor}22`, color: "#fff" }}>
+          <div className="font-display flex items-center gap-1.5 rounded-lg border-2 px-3 py-0.5 text-lg" style={{ borderColor: mdColor, background: `${mdColor}22`, color: "#fff" }}>
+            <Icon name={md?.icon ?? "target"} size={16} color={mdColor} />
             {r.meta.obj}
           </div>
         )}
         {r.mode === "bounty" && (
           <div className="font-display rounded-lg border-2 border-[#facc15] bg-[#facc15]/15 px-3 py-0.5 text-lg text-[#fde68a]">
-            ⭐ {r.meta.bountyKills} {t("mode.bounties")}
+            <span className="flex items-center gap-1">
+              <Icon name="star" size={16} fill color="#facc15" /> {r.meta.bountyKills} {t("mode.bounties")}
+            </span>
           </div>
         )}
         {r.mode === "tdm" && (
@@ -664,7 +695,9 @@ function Results({ r, mapName, onReplay, onExit }: { r: MatchResult; mapName: st
       <div className="scroll-y max-h-[86%] w-[48%] max-w-[420px] rounded-2xl border border-white/15 bg-black/45 p-1.5">
         {r.rows.map((p, i) => (
           <div key={p.id} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${p.isPlayer ? "bg-[#22c55e]/25 ring-1 ring-[#22e07a]" : i % 2 ? "bg-white/5" : ""}`}>
-            <span className="font-display w-6 text-center text-lg text-white/80">{i === 0 ? "🏆" : i + 1}</span>
+            <span className="font-display flex w-6 items-center justify-center text-lg text-white/80">
+              {i === 0 ? <Icon name="trophy" size={16} color="#ffd34d" /> : i + 1}
+            </span>
             <Avatar skinId={p.skinId} size={30} />
             <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: p.team >= 0 ? teamOf(p.team).color : undefined }}>{p.name}</span>
             <span className="font-display w-8 text-right text-lg text-[#ffd34d]">{p.kills}</span>
@@ -1002,8 +1035,8 @@ export default function GameScreen({
         </div>
       )}
       {reconnecting && !result && (
-        <div className="pointer-events-none absolute left-1/2 top-[10%] z-30 -translate-x-1/2 rounded-xl border border-amber-300/60 bg-black/75 px-3 py-1.5 text-sm font-extrabold text-amber-200">
-          ↻ {t("net.reconnecting")}
+        <div className="pointer-events-none absolute left-1/2 top-[10%] z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-amber-300/60 bg-black/75 px-3 py-1.5 text-sm font-extrabold text-amber-200">
+          <Icon name="reload" size={14} /> {t("net.reconnecting")}
         </div>
       )}
       {notice && (
@@ -1026,7 +1059,7 @@ export default function GameScreen({
             </>
           ) : (
             <>
-              <div className="text-5xl">{map.emoji}</div>
+              <Icon name={map.icon} size={54} color={map.accent} />
               <div className="font-display text-3xl" style={{ color: map.accent }}>{map.name}</div>
               <div className="h-1.5 w-52 overflow-hidden rounded-full bg-white/15">
                 <div className="h-full w-1/3 rounded-full bg-white" style={{ animation: "shine 1s linear infinite" }} />

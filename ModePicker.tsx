@@ -3,6 +3,7 @@ import { updateSave, useSave } from "./storage";
 import { Btn } from "./common";
 import { sfx } from "./audio";
 import { useLang, useT } from "./i18n";
+import { Icon, IconBadge } from "./icons";
 
 /* ------------------------------------------------------------------ */
 /* the twelve modes, six of them playable right now                     */
@@ -50,9 +51,13 @@ export default function ModePicker({ onClose }: { onClose: () => void }) {
                 }}
               >
                 <div className="flex items-center gap-1.5">
-                  <span style={{ fontSize: "clamp(18px,4vh,24px)", filter: `drop-shadow(0 0 8px ${m.color})` }}>{m.icon}</span>
+                  <IconBadge name={m.icon} color={m.color} size={30} />
                   <span className="font-display min-w-0 flex-1 truncate text-[13px]" style={{ color: on ? m.color : "#fff" }}>{fa ? m.fa : m.name}</span>
-                  {on && <span className="rounded-full bg-white/85 px-1 text-[9px] font-black text-black">✓</span>}
+                  {on && (
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-black">
+                      <Icon name="check" size={10} stroke={3.2} />
+                    </span>
+                  )}
                 </div>
                 <div className="line-clamp-2 text-[10px] font-bold leading-tight text-white/60">{fa ? m.faDesc : m.desc}</div>
                 <div className="mt-auto flex items-center justify-between gap-1 pt-0.5">

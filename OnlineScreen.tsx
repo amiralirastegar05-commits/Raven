@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./common";
 import { getMap, isRandomMap, pickMapId } from "./maps";
+import { Icon } from "./icons";
 import { getSkin, RARITY_COLOR } from "./skins";
 import { updateSave, useSave } from "./storage";
 import { useLang, useT } from "./i18n";
@@ -29,7 +30,7 @@ const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyT
             window.setTimeout(() => setCopied(false), 1400);
           }}
         >
-          {copied ? "✓" : copyText}
+          {copied ? <Icon name="check" size={13} stroke={3} /> : copyText}
         </Btn>
       </div>
     </div>
@@ -206,11 +207,14 @@ export default function OnlineScreen({
                 className="btn-3d rounded-lg border-2 border-white/20 bg-white/5 px-2.5 py-1 text-[12px] font-extrabold text-white/75"
                 style={{ touchAction: "manipulation" }}
               >
-                🔌 {probe === "busy" ? t("net.testing") : t("net.test")}
+                <span className="flex items-center gap-1"><Icon name="plug" size={13} /> {probe === "busy" ? t("net.testing") : t("net.test")}</span>
               </button>
               {probe && probe !== "busy" && (
                 <span className={`rounded-lg px-2 py-1 text-[12px] font-extrabold ${probe.ok ? "bg-[#22c55e]/20 text-[#86efac]" : "bg-red-500/20 text-red-200"}`}>
-                  {probe.ok ? `✔ ${t("net.testOk", { ms: probe.ms })}` : `✖ ${t("net.testFail")}`}
+                  <span className="flex items-center gap-1">
+                    <Icon name={probe.ok ? "check" : "cross"} size={12} stroke={2.8} />
+                    {probe.ok ? t("net.testOk", { ms: probe.ms }) : t("net.testFail")}
+                  </span>
                 </span>
               )}
             </div>
@@ -237,7 +241,7 @@ export default function OnlineScreen({
                   className="btn-3d rounded-lg border-2 border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2.5 py-1 text-[11px] font-extrabold text-[#bae6fd]"
                   style={{ touchAction: "manipulation" }}
                 >
-                  🔗 {shared ? t("net.shared") : t("net.share")}
+                  <span className="flex items-center gap-1"><Icon name="link" size={12} /> {shared ? t("net.shared") : t("net.share")}</span>
                 </button>
               </div>
             ) : (
@@ -294,7 +298,10 @@ export default function OnlineScreen({
                         touchAction: "manipulation",
                       }}
                     >
-                      {md?.icon} {fa ? md?.fa : md?.name}
+                      <span className="flex items-center justify-center gap-1">
+                        <Icon name={md?.icon ?? "swords"} size={12} color={on ? "#fff" : "rgba(255,255,255,0.6)"} />
+                        {fa ? md?.fa : md?.name}
+                      </span>
                     </button>
                   );
                 })}
@@ -302,7 +309,10 @@ export default function OnlineScreen({
             </div>
 
             <div className="flex items-center justify-center gap-2 rounded-xl bg-black/40 px-2 py-1.5 text-[12px] font-bold text-white/70">
-              <span>{randomMap ? `🎲 ${t("maps.random")}` : `${map.emoji} ${map.name}`}</span>
+              <span className="flex items-center gap-1">
+                <Icon name={randomMap ? "dice" : map.icon} size={14} color={randomMap ? "#a3e635" : map.accent} />
+                {randomMap ? t("maps.random") : map.name}
+              </span>
               <span className="text-white/30">•</span>
               <span>{save.duration / 60} {t("menu.minutes")}</span>
             </div>

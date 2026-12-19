@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useState } from "react";
 import { Btn, Coin } from "./common";
 import { SKINS } from "./skins";
@@ -51,9 +52,9 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
     <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm anim-fade">
       <div className="anim-pop w-[min(460px,94vw)] rounded-2xl border-2 border-[#22d3ee] bg-[#0b1224] p-3 shadow-2xl">
         <div className="mb-2 flex items-center justify-between">
-          <div className="font-display text-xl text-[#67e8f9]">⚙ {L("ADMIN PANEL", "پنل مدیریت")}</div>
+          <div className="font-display flex items-center gap-1.5 text-xl text-[#67e8f9]"><Icon name="gear" size={18} /> {L("ADMIN PANEL", "پنل مدیریت")}</div>
           <Btn variant="dark" silent className="px-2 py-0.5 text-xs" onClick={onClose}>
-            ✕
+            <Icon name="cross" size={14} stroke={2.6} />
           </Btn>
         </div>
 
