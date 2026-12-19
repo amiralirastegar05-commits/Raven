@@ -5,6 +5,7 @@ import { DANCES, getDance } from "./dances";
 import { Icon } from "./icons";
 import homeBg from "./assets/home-bg.webp";
 import eventRed from "./assets/event-red.webp";
+import ravenLogo from "./assets/raven-logo.webp";
 import { Avatar, Btn, Coin, CoinChip, Gem, IconBag, IconCheck, IconGift, IconLock, IconPlay, RarityTag, ScreenFrame } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
@@ -533,9 +534,9 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
         </span>
       )}
       <div className="relative flex h-[88px] w-full items-center justify-center overflow-hidden rounded-xl">
-        <SkinScene skin={s} flat className="pointer-events-none absolute inset-0 h-full w-full opacity-45" />
-        <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 70%, rgba(6,10,24,.45), rgba(6,10,24,.86))" }} />
-        <img src={url} alt={name} draggable={false} className="pixel h-[80px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" style={{ filter: owned ? "none" : "brightness(0.82) saturate(0.9)" }} />
+        <SkinScene skin={s} flat className="pointer-events-none absolute inset-0 h-full w-full" />
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3" style={{ background: "linear-gradient(0deg, rgba(6,10,24,.55), transparent)" }} />
+        <img src={url} alt={name} draggable={false} className="pixel h-[80px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" style={{ filter: owned ? "none" : "brightness(0.96)" }} />
         {!owned && (
           <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
         )}
@@ -852,7 +853,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
   const save = useSave();
   const [sel, setSel] = useState(save.skin);
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<"skins" | "dances">("skins");
+  const [tab, setTab] = useState<"skins" | "dances" | "weapons">("skins");
+  const [wSel, setWSel] = useState(save.weapon);
   const [dancePreview, setDancePreview] = useState<string | null>(null);
 
   const playDance = (id: string) => {
@@ -913,10 +915,66 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
     }
   };
 
+  /* --- armory inside the shop: same stock as the weapons screen --- */
+  const wDef = getWeapon(wSel);
+  const wOwned = save.weapons.includes(wDef.id);
+  const wEquipped = save.weapon === wDef.id;
+  const wStats = weaponStats(wDef);
+  const buyWeapon = () => {
+    if (save.coins < wDef.price) {
+      sfx.error();
+      setMsg(t("shop.needCoins", { n: (wDef.price - save.coins).toLocaleString() }));
+      return;
+    }
+    if (unlockWeapon(wDef.id, wDef.price)) {
+      sfx.buy();
+      updateSave({ weapon: wDef.id });
+      setMsg(t("shop.unlocked", { name: faName && wDef.fa ? wDef.fa : wDef.name }));
+    }
+  };
+  const armory = mode === "shop" && tab === "weapons";
+
   return (
     <ScreenFrame title={mode === "shop" ? t("nav.shop") : t("nav.characters")} onBack={back} right={mode === "shop" ? <div className="flex items-center gap-1"><span className="flex items-center gap-1 rounded-full border border-[#a78bfa]/70 bg-black/50 px-2 py-0.5 font-display text-[12px] text-[#ddd6fe]"><Icon name="gem" size={13} color="#c4b5fd" />{save.gems.toLocaleString()}</span><DailyGift /></div> : undefined}>
       <div className="flex h-full gap-3">
         <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-2xl border border-white/10">
+          {armory && (
+            <>
+              <div className="relative flex flex-1 items-center justify-center" style={{ background: `radial-gradient(circle at 50% 45%, ${wDef.accent}33 0%, transparent 70%)` }}>
+                <WeaponArt id={wDef.id} level={weaponLevel(wDef.id)} className="w-[88%] drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
+              </div>
+              <div className="px-2 pb-2 text-center">
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className="font-display text-lg leading-tight">{faName ? wDef.fa ?? wDef.name : wDef.name}</span>
+                  <RarityTag rarity={wDef.rarity} />
+                </div>
+                <div className="mb-1 line-clamp-2 text-[11px] font-bold text-white/50">{faName ? wDef.taglineFa : wDef.tagline}</div>
+                <div className="flex flex-col gap-1">
+                  <StatBar label={t("weapons.cycle")} value={wStats.cycle} color={wDef.accent} />
+                  <StatBar label={t("weapons.zoom")} value={wStats.zoom} color={wDef.accent} />
+                  <StatBar label={t("weapons.stability")} value={wStats.stability} color={wDef.accent} />
+                </div>
+                <div className="mt-1.5">
+                  {wOwned ? (
+                    wEquipped ? (
+                      <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
+                        <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
+                      </div>
+                    ) : (
+                      <Btn variant="green" className="w-full py-1.5 text-base" onClick={() => { sfx.click(); updateSave({ weapon: wDef.id }); setMsg(t("shop.equipped")); }}>{t("shop.equip")}</Btn>
+                    )
+                  ) : (
+                    <Btn variant={save.coins >= wDef.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-base" onClick={buyWeapon} silent>
+                      <IconBag size={17} /> {t("shop.unlock")} <Coin size={17} /> {wDef.price.toLocaleString()}
+                    </Btn>
+                  )}
+                </div>
+                <div className="mt-1 h-6 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
+              </div>
+            </>
+          )}
+          {!armory && (
+            <>
           <SkinScene skin={skin} className="pointer-events-none absolute inset-0 h-full w-full" />
           <CharacterPreview
             key={skin.id + (skin.stamp ?? "")}
@@ -953,6 +1011,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
             </div>
             <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
           </div>
+            </>
+          )}
         </div>
         <div className="scroll-y min-w-0 flex-1 pr-1">
           {mode === "shop" && (
@@ -993,6 +1053,31 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                   <Icon name="gem" size={10} color="#fff" />
                 </Btn>
               </div>
+            </div>
+          )}
+          {mode === "shop" && (
+            <div className="mb-2 flex gap-1.5">
+              {(["skins", "weapons"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setTab(k);
+                    setMsg("");
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 px-2 py-1 text-[11px] font-black"
+                  style={{
+                    touchAction: "manipulation",
+                    borderColor: tab === k ? "#f59e0b" : "rgba(255,255,255,.14)",
+                    background: tab === k ? "rgba(245,158,11,.2)" : "rgba(255,255,255,.04)",
+                    color: tab === k ? "#fff" : "rgba(255,255,255,.62)",
+                  }}
+                >
+                  <Icon name={k === "skins" ? "shirt" : "rifle"} size={13} color={tab === k ? "#fde68a" : "rgba(255,255,255,.6)"} />
+                  {k === "skins" ? (faName ? "اسکین‌ها" : "skins") : faName ? "اسلحه‌ها" : "weapons"}
+                </button>
+              ))}
             </div>
           )}
           {mode === "characters" && (
@@ -1042,7 +1127,54 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               <Icon name="chevron" size={13} color="#a5f3fc" stroke={2.6} />
             </button>
           )}
-          {mode === "characters" && tab === "dances" ? (
+          {armory ? (
+            <>
+              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#f59e0b" }}>
+                <Icon name="rifle" size={13} color="#fde68a" /> {faName ? "زرادخانه" : "armory"}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
+                {WEAPONS.map((w) => {
+                  const owned = save.weapons.includes(w.id);
+                  const equipped = save.weapon === w.id;
+                  const picked = w.id === wDef.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        sfx.click();
+                        setWSel(w.id);
+                        setMsg("");
+                      }}
+                      className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5"
+                      style={{
+                        touchAction: "manipulation",
+                        borderColor: picked ? w.accent : "rgba(255,255,255,.1)",
+                        background: `linear-gradient(160deg, ${w.accent}33, rgba(6,12,28,.92) 72%)`,
+                        boxShadow: picked ? `0 0 18px ${w.accent}77` : "none",
+                      }}
+                    >
+                      <div className="relative flex h-[54px] w-full items-center justify-center overflow-hidden rounded-xl">
+                        <WeaponArt id={w.id} level={weaponLevel(w.id)} className="h-full w-auto max-w-full drop-shadow-[0_6px_10px_rgba(0,0,0,.65)]" />
+                        {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
+                      </div>
+                      <span className="font-display mt-1 w-full truncate text-center text-[12px]">{faName ? w.fa ?? w.name : w.name}</span>
+                      <span className="w-full truncate text-center text-[8px] font-bold text-white/50">{faName ? w.taglineFa : w.tagline}</span>
+                      <span
+                        className="mt-1 w-full rounded-md py-0.5 text-center text-[10px] font-black"
+                        style={{
+                          background: equipped ? "rgba(34,197,94,.25)" : owned ? "rgba(56,189,248,.2)" : "rgba(0,0,0,.4)",
+                          color: equipped ? "#86efac" : owned ? "#bae6fd" : "#ffe27a",
+                        }}
+                      >
+                        {equipped ? t("shop.equipped") : owned ? t("shop.equip") : `${w.price.toLocaleString()} · ${faName ? "سکه" : "coins"}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : mode === "characters" && tab === "dances" ? (
             <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
               {DANCES.map((d) => {
                 const owned = save.dances.includes(d.id);
@@ -1455,24 +1587,26 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           <div className="relative min-h-0 min-w-0 flex-1">
             {/* character + pedestal, standing to the right of the logo */}
             <div className="absolute inset-y-[-2%] left-[45%] right-[-1%]">
-              {/* futuristic pedestal: stone disc, gold rim, spinning rings, glow */}
+              {/* futuristic pedestal: violet disc, glowing rim, spinning rings, halo */}
               <div className="pointer-events-none absolute inset-x-0 bottom-[15%] h-[16%]">
-                <div className="disc-pulse absolute inset-x-[2%] bottom-[-30%] h-[190%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(255,186,60,.5), rgba(255,120,10,.12) 52%, transparent 76%)", filter: "blur(5px)" }} />
-                <div className="absolute inset-x-[20%] bottom-[-12%] h-[62%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#2b2318,#0d0a06)", border: "1px solid rgba(255,206,120,.28)" }} />
-                <div className="absolute inset-x-[12%] bottom-[2%] h-[74%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#4a3a26,#1b140c)", border: "1.5px solid rgba(255,206,120,.45)", boxShadow: "inset 0 6px 16px rgba(0,0,0,.8)" }} />
+                <div className="disc-pulse absolute inset-x-[2%] bottom-[-30%] h-[190%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(168,85,247,.55), rgba(76,29,149,.16) 52%, transparent 76%)", filter: "blur(5px)" }} />
+                <div className="absolute inset-x-[20%] bottom-[-12%] h-[62%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#241238,#0b0514)", border: "1px solid rgba(196,181,253,.3)" }} />
+                <div className="absolute inset-x-[12%] bottom-[2%] h-[74%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#3b1e63,#170a2b)", border: "1.5px solid rgba(196,181,253,.5)", boxShadow: "inset 0 6px 16px rgba(0,0,0,.85)" }} />
                 <div
                   className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%]"
                   style={{
-                    background: "radial-gradient(ellipse at 50% 34%, #6b5638 0%, #3a2c1b 48%, #171009 80%)",
-                    border: "2.5px solid rgba(255,214,120,.95)",
-                    boxShadow: "0 0 30px rgba(255,190,50,.65), inset 0 10px 22px rgba(0,0,0,.75), inset 0 -6px 12px rgba(255,180,60,.18)",
+                    background: "radial-gradient(ellipse at 50% 34%, #6d4aa8 0%, #3a2160 48%, #140a22 80%)",
+                    border: "2.5px solid rgba(216,196,255,.95)",
+                    boxShadow: "0 0 30px rgba(139,92,246,.7), inset 0 10px 22px rgba(0,0,0,.75), inset 0 -6px 12px rgba(168,85,247,.25)",
                   }}
                 />
-                <div className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%] ring-spin" style={{ border: "1.5px dashed rgba(255,236,170,.55)", opacity: 0.75 }} />
-                <div className="absolute inset-x-[8%] bottom-[16%] h-[64%] rounded-[50%] ring-spin-rev" style={{ border: "1px solid rgba(255,190,60,.35)" }} />
-                <div className="absolute inset-x-[26%] bottom-[38%] h-[30%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,232,170,.55), rgba(255,180,40,.05) 70%)", filter: "blur(2px)" }} />
+                <div className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%] ring-spin" style={{ border: "1.5px dashed rgba(233,213,255,.6)", opacity: 0.8 }} />
+                <div className="absolute inset-x-[8%] bottom-[16%] h-[64%] rounded-[50%] ring-spin-rev" style={{ border: "1px solid rgba(168,85,247,.45)" }} />
+                <div className="absolute inset-x-[26%] bottom-[38%] h-[30%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(233,213,255,.5), rgba(139,92,246,.06) 70%)", filter: "blur(2px)" }} />
+                {/* contact shadow so the boots read as pressed into the disc */}
+                <div className="absolute inset-x-[27%] bottom-[50%] h-[22%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(0,0,0,.62), rgba(20,8,34,.35) 58%, transparent 76%)", filter: "blur(4px)" }} />
               </div>
-              <CharacterPreview skin={skin} accent="#ffc857" platform={false} paused={covered} drop={0.082} className="absolute inset-x-0 top-0 bottom-[13%]" />
+              <CharacterPreview skin={skin} accent="#a855f7" platform={false} paused={covered} drop={0.106} className="absolute inset-x-0 top-0 bottom-[13%]" />
             </div>
 
             {/* logo, tagline, play */}
@@ -1489,8 +1623,14 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 {/* purple splash behind the wordmark */}
                 <span className="pointer-events-none absolute -left-[6%] top-[6%] h-[80%] w-[46%] -rotate-[14deg]" style={{ background: "linear-gradient(120deg, rgba(138,63,252,.85), rgba(76,20,180,.1))", filter: "blur(9px)", clipPath: "polygon(6% 0,100% 22%,86% 100%,0 78%)" }} />
                 <span className="pointer-events-none absolute right-[-2%] top-[4%] h-[74%] w-[38%] rotate-[12deg]" style={{ background: "linear-gradient(240deg, rgba(124,58,237,.8), rgba(60,16,140,.05))", filter: "blur(10px)", clipPath: "polygon(0 18%,94% 0,100% 74%,8% 100%)" }} />
-                <span className="pointer-events-none absolute -inset-x-[6%] inset-y-0 -z-10" style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(255,180,40,.28), transparent 68%)" }} />
-                <div className="font-logo text-outline text-gold relative" style={{ fontSize: "clamp(34px,13vh,86px)" }}>RAVEN</div>
+                <span className="pointer-events-none absolute -inset-x-[8%] inset-y-[-6%] -z-10" style={{ background: "radial-gradient(ellipse at 50% 46%, rgba(168,85,247,.42), rgba(88,28,235,.12) 58%, transparent 76%)" }} />
+                <img
+                  src={ravenLogo}
+                  alt="RAVEN"
+                  draggable={false}
+                  className="relative w-auto max-w-full select-none"
+                  style={{ height: "clamp(40px,15vh,96px)", filter: "drop-shadow(0 4px 14px rgba(0,0,0,.75)) drop-shadow(0 0 22px rgba(139,92,246,.45))" }}
+                />
                 <div className="mt-[clamp(1px,.5vh,4px)] flex w-[86%] items-center gap-2">
                   <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(90deg, transparent, rgba(255,225,160,.85))" }} />
                   <span className="font-display shrink-0 text-[clamp(8px,2.5vh,13px)] tracking-[0.22em] text-[#ffe9b8]" style={{ textShadow: "0 1px 2px rgba(0,0,0,.9)" }}>
@@ -1498,7 +1638,6 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                   </span>
                   <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(270deg, transparent, rgba(255,225,160,.85))" }} />
                 </div>
-                <span className="absolute -top-[0.35em] left-1/2 -translate-x-1/2 drop-shadow-[0_3px_6px_rgba(0,0,0,.7)]"><Icon name="crown" size={30} fill color="#ffd34d" /></span>
               </div>
 
 
