@@ -4,6 +4,7 @@ import { Icon } from "./icons";
 import { useLang } from "./i18n";
 import { sfx } from "./audio";
 import { friendList, inviteFriend, inviteOnline, invitesIn, inviteSeen, type FriendRow, type RoomInvite } from "./cloud";
+import { CreatorBadge, useCreatorSet } from "./badges";
 import { getSkin, RARITY_COLOR } from "./skins";
 
 /* ------------------------------------------------------------------ */
@@ -51,13 +52,15 @@ export function useRoomInvites(active: boolean) {
 /** the toast a player sees when a friend opens a room and invites them */
 export function InviteBanner({ invite, onJoin, onSkip }: { invite: RoomInvite; onJoin: () => void; onSkip: () => void }) {
   const fa = useLang() === "fa";
+  const creators = useCreatorSet();
   const skin = getSkin(invite.from_avatar || "rookie");
   return (
     <div className="anim-pop pointer-events-auto absolute inset-x-0 top-1 z-[85] mx-auto flex w-[min(92%,420px)] items-center gap-2 rounded-2xl border border-[#22d3ee]/60 bg-[#0b1224]/90 px-2 py-1.5 shadow-[0_10px_30px_rgba(0,0,0,.6)] backdrop-blur-md">
       <Avatar skinId={skin.id} size={34} ring={RARITY_COLOR[skin.rarity]} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[11px] font-black text-white">
-          {fa ? `${invite.from_name} تو را به روم دعوت کرد` : `${invite.from_name} invited you to a room`}
+        <div className="flex items-center gap-1 text-[11px] font-black text-white">
+          <span className="truncate">{fa ? `${invite.from_name} تو را به روم دعوت کرد` : `${invite.from_name} invited you to a room`}</span>
+          {creators.has((invite.from_name || "").trim().toLowerCase()) && <CreatorBadge />}
         </div>
         <div className="flex items-center gap-1 text-[9px] font-bold text-white/50">
           <span className="font-display tracking-[0.25em] text-[#ffe9a0]">{invite.code}</span>
