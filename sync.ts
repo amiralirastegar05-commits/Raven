@@ -84,11 +84,16 @@ export function mergeSave(local: SaveData, remote: Record<string, unknown> | nul
 
   const customRemote = remote.custom && typeof remote.custom === "object" ? (remote.custom as SaveData["custom"]) : null;
 
+  /* the senior console can force an exact wallet: a newer stamp wins over "keep the bigger number" */
+  const stamp = num(remote.rootStamp);
+  const forced = stamp > num(local.rootApplied) && (remote.coins !== undefined || remote.gems !== undefined || remote.xp !== undefined);
+
   return {
     ...local,
-    coins: Math.max(local.coins, num(remote.coins)),
-    gems: Math.max(local.gems, num(remote.gems)),
-    xp: Math.max(local.xp, num(remote.xp)),
+    rootApplied: forced ? stamp : local.rootApplied,
+    coins: forced ? Math.max(0, Math.round(num(remote.coins))) : Math.max(local.coins, num(remote.coins)),
+    gems: forced ? Math.max(0, Math.round(num(remote.gems))) : Math.max(local.gems, num(remote.gems)),
+    xp: forced ? Math.max(0, Math.round(num(remote.xp))) : Math.max(local.xp, num(remote.xp)),
     unlocked,
     weapons,
     dances,

@@ -532,3 +532,172 @@ export async function inviteSeen(id: number): Promise<void> {
     /* ignore */
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* senior console — root RPCs                                          */
+/* a separate secret code, every mutation written to raven_root_log    */
+/* ------------------------------------------------------------------ */
+/** jsonb can come back as an array or as an encoded string depending on the client path */
+function asRows<T>(v: unknown): T[] {
+  if (Array.isArray(v)) return v as T[];
+  if (typeof v === "string") {
+    try {
+      const parsed = JSON.parse(v);
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export interface RootPlayerRow {
+  id: string;
+  name: string;
+  email: string | null;
+  pkey: string;
+  creator: boolean;
+  last_seen: string | null;
+  online: boolean;
+  coins: number;
+  gems: number;
+  xp: number;
+  skins: number;
+  weapons: number;
+  matches: number;
+}
+
+export interface RootScoreRow {
+  id: number;
+  name: string;
+  email: string | null;
+  pkey: string;
+  mode: string;
+  value: number;
+  kills: number;
+  headshots: number;
+  created_at: string;
+}
+
+export interface RootLogRow {
+  id: number;
+  action: string;
+  detail: string | null;
+  created_at: string;
+}
+
+/** accounts with their live wallet, newest activity first */
+export async function rootSearch(code: string, q = "", limit = 60): Promise<RootPlayerRow[]> {
+  try {
+    const rows = asRows<RootPlayerRow>(await rpc<unknown>("raven_root_search", { p_code: code, p_q: q, p_limit: limit }));
+    return rows.map((r) => ({
+      ...r,
+      coins: Number(r.coins) || 0,
+      gems: Number(r.gems) || 0,
+      xp: Number(r.xp) || 0,
+      skins: Number(r.skins) || 0,
+      weapons: Number(r.weapons) || 0,
+      matches: Number(r.matches) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** rewrite an account: profile fields plus a patch merged into its cloud save */
+export async function rootUpdate(
+  code: string,
+  key: string,
+  patch: { name?: string | null; email?: string | null; creator?: boolean | null; data?: Record<string, unknown> | null },
+): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    return await rpc<{ ok: boolean; reason?: string }>("raven_root_update", {
+      p_code: code,
+      p_key: key,
+      p_name: patch.name ?? null,
+      p_email: patch.email ?? null,
+      p_creator: patch.creator ?? null,
+      p_patch: patch.data ?? null,
+    });
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export async function rootBoard(code: string, mode: string | null, period = "all", limit = 60): Promise<RootScoreRow[]> {
+  try {
+    const rows = asRows<RootScoreRow>(await rpc<unknown>("raven_root_board", { p_code: code, p_mode: mode, p_period: period, p_limit: limit }));
+    return rows.map((r) => ({ ...r, id: Number(r.id), value: Number(r.value), kills: Number(r.kills), headshots: Number(r.headshots) }));
+  } catch {
+    return [];
+  }
+}
+
+export async function rootBoardSet(
+  code: string,
+  id: number,
+  v: { value?: number; kills?: number; headshots?: number; mode?: string },
+): Promise<boolean> {
+  try {
+    await rpc("raven_root_board_set", {
+      p_code: code,
+      p_id: id,
+      p_value: v.value ?? null,
+      p_kills: v.kills ?? null,
+      p_headshots: v.headshots ?? null,
+      p_mode: v.mode ?? null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function rootBoardDelete(code: string, id: number): Promise<boolean> {
+  try {
+    await rpc("raven_root_board_delete", { p_code: code, p_id: id });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function rootBoardClear(code: string, mode: string): Promise<number> {
+  try {
+    const r = await rpc<{ ok: boolean; rows: number }>("raven_root_board_clear", { p_code: code, p_mode: mode });
+    return Number(r?.rows) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function rootBoardAdd(
+  code: string,
+  name: string,
+  mode: string,
+  value: number,
+  kills = 0,
+  headshots = 0,
+): Promise<boolean> {
+  try {
+    await rpc("raven_root_board_add", {
+      p_code: code,
+      p_name: name,
+      p_mode: mode,
+      p_value: value,
+      p_kills: kills,
+      p_headshots: headshots,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function rootLog(code: string, limit = 40): Promise<RootLogRow[]> {
+  try {
+    return asRows<RootLogRow>(await rpc<unknown>("raven_root_log_list", { p_code: code, p_limit: limit }));
+  } catch {
+    return [];
+  }
+}
