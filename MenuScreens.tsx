@@ -12,6 +12,7 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 import showcaseBg from "./assets/showcase-bg.webp";
+import { ShirtArt, SwordArt } from "./LoadoutArt";
 import { BUILD_TAG } from "./build";
 import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
@@ -1960,8 +1961,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 {[
                   { node: <Avatar skinId={skin.id} size={44} />, screen: "characters" as Screen, gold: true },
                   { node: <WeaponArt id={getWeapon(save.weapon).id} className="h-[70%] w-[88%]" />, screen: "weapons" as Screen, gold: false },
-                  { node: <Icon name="knife" size={24} color="#e2e8f0" stroke={1.8} />, screen: "weapons" as Screen, gold: false },
-                  { node: <Icon name="shirt" size={24} color="#7dd3fc" stroke={1.8} />, screen: "characters" as Screen, gold: false },
+                  { node: <SwordArt className="h-[76%] w-[76%] drop-shadow-[0_3px_5px_rgba(0,0,0,.65)]" />, screen: "weapons" as Screen, gold: false },
+                  { node: <ShirtArt className="h-[74%] w-[80%] drop-shadow-[0_3px_5px_rgba(0,0,0,.6)]" />, screen: "characters" as Screen, gold: false },
                 ].map((s, i) => (
                   <button
                     key={i}

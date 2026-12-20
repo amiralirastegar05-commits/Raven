@@ -217,6 +217,19 @@ export function ScreenFrame({ title, onBack, children, right }: { title: string;
           <CoinChip />
         </div>
       </div>
+      {/* the bevelled rail that separates the key art from the screen body */}
+      <div className="safe-pad relative shrink-0" style={{ paddingTop: 3, paddingBottom: 4 }}>
+        <div className="divider-plate" style={{ height: "clamp(9px,2.8vh,17px)" }}>
+          <span
+            className="pointer-events-none absolute inset-y-0 start-0 w-[22%]"
+            style={{ background: "linear-gradient(90deg, rgba(168,85,247,.45), transparent)" }}
+          />
+          <span
+            className="pointer-events-none absolute inset-y-0 end-0 w-[22%]"
+            style={{ background: "linear-gradient(270deg, rgba(56,189,248,.35), transparent)" }}
+          />
+        </div>
+      </div>
       <div
         className="flex-1 min-h-0 relative safe-pad scroll-y"
         style={{ paddingTop: 2, paddingBottom: "clamp(12px, 3.4vh, 30px)", WebkitOverflowScrolling: "touch" }}
