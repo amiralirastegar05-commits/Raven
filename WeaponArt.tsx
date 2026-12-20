@@ -1,4 +1,5 @@
 import type { WeaponId } from "./weapons";
+import { getCharm, getScope, getSticker, type AttachmentSet } from "./attachments";
 
 /* ------------------------------------------------------------------ */
 /* hand drawn side views — no emoji, no bitmaps, scales to any size     */
@@ -41,8 +42,22 @@ const mix = (a: string, b: string, t: number) => {
 
 const REACH: Record<Parts["body"], number> = { bolt: 84, rail: 92, heavy: 86, bullpup: 78, rifle: 80, pump: 78, pistol: 62 };
 
-export default function WeaponArt({ id, className = "", level = 1 }: { id: WeaponId; className?: string; level?: number }) {
+export default function WeaponArt({
+  id,
+  className = "",
+  level = 1,
+  attachments,
+}: {
+  id: WeaponId;
+  className?: string;
+  level?: number;
+  /** the optic / charm / sticker currently bolted on */
+  attachments?: AttachmentSet;
+}) {
   const L = LOOK[id] ?? LOOK.awm;
+  const optic = attachments ? getScope(attachments.scope) : null;
+  const charm = attachments ? getCharm(attachments.charm) : null;
+  const sticker = attachments ? getSticker(attachments.sticker) : null;
   const u = `w-${id}`;
   const reach = REACH[L.body];
   const gold = level >= 5;
@@ -183,22 +198,100 @@ export default function WeaponArt({ id, className = "", level = 1 }: { id: Weapo
           </>
         )}
 
-        {/* ---------------- scope ---------------- */}
+        {/* ---------------- optic: whatever is mounted wins ---------------- */}
         {L.body !== "pistol" && (
-          <>
-            <rect x="26" y="7.6" width="30" height="7.4" rx="3.2" fill={`url(#${u}-dark)`} stroke="#00000077" strokeWidth="0.8" />
-            <rect x="28" y="8.6" width="26" height="1.4" rx="0.7" fill="#ffffff" opacity="0.22" />
-            {/* turrets */}
-            <rect x="38" y="5" width="5" height="3" rx="1" fill={L.metal} />
-            <rect x="39.4" y="3.6" width="2.2" height="2" rx="0.8" fill={L.metal} />
-            {/* lenses */}
-            <circle cx="57" cy="11.3" r="3.7" fill={`url(#${u}-lens)`} stroke="#05070c" strokeWidth="0.8" />
-            <circle cx="25.4" cy="11.3" r="3" fill={`url(#${u}-lens)`} stroke="#05070c" strokeWidth="0.8" opacity="0.85" />
-            <circle cx="56" cy="10.2" r="0.9" fill="#fff" opacity="0.9" />
-            {/* mounts */}
-            <rect x="32" y="13.6" width="3" height="2.2" fill={L.dark} />
-            <rect x="48" y="13.6" width="3" height="2.2" fill={L.dark} />
-          </>
+          optic ? (
+            optic.id === "iron" ? (
+              <>
+                <rect x="20" y="12.4" width="2.4" height="3.4" rx="0.6" fill={L.dark} stroke="#00000066" strokeWidth="0.5" />
+                <rect x="52" y="11.6" width="2.2" height="4.2" rx="0.6" fill={L.dark} stroke="#00000066" strokeWidth="0.5" />
+                <circle cx="53.1" cy="13.7" r="0.7" fill={optic.color} />
+              </>
+            ) : (
+              <>
+                {(() => {
+                  const len = optic.id === "red" ? 13 : optic.id === "x4" ? 21 : optic.id === "x8" ? 27 : 30;
+                  const x1 = 55;
+                  const x0 = x1 - len;
+                  const r = optic.id === "red" ? 2.0 : optic.id === "x4" ? 2.35 : optic.id === "x8" ? 2.7 : 2.95;
+                  const cy = 12.6;
+                  return (
+                    <>
+                      {/* mounts down to the rail */}
+                      <rect x={x0 + 3} y={cy + r * 0.55} width={1.8} height={15.4 - (cy + r * 0.55)} fill="#10141c" />
+                      <rect x={x1 - 5.4} y={cy + r * 0.55} width={1.8} height={15.4 - (cy + r * 0.55)} fill="#10141c" />
+                      {/* tube: brushed metal with a bright top edge */}
+                      <rect x={x0} y={cy - r} width={len} height={r * 2} rx={r * 0.8} fill={`url(#${u}-metal)`} stroke="#05070c" strokeWidth="0.8" />
+                      <rect x={x0 + 1.4} y={cy - r * 0.62} width={len - 2.8} height={r * 0.3} rx={r * 0.15} fill="#ffffff" opacity="0.32" />
+                      <rect x={x0 + 1.4} y={cy + r * 0.38} width={len - 2.8} height={r * 0.24} rx={r * 0.12} fill="#000000" opacity="0.35" />
+                      {/* knurled rings */}
+                      {[0.28, 0.72].map((f) => (
+                        <rect key={f} x={x0 + len * f - 0.7} y={cy - r * 0.95} width="1.4" height={r * 1.9} fill="#0a0e16" opacity="0.5" />
+                      ))}
+                      {/* objective bell + ocular bell */}
+                      <circle cx={x0 + 1.1} cy={cy} r={r * 0.94} fill={`url(#${u}-metal)`} stroke="#05070c" strokeWidth="0.8" />
+                      <circle cx={x0 + 1.1} cy={cy} r={r * 0.66} fill="#0a1220" stroke="#00000099" strokeWidth="0.5" />
+                      <circle cx={x0 + 1.1} cy={cy} r={r * 0.66} fill="none" stroke={optic.color} strokeOpacity="0.5" strokeWidth="0.5" />
+                      <circle cx={x1 - 0.2} cy={cy} r={r * 1.04} fill={`url(#${u}-metal)`} stroke="#05070c" strokeWidth="0.8" />
+                      <circle cx={x1 - 0.2} cy={cy} r={r * 0.74} fill="#0c1420" stroke={optic.color} strokeOpacity="0.65" strokeWidth="0.55" />
+                      <circle cx={x1 - 0.6} cy={cy - r * 0.34} r={r * 0.2} fill="#ffffff" opacity="0.55" />
+                      {optic.id === "red" && <circle cx={x1 - 0.4} cy={cy} r={r * 0.3} fill="#ff4545" />}
+                      {optic.id === "thermal" && <circle cx={x1 - 0.4} cy={cy} r={r * 0.34} fill="#ff9a3a" opacity="0.85" />}
+                      {/* turret + tag */}
+                      <rect x={x0 + len / 2 - 2} y={cy - r - 1.9} width={4} height={2} rx={0.7} fill={L.metal} stroke="#00000055" strokeWidth="0.4" />
+                      <text x={x0 + len / 2 + 2.8} y={cy - r - 1.2} fontSize="3" fill={optic.color} opacity="0.9" fontFamily="monospace">{optic.tag}</text>
+                    </>
+                  );
+                })()}
+              </>
+            )
+          ) : (
+            <>
+              <rect x="26" y="7.6" width="30" height="7.4" rx="3.2" fill={`url(#${u}-dark)`} stroke="#00000077" strokeWidth="0.8" />
+              <rect x="28" y="8.6" width="26" height="1.4" rx="0.7" fill="#ffffff" opacity="0.22" />
+              <rect x="38" y="5" width="5" height="3" rx="1" fill={L.metal} />
+              <rect x="39.4" y="3.6" width="2.2" height="2" rx="0.8" fill={L.metal} />
+              <circle cx="57" cy="11.3" r="3.7" fill={`url(#${u}-lens)`} stroke="#05070c" strokeWidth="0.8" />
+              <circle cx="56" cy="10.2" r="0.9" fill="#fff" opacity="0.9" />
+              <rect x="32" y="13.6" width="3" height="2.2" fill={L.dark} />
+              <rect x="48" y="13.6" width="3" height="2.2" fill={L.dark} />
+            </>
+          )
+        )}
+
+        {/* ---------------- charm hanging under the handguard ---------------- */}
+        {charm && charm.id !== "none" && (
+          <g>
+            <path d="M62 23 L64 30" stroke="#0f1722" strokeWidth="0.9" />
+            {charm.id === "gem" ? (
+              <path d="M64 30 l3 3 -3 3 -3 -3 Z" fill={charm.color} stroke="#00000088" strokeWidth="0.6" />
+            ) : charm.id === "medal" ? (
+              <circle cx="64" cy="32" r="3.1" fill={charm.color} stroke="#7c4a06" strokeWidth="0.8" />
+            ) : charm.id === "dogtag" ? (
+              <rect x="61.4" y="29.4" width="5.2" height="7" rx="1" fill={charm.color} stroke="#00000088" strokeWidth="0.6" />
+            ) : (
+              <path d="M64 29 l3.4 4.2 -3.4 3.4 -3.4 -3.4 Z" fill={charm.color} stroke={charm.color2} strokeWidth="0.8" />
+            )}
+            <circle cx="64" cy="30" r="1" fill={charm.color2} />
+          </g>
+        )}
+
+        {/* ---------------- sticker decal on the receiver ---------------- */}
+        {sticker && sticker.id !== "none" && (
+          <g>
+            <rect x="31" y="17.6" width="10.4" height="5.6" rx="1.4" fill={sticker.color2} opacity="0.8" stroke="#00000066" strokeWidth="0.4" />
+            {sticker.id === "crown" ? (
+              <path d="M31.6 22.4 l0 -3 2 1.4 2.4 -2 2.4 2 2 -1.4 0 3 Z" fill={sticker.color} />
+            ) : sticker.id === "bolt" ? (
+              <path d="M37 17.9 l-3 3 h2 l-2 3 4 -3.4 h-2 Z" fill={sticker.color} />
+            ) : sticker.id === "skull" ? (
+              <g fill={sticker.color}><circle cx="36" cy="20.2" r="1.9" /><rect x="34.6" y="21.6" width="2.8" height="1.4" rx="0.5" /><circle cx="35.4" cy="20.1" r="0.5" fill={sticker.color2} /><circle cx="36.8" cy="20.1" r="0.5" fill={sticker.color2} /></g>
+            ) : sticker.id === "flame" ? (
+              <path d="M36 17.9 q2.6 2 1.4 3.6 q1.6 -0.4 1.2 -1.8 q1.6 2.6 -1.8 3.9 q-3.2 -1 -2.6 -3.1 q0.8 0.9 1.6 0.4 q-1 -1.4 0.2 -3z" fill={sticker.color} />
+            ) : (
+              <path d="M32 20.6 q3 2.4 4 0 q1 2.4 4 0 q-1.6 3.6 -4 3.5 q-2.4 0.1 -4 -3.5z" fill={sticker.color} />
+            )}
+          </g>
         )}
 
         {/* ---------------- magazine, grip, trigger ---------------- */}
