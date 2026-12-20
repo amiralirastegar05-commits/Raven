@@ -157,6 +157,8 @@ export interface SaveData {
   wheelDay: string;
   /** personal best per mode: kills, waves, seconds, deliveries … */
   records: Record<string, number>;
+  /** stamp of the last senior-console override applied to the wallet */
+  rootApplied?: number;
 }
 
 const KEY = "blockstrike.save.v1";
@@ -233,6 +235,7 @@ function load(): SaveData {
       daily: p.daily && typeof p.daily === "object" ? { day: String(p.daily.day || ""), progress: p.daily.progress || {}, claimed: Array.isArray(p.daily.claimed) ? p.daily.claimed : [] } : d.daily,
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
+      rootApplied: Number.isFinite(p.rootApplied) ? p.rootApplied : 0,
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
       map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,

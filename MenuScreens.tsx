@@ -14,6 +14,7 @@ import gunBg from "./assets/gun-bg.webp";
 import showcaseBg from "./assets/showcase-bg.webp";
 import { ShirtArt, SwordArt } from "./LoadoutArt";
 import { BUILD_TAG } from "./build";
+import AdminConsole from "./AdminConsole";
 import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
@@ -1688,6 +1689,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   /* ----------------------------- secret door ----------------------------- */
   /** hold the logo for 1.6 s to open the developer panel (nothing on the HUD hints at it) */
   const hold = useRef<number | null>(null);
+  const [rootConsole, setRootConsole] = useState(false);
+  const rootTimer = useRef<number | null>(null);
   const holdArm = () => {
     if (hold.current) window.clearTimeout(hold.current);
     hold.current = window.setTimeout(() => {
@@ -1707,7 +1710,30 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
       hold.current = null;
     }
   };
-  useEffect(() => holdDrop, []);
+  /** hold the gem chip for 2 s to reach the senior console (never mentioned in the UI) */
+  const rootArm = () => {
+    if (rootTimer.current) window.clearTimeout(rootTimer.current);
+    rootTimer.current = window.setTimeout(() => {
+      rootTimer.current = null;
+      try {
+        navigator.vibrate?.(40);
+      } catch {
+        /* no haptics */
+      }
+      sfx.buy();
+      setRootConsole(true);
+    }, 2000);
+  };
+  const rootDrop = () => {
+    if (rootTimer.current) {
+      window.clearTimeout(rootTimer.current);
+      rootTimer.current = null;
+    }
+  };
+  useEffect(() => () => {
+    holdDrop();
+    rootDrop();
+  }, []);
   useEffect(() => {
     syncDay();
     let alive = true;
@@ -1727,11 +1753,19 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   /* ---------------------------------------------------------------- */
 
   /** currency pill: green plus, amount, then the coin / gem on the right */
-  const Currency = ({ kind, value }: { kind: "coin" | "gem"; value: number }) => (
+  const Currency = ({ kind, value, onHold }: { kind: "coin" | "gem"; value: number; onHold?: { arm: () => void; drop: () => void } }) => (
     <div
       dir="ltr"
       className="hm-panel relative flex items-center gap-[clamp(4px,1.1vh,9px)] rounded-[13px] py-[2px] pe-[7px] ps-[3px]"
       style={{ minWidth: "clamp(104px,14.6vw,184px)" }}
+      onPointerDown={(e) => {
+        if (!onHold) return;
+        if ((e.target as HTMLElement).closest("button")) return;
+        onHold.arm();
+      }}
+      onPointerUp={onHold?.drop}
+      onPointerLeave={onHold?.drop}
+      onPointerCancel={onHold?.drop}
     >
       <button
         type="button"
@@ -1906,7 +1940,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           <div className="flex-1" />
 
           <Currency kind="coin" value={save.coins} />
-          <Currency kind="gem" value={save.gems} />
+          <Currency kind="gem" value={save.gems} onHold={{ arm: rootArm, drop: rootDrop }} />
 
           <button
             type="button"
@@ -2195,6 +2229,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
 
       {askName && <NameModal onDone={() => setAskName(false)} />}
       {admin && <AdminPanel onClose={() => setAdmin(false)} />}
+      {rootConsole && <AdminConsole onClose={() => setRootConsole(false)} />}
       {creators && <CreatorsModal onClose={() => setCreators(false)} />}
     </div>
   );
