@@ -17,4 +17,10 @@ if (!existsSync(built)) {
 
 const html = readFileSync(built, "utf8");
 writeFileSync(target, html);
-console.log(`index.html updated from dist/app.html (${(html.length / 1024).toFixed(0)} kB)`);
+
+// the tag the client compares against, so a cached copy can refresh itself
+const tagSrc = readFileSync(resolve(root, "build.ts"), "utf8");
+const tag = /BUILD_TAG\s*=\s*"([^"]+)"/.exec(tagSrc)?.[1] ?? "dev";
+writeFileSync(resolve(root, "version.json"), `${JSON.stringify({ build: tag })}\n`);
+
+console.log(`index.html updated from dist/app.html (${(html.length / 1024).toFixed(0)} kB), build ${tag}`);
