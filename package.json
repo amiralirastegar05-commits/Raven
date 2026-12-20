@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/three": "^0.187.0",
     "clsx": "2.1.1",
     "mqtt": "^5.18.0",

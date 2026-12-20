@@ -11,6 +11,7 @@ import { SettingsPanel } from "./MenuScreens";
 import { useLang, useT } from "./i18n";
 import { getMode } from "./modes";
 import { getWeapon } from "./weapons";
+import { attachmentsOf } from "./attachments";
 import WeaponArt from "./WeaponArt";
 import type { MatchConfig, NetSession } from "./net";
 import { stageRect, toStage, toStageDelta } from "./stage";
@@ -464,6 +465,32 @@ function Hud({ hud, feed }: { hud: HudState; feed: FeedEntry[] }) {
         )}
       </div>
 
+      {/* magazine: rounds loaded / spares, with the reload ring */}
+      <div className="absolute bottom-[calc(max(6px,env(safe-area-inset-bottom))+clamp(52px,15vh,74px))] left-1/2 flex -translate-x-1/2 items-end gap-1">
+        <div
+          className="font-display text-outline flex items-baseline gap-1 rounded-md border-2 bg-black/65 px-1.5 leading-none"
+          style={{ borderColor: hud.mag === 0 ? "#ef4444" : hud.mag <= Math.max(1, Math.round(hud.magSize * 0.34)) ? "#f59e0b" : "#22c55e", height: "clamp(20px,5.6vh,28px)", fontSize: "clamp(11px,3.4vh,17px)" }}
+        >
+          <span style={{ color: hud.mag === 0 ? "#fca5a5" : "#eafff2" }}>{hud.mag}</span>
+          <span className="text-white/45" style={{ fontSize: "0.7em" }}>/ {hud.magSize}</span>
+          <span className="ms-1 text-[#ffe9a8]" style={{ fontSize: "0.66em" }}>▮ {hud.reserve}</span>
+        </div>
+        {hud.reload > 0 && (
+          <div className="h-1.5 w-12 overflow-hidden rounded-full border border-black/70 bg-black/70">
+            <div className="h-full bg-[#f59e0b]" style={{ width: `${Math.round(hud.reload * 100)}%` }} />
+          </div>
+        )}
+      </div>
+
+      {/* battle royale: the plane door, the freefall meter */}
+      {hud.meta.drop !== "ground" && (
+        <div className="absolute left-1/2 top-[26%] flex -translate-x-1/2 flex-col items-center gap-1">
+          <div className="font-display text-outline rounded-lg border-2 border-[#fbbf24] bg-black/60 px-3 py-1 text-[clamp(12px,3.6vh,20px)] text-[#fde68a]">
+            {hud.meta.drop === "plane" ? t("br.plane") : hud.meta.drop === "fall" ? t("br.freefall") : t("br.chute")} · {hud.meta.alt}m
+          </div>
+        </div>
+      )}
+
       {/* health + xp */}
       <div className="absolute bottom-[max(6px,env(safe-area-inset-bottom))] left-1/2 flex w-[30%] min-w-[170px] max-w-[300px] -translate-x-1/2 flex-col gap-0.5">
         <div className="relative h-[clamp(9px,2.8vh,14px)] overflow-hidden rounded-full border-2 border-black/70 bg-black/60">
@@ -897,6 +924,8 @@ export default function GameScreen({
           weapon: ownGun,
           finish: s.finishes?.[ownGun],
           weaponLevel: s.weaponLevels?.[ownGun] ?? 1,
+          attachments: attachmentsOf(s.attachments, ownGun),
+          thirdPerson: s.thirdPerson === true,
           mode: match?.mode ?? s.mode,
           team: match ? Math.max(0, match.players.findIndex((p) => p.id === net?.selfId)) % 2 : 0,
           cb,
@@ -1065,6 +1094,56 @@ export default function GameScreen({
           <Joystick engineRef={engineRef} scale={scale} />
           <LookZone engineRef={engineRef} />
           <ActionButtons engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} />
+          {/* reload */}
+          <button
+            type="button"
+            onClick={() => { sfx.click(); engineRef.current?.reload(); }}
+            className="btn-3d absolute z-30 flex flex-col items-center justify-center rounded-full border-2 bg-black/60 text-white"
+            style={{
+              right: "max(8px, env(safe-area-inset-right))",
+              top: "46%",
+              width: "clamp(40px,12vh,56px)",
+              height: "clamp(40px,12vh,56px)",
+              borderColor: hud && hud.reload > 0 ? "#f59e0b" : "rgba(255,255,255,.3)",
+              boxShadow: hud && hud.mag === 0 ? "0 0 14px rgba(239,68,68,.7)" : "none",
+              touchAction: "manipulation",
+            }}
+            aria-label="reload"
+          >
+            <span className="font-display text-outline leading-none" style={{ fontSize: "clamp(12px,3.4vh,18px)" }}>{hud?.mag ?? 0}</span>
+            <span className="mt-0.5 text-[8px] font-black tracking-wider text-white/60">R</span>
+            {hud && hud.reload > 0 && (
+              <span className="pointer-events-none absolute inset-0 rounded-full" style={{ background: `conic-gradient(#f59e0b ${hud.reload * 360}deg, transparent 0)` , opacity: 0.28 }} />
+            )}
+          </button>
+          {/* first person / third person */}
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click();
+              const e = engineRef.current;
+              if (!e) return;
+              e.toggleThirdPerson();
+              updateSave({ thirdPerson: e.thirdPerson });
+            }}
+            className="btn-3d absolute z-30 flex items-center justify-center rounded-full border-2 border-white/25 bg-black/55 text-white"
+            style={{ left: "calc(max(8px, env(safe-area-inset-left)) + clamp(40px,11vh,52px))", top: "max(6px,env(safe-area-inset-top))", width: "clamp(34px,10vh,46px)", height: "clamp(34px,10vh,46px)", touchAction: "manipulation" }}
+            aria-label="camera"
+          >
+            <Icon name={hud?.thirdPerson ? "camera" : "eye"} size={18} color={hud?.thirdPerson ? "#7dd3fc" : "#fff"} />
+            <span className="absolute -bottom-1 rounded bg-black/70 px-1 text-[8px] font-black tracking-wider text-white/70">{(hud?.thirdPerson ? "TPS" : "FPS")}</span>
+          </button>
+          {/* battle royale jump */}
+          {hud?.meta.drop === "plane" && (
+            <button
+              type="button"
+              onClick={() => { sfx.click(); engineRef.current?.jumpFromPlane(); }}
+              className="font-display absolute left-1/2 top-[62%] z-30 -translate-x-1/2 animate-pulse rounded-xl border-[3px] border-[#fbbf24] bg-[#b45309]/85 px-6 py-2 text-[clamp(18px,5vh,30px)] tracking-wider text-white"
+              style={{ touchAction: "manipulation", boxShadow: "0 6px 0 #6b3410, 0 0 26px rgba(251,191,36,.5)" }}
+            >
+              {t("br.jump")}
+            </button>
+          )}
         </>
       )}
       {!result && (

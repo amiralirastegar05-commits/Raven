@@ -20,6 +20,7 @@ import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } 
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
+import { CHARMS, DEFAULT_ATTACH, SCOPES, STICKERS, attachmentsOf, type AttachmentSet } from "./attachments";
 import AdminPanel from "./AdminPanel";
 import LayoutEditor from "./LayoutEditor";
 import ModePicker from "./ModePicker";
@@ -776,8 +777,8 @@ function LevelPips({ level, accent }: { level: number; accent: string }) {
 }
 
 function WeaponCard({
-  w, fa, selected, owned, equipped, level, onClick,
-}: { w: WeaponDef; fa: boolean; selected: boolean; owned: boolean; equipped: boolean; level: number; onClick: () => void }) {
+  w, fa, selected, owned, equipped, level, onClick, attachments,
+}: { w: WeaponDef; fa: boolean; selected: boolean; owned: boolean; equipped: boolean; level: number; onClick: () => void; attachments?: AttachmentSet }) {
   return (
     <button
       type="button"
@@ -798,7 +799,7 @@ function WeaponCard({
         <span className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 44%, rgba(198,216,255,.34) 0%, rgba(126,158,232,.14) 52%, transparent 80%)" }} />
         <span className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${w.accent}22 0%, transparent 45%, rgba(6,10,22,.66) 100%)` }} />
         <span className="pointer-events-none absolute inset-x-[16%] bottom-[6%] h-[16%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 72%)`, filter: "blur(3px)" }} />
-        <WeaponArt id={w.id} level={level} className="absolute inset-x-1 top-1/2 h-[82%] w-[calc(100%-8px)] -translate-y-1/2 drop-shadow-[0_8px_12px_rgba(0,0,0,.8)]" />
+        <WeaponArt id={w.id} level={level} attachments={attachments} className="absolute inset-x-1 top-1/2 h-[82%] w-[calc(100%-8px)] -translate-y-1/2 drop-shadow-[0_8px_12px_rgba(0,0,0,.8)]" />
         {equipped && (
           <span className="absolute right-1 top-1 grid h-[18px] w-[18px] place-items-center rounded-full text-white" style={{ background: "linear-gradient(180deg,#4ade80,#15803d)", border: "1.5px solid #bbf7d0", boxShadow: "0 0 10px rgba(74,222,128,.85)" }}>
             <IconCheck size={10} />
@@ -848,6 +849,11 @@ export function WeaponScreen({ back }: { back: () => void }) {
   const equipped = save.weapon === w.id;
   const st = weaponStats(w);
   const lv = weaponLevel(w.id);
+  const at = attachmentsOf(save.attachments, w.id);
+  const setAt = (patch: Partial<AttachmentSet>) => {
+    sfx.click();
+    updateSave({ attachments: { ...(save.attachments || {}), [w.id]: { ...DEFAULT_ATTACH, ...at, ...patch } } });
+  };
 
   const buy = () => {
     if (save.coins < w.price) {
@@ -871,7 +877,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
           <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
             <span className="pointer-events-none absolute inset-x-[12%] bottom-[18%] h-[12%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 74%)`, filter: "blur(6px)" }} />
             <span className="pointer-events-none absolute inset-x-[6%] inset-y-[28%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(198,216,255,.22), transparent 72%)", filter: "blur(8px)" }} />
-            <WeaponArt id={w.id} level={weaponLevel(w.id)} className="relative w-[94%] drop-shadow-[0_16px_22px_rgba(0,0,0,.8)]" />
+            <WeaponArt id={w.id} level={weaponLevel(w.id)} attachments={at} className="relative w-[94%] drop-shadow-[0_16px_22px_rgba(0,0,0,.8)]" />
           </div>
           <div className="scroll-y relative max-h-[66%] shrink-0 px-2 pb-2 text-center">
             <div className="flex items-center justify-center gap-1.5">
@@ -954,6 +960,90 @@ export function WeaponScreen({ back }: { back: () => void }) {
               </div>
             )}
             {owned && (
+              <div className="mt-1.5 rounded-[10px] border border-white/10 bg-black/25 px-1.5 py-1 text-start">
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-white/45">{t("gun.attach")}</span>
+                  <span className="rounded bg-white/10 px-1 text-[8px] font-black text-[#a5f3fc]" dir="ltr">
+                    {SCOPES.find((x) => x.id === at.scope)?.tag} · {CHARMS.find((x) => x.id === at.charm)?.name.split(" ")[0]} · {STICKERS.find((x) => x.id === at.sticker)?.name.split(" ")[0]}
+                  </span>
+                </div>
+                <div className="mb-0.5 text-[8px] font-black uppercase tracking-wider text-white/35">{t("gun.scope")}</div>
+                <div className="scroll-x mb-1 flex gap-1 pb-1">
+                  {SCOPES.map((sc) => {
+                    const on = at.scope === sc.id;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => setAt({ scope: sc.id })}
+                        className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-[9px] font-extrabold"
+                        style={{
+                          touchAction: "manipulation",
+                          border: `1px solid ${on ? sc.color : "rgba(255,255,255,.18)"}`,
+                          background: on ? `${sc.color}33` : "rgba(6,10,22,.7)",
+                          color: on ? "#fff" : "rgba(255,255,255,.6)",
+                          boxShadow: on ? `0 0 10px ${sc.color}55` : "none",
+                        }}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: sc.color }} />
+                        {fa ? sc.fa : sc.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mb-0.5 text-[8px] font-black uppercase tracking-wider text-white/35">{t("gun.charm")}</div>
+                <div className="scroll-x mb-1 flex gap-1 pb-1">
+                  {CHARMS.map((c) => {
+                    const on = at.charm === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setAt({ charm: c.id })}
+                        className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-[9px] font-extrabold"
+                        style={{
+                          touchAction: "manipulation",
+                          border: `1px solid ${on ? c.color : "rgba(255,255,255,.18)"}`,
+                          background: on ? `${c.color}2e` : "rgba(6,10,22,.7)",
+                          color: on ? "#fff" : "rgba(255,255,255,.6)",
+                        }}
+                      >
+                        <span className="h-2 w-2 rounded-full" style={{ background: c.color, boxShadow: on ? `0 0 8px ${c.color}` : "none" }} />
+                        {fa ? c.fa : c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mb-0.5 text-[8px] font-black uppercase tracking-wider text-white/35">{t("gun.sticker")}</div>
+                <div className="scroll-x flex gap-1 pb-1">
+                  {STICKERS.map((sk) => {
+                    const on = at.sticker === sk.id;
+                    return (
+                      <button
+                        key={sk.id}
+                        type="button"
+                        onClick={() => setAt({ sticker: sk.id })}
+                        className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-[9px] font-extrabold"
+                        style={{
+                          touchAction: "manipulation",
+                          border: `1px solid ${on ? sk.color : "rgba(255,255,255,.18)"}`,
+                          background: on ? `${sk.color}2e` : "rgba(6,10,22,.7)",
+                          color: on ? "#fff" : "rgba(255,255,255,.6)",
+                        }}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-[2px]" style={{ background: sk.color }} />
+                        {fa ? sk.fa : sk.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-0.5 flex items-center justify-between text-[8px] font-bold text-white/30">
+                  <span>{t("gun.ammo")}: {w.mag} + {w.reserve} · {w.reload}s</span>
+                  <span dir="ltr">{SCOPES.find((x) => x.id === at.scope)?.zoom === 1 ? "1×" : `${(1 / (SCOPES.find((x) => x.id === at.scope)?.zoom || 1)).toFixed(1)}×`}</span>
+                </div>
+              </div>
+            )}
+            {owned && (
               <div className="mt-1.5">
                 <div className="mb-1 text-[10px] font-extrabold tracking-wide text-white/45">{t("weapons.finish")}</div>
                 <div className="flex flex-wrap justify-center gap-1">
@@ -996,6 +1086,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
                 owned={save.weapons.includes(x.id)}
                 equipped={save.weapon === x.id}
                 level={weaponLevel(x.id)}
+                attachments={attachmentsOf(save.attachments, x.id)}
                 onClick={() => { sfx.click(); setSel(x.id); setMsg(""); }}
               />
             ))}

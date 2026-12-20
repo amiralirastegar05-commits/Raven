@@ -12,7 +12,8 @@ import { submitRun } from "./cloud";
 import { trackDaily } from "./progress";
 import { addGems } from "./storage";
 import type { GameMsg, NetPlayerInfo } from "./net";
-import { getWeapon, type WeaponDef } from "./weapons";
+import { ammoSpec, getWeapon, type WeaponDef } from "./weapons";
+import { DEFAULT_ATTACH, getCharm, getScope, getSticker, type AttachmentSet } from "./attachments";
 import { blastDamage, soakArmor } from "./combat";
 import { applyFinish } from "./finishes";
 import { TEAM_SCORE_LIMIT, teamOf } from "./teams";
@@ -61,6 +62,16 @@ export interface HudState {
   fps: number;
   /** round-trip time of the worst online peer, 0 when offline */
   ping: number;
+  /** rounds in the magazine right now */
+  mag: number;
+  /** magazine size of the equipped rifle */
+  magSize: number;
+  /** spare rounds carried */
+  reserve: number;
+  /** 0..1 reload progress, 0 when not reloading */
+  reload: number;
+  /** playing from behind the shoulder */
+  thirdPerson: boolean;
 }
 
 export interface FeedEntry {
@@ -100,6 +111,12 @@ export interface ModeMeta {
   obj: string;
   /** 0..1 objective progress: plant, repair, checkpoints, capture */
   pct: number;
+  /** battle royale: which circle we are on (1..4) */
+  zone: number;
+  /** battle royale: plane → freefall → parachute → ground */
+  drop: "plane" | "fall" | "chute" | "ground";
+  /** metres above the ground while dropping */
+  alt: number;
 }
 
 export interface MatchResult {
@@ -162,6 +179,10 @@ export interface EngineConfig {
   finish?: string;
   /** weapon upgrade tier, 1..5 (see storage.weaponLevel) */
   weaponLevel?: number;
+  /** scope + charm + sticker already bolted to the equipped rifle */
+  attachments?: AttachmentSet;
+  /** start the match behind the shoulder */
+  thirdPerson?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -394,12 +415,36 @@ export class Engine {
   jumpQueued = 0;
   coyote = 0;
 
+  // ammo: loaded rounds + spares, kept per rifle across swaps
+  private ammo = new Map<string, { mag: number; reserve: number }>();
+  reloadT = 0;
+  private reloadTotal = 1;
+  /** what is bolted to the current rifle */
+  attach: AttachmentSet = DEFAULT_ATTACH;
+  /** behind-the-shoulder camera */
+  thirdPerson = false;
+  /** explosion / landing camera shake, decays every frame */
+  private shake = 0;
+  // battle royale drop
+  private drop: "plane" | "fall" | "chute" | "ground" = "ground";
+  private dropT = 0;
+  private plane = new THREE.Vector3();
+  private planeVel = new THREE.Vector3();
+  private planeObj: THREE.Object3D | null = null;
+  private chuteObj: THREE.Object3D | null = null;
+  private zonePhase = 0;
+  private zoneHold = 10;
+  private zoneTarget = 0;
+  private loot: { mesh: THREE.Object3D; x: number; z: number; kind: string; spin: number }[] = [];
+  private blasts: { flash: THREE.Mesh; wave: THREE.Mesh; t: number; dur: number; x: number; y: number; z: number }[] = [];
+  private blastLights: { light: THREE.PointLight; t: number }[] = [];
+
   // grenades + armor pads
   nadeCount = NADE_START;
   nadeCd = 0;
   private nadeId = 0;
   private armorPads: { mesh: THREE.Mesh; x: number; y: number; z: number; ready: boolean; respawnAt: number }[] = [];
-  private nades: { mesh: THREE.Mesh; pos: THREE.Vector3; vel: THREE.Vector3; fuse: number; mine: boolean; k: string }[] = [];
+  private nades: { mesh: THREE.Object3D; pos: THREE.Vector3; vel: THREE.Vector3; fuse: number; mine: boolean; k: string }[] = [];
 
   // camera state
   scopeT = 0;
@@ -432,6 +477,8 @@ export class Engine {
     this.mode = asMode(cfg.mode);
     this.weaponLevel = Math.max(1, Math.min(5, Math.round(cfg.weaponLevel ?? 1)));
     this.weapon = getWeapon(cfg.weapon);
+    this.attach = { ...DEFAULT_ATTACH, ...(cfg.attachments || {}) };
+    this.thirdPerson = cfg.thirdPerson === true;
     const q = cfg.settings.quality;
     const def = cfg.map;
 
@@ -497,6 +544,8 @@ export class Engine {
     // viewmodel
     this.vm = createViewmodel(cfg.skin, this.weapon.id);
     applyFinish(this.vm.gun, cfg.finish);
+    this.dressViewmodel();
+    this.resetAmmo();
     this.camera.add(this.vm.group);
 
     this.computeFreePoints();
@@ -731,6 +780,85 @@ export class Engine {
       this.zoneMesh = m;
       this.modeObjs.push(m);
       this.lightBeam("#38bdf8", 4, 1.5);
+
+      // ---- the drop: a plane crosses the island, the player jumps out ----
+      const b2 = this.world.bounds;
+      const plane = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: "#3d4756", metalness: 0.7, roughness: 0.42 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: "#8b98ab", metalness: 0.8, roughness: 0.3 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: "#7dd3fc", metalness: 0.2, roughness: 0.05, emissive: "#38bdf8", emissiveIntensity: 0.4 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.25, 13, 14), skinMat);
+      body.rotation.x = Math.PI / 2;
+      plane.add(body);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3.4, 14), trimMat);
+      nose.rotation.x = -Math.PI / 2;
+      nose.position.z = -7.6;
+      plane.add(nose);
+      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.35, 14, 10), glassMat);
+      cockpit.position.set(0, 0.55, -6.2);
+      cockpit.scale.set(1, 0.6, 1.5);
+      plane.add(cockpit);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 0.32, 3.1), trimMat);
+      wing.position.set(0, -0.1, 0.6);
+      plane.add(wing);
+      const wing2 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.26, 1.9), skinMat);
+      wing2.position.set(0, 0.5, 5.6);
+      plane.add(wing2);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 1.6), trimMat);
+      tail.position.set(0, 1.2, 5.6);
+      plane.add(tail);
+      for (const sx of [-1, 1]) {
+        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.6, 10), skinMat);
+        eng.rotation.x = Math.PI / 2;
+        eng.position.set(sx * 3.6, -0.5, 0.4);
+        plane.add(eng);
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), new THREE.MeshBasicMaterial({ color: "#dbeafe", transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
+        disc.position.set(sx * 3.6, -0.5, -1.0);
+        plane.add(disc);
+      }
+      plane.scale.setScalar(0.85);
+      plane.rotation.y = Math.PI / 2;
+      plane.visible = false;
+      plane.traverse((o) => {
+        o.castShadow = false;
+        o.frustumCulled = false;
+      });
+      this.scene.add(plane);
+      this.planeObj = plane;
+      this.modeObjs.push(plane);
+
+      // parachute canopy, shown once the chute opens
+      const chute = new THREE.Group();
+      const canopy = new THREE.Mesh(
+        new THREE.SphereGeometry(2.1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.4),
+        new THREE.MeshStandardMaterial({ color: "#38bdf8", metalness: 0.1, roughness: 0.7, side: THREE.DoubleSide, emissive: "#0369a1", emissiveIntensity: 0.25 })
+      );
+      canopy.rotation.x = Math.PI;
+      chute.add(canopy);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.1, 4), new THREE.MeshBasicMaterial({ color: "#e2e8f0" }));
+        line.position.set(Math.cos(a) * 1.1, -1.0, Math.sin(a) * 1.1);
+        line.rotation.z = Math.cos(a) * 0.35;
+        line.rotation.x = -Math.sin(a) * 0.35;
+        chute.add(line);
+      }
+      chute.visible = false;
+      chute.traverse((o) => {
+        o.frustumCulled = false;
+      });
+      this.scene.add(chute);
+      this.chuteObj = chute;
+      this.modeObjs.push(chute);
+
+      this.plane.set((b2.x0 + b2.x1) / 2 - half * 0.9, 148, (b2.z0 + b2.z1) / 2 - half * 0.35);
+      this.planeVel.set(half * 0.34, 0, half * 0.12);
+      this.drop = "plane";
+      this.dropT = 0;
+      this.zonePhase = 0;
+      this.zoneHold = 12;
+      this.zoneTarget = this.zoneR;
+      plane.visible = true;
     } else if (this.mode === "zombie") {
       // everybody else is one of the undead: no guns, just claws
       for (const f of this.bots) {
@@ -1065,7 +1193,7 @@ export class Engine {
 
   /** lob a grenade where the camera points */
   throwGrenade() {
-    if (!this.canAct || this.nadeCount <= 0 || this.nadeCd > 0) return;
+    if (!this.canAct || this.dropBusy || this.nadeCount <= 0 || this.nadeCd > 0) return;
     this.nadeCount -= 1;
     this.nadeCd = 0.85;
     const p = this.player;
@@ -1106,6 +1234,9 @@ export class Engine {
       case "ShiftLeft": case "ShiftRight": this.keys.shift = true; break;
       case "Space": this.jump(); break;
       case "KeyG": this.throwGrenade(); break;
+      case "KeyR": this.reload(); break;
+      case "KeyV": this.toggleThirdPerson(); break;
+      case "KeyF": this.jumpFromPlane(); break;
       case "KeyB": this.dance(); break;
       default: return;
     }
@@ -1228,6 +1359,7 @@ export class Engine {
     this.syncCharacters(dt);
 
     this.fx.update(dt);
+    this.updateBlasts(dt);
     this.weather.update(dt, this.camera.position);
     this.sky.update(dt, this.camera.position);
     this.updateSun();
@@ -1300,12 +1432,37 @@ export class Engine {
   /* grenades                                                          */
   /* ---------------------------------------------------------------- */
   private spawnNade(x: number, y: number, z: number, vx: number, vy: number, vz: number, mine: boolean, k: string) {
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.15, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2f3a2f, emissive: 0x7f1d1d, emissiveIntensity: 0.6, metalness: 0.4, roughness: 0.6 })
-    );
+    // proper frag grenade: ribbed body, top cap, spoon lever and a pull ring
+    const mesh = new THREE.Group();
+    const shellMat = new THREE.MeshStandardMaterial({ color: "#3d4a3a", metalness: 0.5, roughness: 0.55 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: "#26301f", metalness: 0.7, roughness: 0.4 });
+    const steel = new THREE.MeshStandardMaterial({ color: "#9aa3ad", metalness: 0.9, roughness: 0.28 });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), shellMat);
+    shell.scale.set(1, 1.16, 1);
+    shell.castShadow = true;
+    mesh.add(shell);
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.124 - Math.abs(i - 1.5) * 0.006, 0.0075, 6, 20), ribMat);
+      rib.rotation.x = Math.PI / 2;
+      rib.position.y = -0.075 + i * 0.05;
+      mesh.add(rib);
+    }
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.058, 0.055, 14), steel);
+    cap.position.y = 0.152;
+    mesh.add(cap);
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.135, 0.012), steel);
+    lever.position.set(0.05, 0.155, 0);
+    lever.rotation.z = -0.22;
+    mesh.add(lever);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0075, 6, 16), new THREE.MeshStandardMaterial({ color: "#e8b64c", metalness: 0.9, roughness: 0.25 }));
+    ring.position.set(-0.055, 0.205, 0);
+    ring.rotation.y = Math.PI / 2;
+    mesh.add(ring);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: "#ff3b30" }));
+    led.name = "led";
+    led.position.set(0, 0.185, 0);
+    mesh.add(led);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
     this.scene.add(mesh);
     this.nades.push({ mesh, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), fuse: NADE_FUSE, mine, k });
   }
@@ -1341,9 +1498,9 @@ export class Engine {
       g.mesh.rotation.x += dt * 7;
       g.mesh.rotation.z += dt * 5;
       g.fuse -= dt;
-      // blink faster as the fuse runs out
-      const blink = g.fuse < 0.9 && Math.floor(g.fuse * 12) % 2 === 0;
-      g.mesh.visible = !blink;
+      // the fuse light blinks, faster as the timer runs out
+      const led = g.mesh.getObjectByName("led");
+      if (led) led.visible = g.fuse > 0.9 || Math.floor(g.fuse * (g.fuse < 0.4 ? 22 : 12)) % 2 === 0;
       if (g.fuse > 0) continue;
       this.scene.remove(g.mesh);
       this.nades.splice(i, 1);
@@ -1356,10 +1513,71 @@ export class Engine {
 
   /** visual + audio part of an explosion, shared by both clients */
   private boomFx(x: number, y: number, z: number) {
-    this.fx.burst(x, y + 0.25, z, ["#ffe27a", "#ff9a3a", "#ff3b3b", "#6b7280"], 46, 13, 0.3, 1.1, 0, 1, 0, 1.7, 5);
-    this.fx.burst(x, y + 0.1, z, ["#f8fafc", "#cbd5e1"], 18, 6, 0.2, 0.7, 0, 1, 0, 1.4, 3);
+    // fireball, sparks, dust, plus a light flash and a ground shockwave
+    this.fx.burst(x, y + 0.25, z, ["#fff3b0", "#ffcf5a", "#ff8a1f", "#ff3b1f"], 60, 15, 0.34, 0.95, 0, 1, 0, 1.9, 4);
+    this.fx.burst(x, y + 0.15, z, ["#f8fafc", "#cbd5e1", "#94a3b8"], 26, 7.5, 0.26, 1.5, 0, 1, 0, 1.5, 1.4);
+    this.fx.burst(x, y + 0.05, z, ["#4b5563", "#374151", "#1f2937"], 22, 4.2, 0.36, 2.2, 0, 1, 0, 1.1, -0.6);
+    this.fx.burst(x, y + 0.2, z, ["#ffd9a0", "#ffb347"], 18, 11, 0.12, 0.8, 0, 1, 0, 1.2, 9);
+
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 16, 12),
+      new THREE.MeshBasicMaterial({ color: "#ffe9b0", transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    flash.position.set(x, y + 0.3, z);
+    flash.scale.setScalar(0.4);
+    this.scene.add(flash);
+    const wave = new THREE.Mesh(
+      new THREE.RingGeometry(0.6, 0.9, 32),
+      new THREE.MeshBasicMaterial({ color: "#ffd9a0", transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+    );
+    wave.rotation.x = -Math.PI / 2;
+    wave.position.set(x, y + 0.06, z);
+    this.scene.add(wave);
+    this.blasts.push({ flash, wave, t: 0, dur: 0.55, x, y, z });
+
+    const light = new THREE.PointLight("#ffb347", 90, 16, 2);
+    light.position.set(x, y + 0.6, z);
+    this.scene.add(light);
+    this.blastLights.push({ light, t: 0 });
+
     const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
     if (d < 60) sfx.boom();
+    this.shake = Math.max(this.shake, clamp(1 - d / 26, 0, 1));
+  }
+  private updateBlasts(dt: number) {
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i];
+      b.t += dt;
+      const k = b.t / b.dur;
+      if (k >= 1) {
+        this.scene.remove(b.flash);
+        this.scene.remove(b.wave);
+        (b.flash.material as THREE.Material).dispose();
+        b.flash.geometry.dispose();
+        (b.wave.material as THREE.Material).dispose();
+        b.wave.geometry.dispose();
+        this.blasts.splice(i, 1);
+        continue;
+      }
+      const s = 0.5 + k * 5.4;
+      b.flash.scale.setScalar(s);
+      (b.flash.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k) * (1 - k);
+      const w = 0.6 + k * 7.5;
+      b.wave.scale.setScalar(w);
+      (b.wave.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k);
+    }
+    for (let i = this.blastLights.length - 1; i >= 0; i--) {
+      const l = this.blastLights[i];
+      l.t += dt;
+      const k = l.t / 0.32;
+      if (k >= 1) {
+        this.scene.remove(l.light);
+        l.light.dispose();
+        this.blastLights.splice(i, 1);
+        continue;
+      }
+      l.light.intensity = 90 * (1 - k) * (1 - k);
+    }
   }
 
   /** radial damage; every victim sees it through its own health */
@@ -1437,6 +1655,11 @@ export class Engine {
       }
     }
     this.fire.cd = Math.max(0, this.fire.cd - dt);
+    if (this.reloadT > 0) {
+      this.reloadT = Math.max(0, this.reloadT - dt);
+      if (this.reloadT === 0) this.finishReload();
+    }
+    this.shake = Math.max(0, this.shake - dt * 1.6);
     if (this.fire.pending && this.fire.cd <= 0) {
       this.fire.pending = false;
       if (this.canAct) this.shootPlayer(this.fire.pendingScoped);
@@ -1448,7 +1671,7 @@ export class Engine {
     this.scopeT += ((wantScope ? 1 : 0) - this.scopeT) * (1 - Math.exp(-dt * 11));
     if (Math.abs(this.scopeT) < 0.001) this.scopeT = 0;
     const ease = this.scopeT * this.scopeT * (3 - 2 * this.scopeT);
-    const fov = BASE_FOV + (this.weapon.scopeFov - BASE_FOV) * ease;
+    const fov = BASE_FOV + (this.scopeFovNow - BASE_FOV) * ease;
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -1472,7 +1695,8 @@ export class Engine {
 
     // --- movement ---
     const moving = { speed: 0, run: false };
-    if (p.alive && this.phase === "playing") {
+    if (this.dropBusy) this.dropTick(dt);
+    if (p.alive && this.phase === "playing" && !this.dropBusy) {
       let mx = clamp(this.joy.x + this.keys.r - this.keys.l, -1, 1);
       let my = clamp(this.joy.y + this.keys.f - this.keys.b, -1, 1);
       let mag = Math.hypot(mx, my);
@@ -1552,10 +1776,13 @@ export class Engine {
       if (this.danceT > 5.5 || !p.alive || (committed && (wantMove || this.fire.held || this.jumpQueued > 0))) this.danceT = -1;
     }
     // the emote camera is third person, so the body has to be there for it
-    if (this.player.char && this.danceT >= 0) {
-      this.player.char.root.visible = true;
-      this.player.char.root.position.copy(p.pos);
-      this.player.char.root.rotation.y = p.yaw;
+    const showBody = this.player.char && p.alive && (this.danceT >= 0 || (this.thirdPerson && this.scopeT < 0.4));
+    if (this.player.char) {
+      this.player.char.root.visible = !!showBody;
+      if (showBody) {
+        this.player.char.root.position.copy(p.pos);
+        this.player.char.root.rotation.y = p.yaw;
+      }
     }
 
     // --- camera ---
@@ -1581,15 +1808,35 @@ export class Engine {
       const dist = 3.4 + Math.sin(this.danceT * 1.1) * 0.2;
       cam.position.set(p.pos.x + Math.sin(ang) * dist, p.pos.y + 1.85 + Math.sin(this.danceT * 2) * 0.1, p.pos.z + Math.cos(ang) * dist);
       cam.lookAt(p.pos.x, p.pos.y + 1.02, p.pos.z);
+    } else if (this.thirdPerson && this.scopeT < 0.4 && p.alive) {
+      // behind the shoulder: the body is drawn, the rifle rides on the hip
+      const dist = 3.05 + (1 - this.scopeT) * 0.25;
+      const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+      const fwx = -Math.sin(p.yaw) * cp, fwy = sp, fwz = -Math.cos(p.yaw) * cp;
+      const rgx = Math.cos(p.yaw), rgz = -Math.sin(p.yaw);
+      let cx = p.pos.x - fwx * dist + rgx * 0.72;
+      const cz = p.pos.z - fwz * dist + rgz * 0.72;
+      let cy = eyeY + 0.42 - fwy * dist;
+      const gy = this.world.standY(cx, cz, 0.35, cy + 0.8);
+      if (!Number.isNaN(gy) && cy < gy + 0.4) cy = gy + 0.4;
+      cam.position.set(cx, cy, cz);
+      cam.lookAt(p.pos.x + fwx * 12, eyeY + fwy * 12 + 0.1, p.pos.z + fwz * 12);
+      cam.rotation.z = roll;
     } else {
       cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
       cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
+    }
+    if (this.shake > 0.001) {
+      const k = this.shake * this.shake;
+      cam.position.x += (Math.random() - 0.5) * k * 0.9;
+      cam.position.y += (Math.random() - 0.5) * k * 0.9;
+      cam.rotation.z += (Math.random() - 0.5) * k * 0.09;
     }
 
     // --- viewmodel ---
     this.vmRecoil = Math.max(0, this.vmRecoil - dt * 5);
     const vm = this.vm;
-    vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0;
+    vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0 && !(this.thirdPerson && this.scopeT < 0.35);
     vm.group.position.set(this.swayX + bobX * 1.5, this.swayY + bobY * 1.2 - ease * 0.14, 0);
     vm.gun.position.z = -0.3 + this.vmRecoil * 0.09;
     vm.gun.rotation.x = this.vmRecoil * 0.1;
@@ -1613,21 +1860,31 @@ export class Engine {
   private modeTick(dt: number) {
     const p = this.player;
     if (this.mode === "br") {
-      // the circle closes steadily; outside it you take damage
+      // four circles: hold, close, hold, close … the damage climbs with every ring
       const b = this.world.bounds;
       const half = Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2;
-      const total = Math.max(30, this.cfg.duration);
-      const t = 1 - Math.max(0, this.timeLeft) / total;
-      this.zoneR = Math.max(10, half * (0.98 - 0.74 * t));
+      const steps = [0.72, 0.48, 0.27, 0.12];
+      this.lootTick(dt);
+      this.zoneHold -= dt;
+      if (this.zoneHold <= 0 && this.zonePhase < steps.length) {
+        this.zonePhase += 1;
+        this.zoneTarget = Math.max(9, half * steps[Math.min(this.zonePhase - 1, steps.length - 1)]);
+        this.zoneHold = this.zonePhase >= steps.length ? 1e9 : 26;
+        this.cb.onPopup(`ZONE ${Math.min(this.zonePhase, 4)} CLOSING`, "warn");
+        sfx.tick();
+      }
+      if (this.zoneR > this.zoneTarget) this.zoneR = Math.max(this.zoneTarget, this.zoneR - half * 0.012 * dt * 4);
       if (this.zoneMesh) {
         this.zoneMesh.scale.set(this.zoneR, 26, this.zoneR);
+        const mat = this.zoneMesh.material as THREE.MeshBasicMaterial;
+        mat.opacity = 0.14 + Math.sin(this.time * 2) * 0.03;
       }
       this.zoneT -= dt;
       if (this.zoneT <= 0) {
         this.zoneT = 0.5;
-        if (p.alive && Math.hypot(p.pos.x, p.pos.z) > this.zoneR) {
-          this.damage(p, p, 7, false, true);
-          this.cb.onPopup("OUTSIDE THE ZONE!", "warn");
+        if (p.alive && this.drop === "ground" && Math.hypot(p.pos.x, p.pos.z) > this.zoneR) {
+          this.damage(p, p, 3 + this.zonePhase * 3, false, true);
+          if (this.zoneT <= 0.5) this.cb.onPopup("OUTSIDE THE ZONE!", "warn");
         }
       }
       if (p.alive && this.bots.every((f) => !f.alive)) this.finish();
@@ -1898,7 +2155,16 @@ export class Engine {
 
   private shootPlayer(scoped: boolean) {
     const p = this.player;
+    if (this.dropBusy) return;
     const w = this.weapon;
+    if (this.reloadT > 0) return;
+    const clip = this.ensureAmmo(w.id);
+    if (clip.mag <= 0) {
+      sfx.click();
+      this.reload();
+      return;
+    }
+    clip.mag -= 1;
     // a shotgun fires a cone of pellets, a pistol or a sniper fires one bullet
     const pellets = Math.max(1, w.pellets ?? 1);
     // upgrades: +8 % damage and -5 % cycle time per tier
@@ -1925,8 +2191,9 @@ export class Engine {
     this.vm.flash.visible = true;
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
-    this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil;
+    this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil * getScope(this.attach.scope).steady;
     sfx.shot(0, 0, true);
+    if (clip.mag === 0 && clip.reserve > 0) this.reload();
 
     for (let i = 0; i < pellets; i++) {
       let dx = bx, dy = by, dz = bz;
@@ -1973,6 +2240,8 @@ export class Engine {
 
   private damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean, pierce = false) {
     if (!victim.alive || this.phase === "ended") return;
+    // nobody shoots you out of the sky: the drop is a free ride
+    if (victim.isPlayer && this.dropBusy) return;
     if (this.time < victim.protectUntil) return;
     // team deathmatch: no friendly fire (your own grenade still hurts you)
     if (isTeamMode(this.mode) && victim !== attacker && victim.team >= 0 && victim.team === attacker.team) return;
@@ -2019,6 +2288,7 @@ export class Engine {
     victim.respawnAt = this.time + 3 + Math.random() * 1.5;
     killer.kills++;
     killer.streak++;
+    if (killer.isPlayer) this.giveAmmo(2);
     if (head) killer.headshots++;
     const s = victim.skin;
     this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [s.skin, s.shirt, s.pants, s.hair, s.accent], 30, 7, 0.16, 1.4, 0, 1, 0, 1.2);
@@ -2127,9 +2397,333 @@ export class Engine {
     }
     this.vm = createViewmodel(this.cfg!.skin, def.id);
     applyFinish(this.vm.gun, this.cfg!.finish);
+    this.dressViewmodel();
     this.camera.add(this.vm.group);
     this.vmFlashT = 0;
+    this.reloadT = 0;
+    this.ensureAmmo(def.id);
     sfx.click();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* ammunition                                                       */
+  /* ---------------------------------------------------------------- */
+  private ensureAmmo(id: string) {
+    let a = this.ammo.get(id);
+    if (!a) {
+      const spec = ammoSpec(getWeapon(id));
+      a = { mag: spec.mag, reserve: spec.reserve };
+      this.ammo.set(id, a);
+    }
+    return a;
+  }
+  private resetAmmo() {
+    this.ammo.clear();
+    this.ensureAmmo(this.weapon.id);
+    this.reloadT = 0;
+  }
+  /** rounds for the HUD */
+  get rounds() {
+    const spec = ammoSpec(this.weapon);
+    const a = this.ensureAmmo(this.weapon.id);
+    return { mag: a.mag, size: spec.mag, reserve: a.reserve };
+  }
+  /** seat a fresh magazine — called by the HUD button and automatically on empty */
+  reload() {
+    if (this.paused || this.phase !== "playing" || !this.player.alive) return;
+    if (this.reloadT > 0) return;
+    const spec = ammoSpec(this.weapon);
+    const a = this.ensureAmmo(this.weapon.id);
+    if (a.mag >= spec.mag || a.reserve <= 0) return;
+    this.reloadTotal = spec.reload;
+    this.reloadT = spec.reload;
+    this.fire.held = false;
+    this.fire.zoomed = false;
+    this.cb.onPopup(`${this.weapon.name} · RELOAD`, "info");
+    sfx.clank();
+  }
+  private finishReload() {
+    const spec = ammoSpec(this.weapon);
+    const a = this.ensureAmmo(this.weapon.id);
+    const need = Math.max(0, spec.mag - a.mag);
+    const take = Math.min(need, a.reserve);
+    a.mag += take;
+    a.reserve -= take;
+    sfx.click();
+  }
+  /** pick up loose rounds (battle royale loot, kill rewards) */
+  giveAmmo(rounds: number, weaponId = this.weapon.id) {
+    const a = this.ensureAmmo(weaponId);
+    a.reserve = Math.min(999, a.reserve + rounds);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* attachments + camera                                             */
+  /* ---------------------------------------------------------------- */
+  /** bolt the chosen scope, charm and sticker onto the first-person rifle */
+  private dressViewmodel() {
+    const vm = this.vm;
+    const old = vm.gun.getObjectByName("attach-kit");
+    if (old) {
+      vm.gun.remove(old);
+      old.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry?.dispose();
+          const mm = m.material as THREE.Material | THREE.Material[] | undefined;
+          if (Array.isArray(mm)) mm.forEach((x) => x.dispose());
+          else mm?.dispose();
+        }
+      });
+    }
+    const scope = getScope(this.attach.scope);
+    const charm = getCharm(this.attach.charm);
+    const sticker = getSticker(this.attach.sticker);
+    const kit = new THREE.Group();
+    kit.name = "attach-kit";
+    const metal = (c: string) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.8, roughness: 0.32 });
+    const glass = (c: string) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.1, roughness: 0.05, emissive: c, emissiveIntensity: 0.9 });
+
+    // optic: iron sights stay small, the big scopes get a long tube
+    const len = scope.id === "iron" ? 0.06 : scope.id === "red" ? 0.14 : scope.id === "x4" ? 0.24 : scope.id === "x8" ? 0.34 : 0.4;
+    const rad = scope.id === "iron" ? 0.028 : scope.id === "red" ? 0.04 : 0.055;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 14), metal("#151a22"));
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(0, 0.135 + rad * 0.6, -0.1);
+    kit.add(tube);
+    if (scope.id !== "iron") {
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.98, rad * 0.98, 0.012, 14), glass(scope.color));
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 0.135 + rad * 0.6, -0.1 - len / 2 - 0.004);
+      kit.add(lens);
+      const hood = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.22, rad * 1.22, 0.03, 14), metal(scope.color));
+      hood.rotation.x = Math.PI / 2;
+      hood.position.set(0, 0.135 + rad * 0.6, -0.1 - len / 2 + 0.012);
+      kit.add(hood);
+      // turret knobs
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.05), metal("#0f1319"));
+      knob.position.set(0, 0.135 + rad * 0.6 + rad + 0.012, -0.1);
+      kit.add(knob);
+    } else {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, 0.012), metal("#0f1319"));
+      post.position.set(0, 0.16, -0.3);
+      kit.add(post);
+    }
+
+    // charm: a small pendant on a short cord under the handguard
+    if (charm.id !== "none") {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 6), metal("#1c2129"));
+      cord.position.set(0.075, -0.075, -0.16);
+      kit.add(cord);
+      const body =
+        charm.id === "gem"
+          ? new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), metal(charm.color))
+          : charm.id === "medal"
+            ? new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.012, 14), metal(charm.color))
+            : charm.id === "dogtag"
+              ? new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.008), metal(charm.color))
+              : new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.075, 4), metal(charm.color));
+      if (charm.id === "medal") body.rotation.x = Math.PI / 2;
+      body.position.set(0.075, -0.145, -0.16);
+      kit.add(body);
+      const shard = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), glass(charm.color));
+      shard.position.set(0.075, -0.13, -0.185);
+      kit.add(shard);
+    }
+
+    // sticker: a decal plate on the side of the receiver
+    if (sticker.id !== "none") {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.075), new THREE.MeshStandardMaterial({ color: sticker.color, metalness: 0.2, roughness: 0.6, emissive: sticker.color2, emissiveIntensity: 0.35 }));
+      decal.position.set(0.056, 0.03, 0.02);
+      decal.rotation.y = Math.PI / 2;
+      kit.add(decal);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.058, 16), glass(sticker.color2));
+      ring.position.set(0.057, 0.03, 0.02);
+      ring.rotation.y = Math.PI / 2;
+      kit.add(ring);
+    }
+
+    kit.traverse((o) => {
+      o.castShadow = false;
+      o.frustumCulled = false;
+    });
+    vm.gun.add(kit);
+  }
+  setAttachments(set: AttachmentSet) {
+    this.attach = { ...DEFAULT_ATTACH, ...set };
+    this.dressViewmodel();
+  }
+  setThirdPerson(on: boolean) {
+    this.thirdPerson = on;
+    if (on) {
+      this.prone = false;
+      this.danceT = -1;
+    }
+  }
+  toggleThirdPerson() {
+    this.setThirdPerson(!this.thirdPerson);
+    this.cb.onPopup(this.thirdPerson ? "THIRD PERSON" : "FIRST PERSON", "info");
+    sfx.click();
+  }
+  /** a scoped shot uses the optic that is actually mounted */
+  private get scopeFovNow() {
+    return this.weapon.scopeFov * getScope(this.attach.scope).zoom;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* battle royale drop                                               */
+  /* ---------------------------------------------------------------- */
+  private get dropBusy() {
+    return this.mode === "br" && this.drop !== "ground";
+  }
+  /** leave the plane — the HUD button, or the automatic door at the end of the run */
+  jumpFromPlane() {
+    if (this.drop !== "plane") return;
+    this.drop = "fall";
+    this.dropT = 0;
+    this.player.vel.set(this.planeVel.x * 0.35, -4, this.planeVel.z * 0.35);
+    if (this.chuteObj) this.chuteObj.visible = false;
+    this.cb.onPopup("FREEFALL", "info");
+    sfx.jump();
+  }
+  /** scatter loot crates when the player touches down (battle royale only) */
+  private spawnLoot() {
+    if (this.loot.length > 0) return;
+    const b = this.world.bounds;
+    const kinds: { kind: string; color: string }[] = [
+      { kind: "ammo", color: "#fbbf24" },
+      { kind: "ammo", color: "#fbbf24" },
+      { kind: "ammo", color: "#fbbf24" },
+      { kind: "armor", color: "#38bdf8" },
+      { kind: "armor", color: "#38bdf8" },
+      { kind: "nade", color: "#4ade80" },
+      { kind: "nade", color: "#4ade80" },
+      { kind: "gun", color: "#a855f7" },
+      { kind: "gun", color: "#a855f7" },
+      { kind: "gun", color: "#a855f7" },
+      { kind: "ammo", color: "#fbbf24" },
+      { kind: "armor", color: "#38bdf8" },
+    ];
+    for (let i = 0; i < kinds.length; i++) {
+      let x = 0, z = 0, ok = false;
+      for (let t = 0; t < 40 && !ok; t++) {
+        x = b.x0 + 6 + Math.random() * (b.x1 - b.x0 - 12);
+        z = b.z0 + 6 + Math.random() * (b.z1 - b.z0 - 12);
+        const y = this.world.standY(x, z, 0.4, 60);
+        ok = !Number.isNaN(y) && Math.hypot(x, z) < this.zoneR * 0.85;
+        if (ok) {
+          const g = new THREE.Group();
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.62, 0.42, 0.62),
+            new THREE.MeshStandardMaterial({ color: "#0f172a", metalness: 0.6, roughness: 0.35 })
+          );
+          g.add(box);
+          const lid = new THREE.Mesh(
+            new THREE.BoxGeometry(0.66, 0.06, 0.66),
+            new THREE.MeshStandardMaterial({ color: kinds[i].color, metalness: 0.5, roughness: 0.3, emissive: kinds[i].color, emissiveIntensity: 0.55 })
+          );
+          lid.position.y = 0.21;
+          g.add(lid);
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.34, 0.34, 3.2, 12, 1, true),
+            new THREE.MeshBasicMaterial({ color: kinds[i].color, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+          );
+          beam.position.y = 1.7;
+          g.add(beam);
+          g.position.set(x, y + 0.3, z);
+          g.traverse((o) => {
+            o.frustumCulled = false;
+          });
+          this.scene.add(g);
+          this.modeObjs.push(g);
+          this.loot.push({ mesh: g, x, z, kind: kinds[i].kind, spin: Math.random() * 6 });
+        }
+      }
+    }
+  }
+  private lootTick(dt: number) {
+    if (this.mode !== "br" || this.loot.length === 0) return;
+    const p = this.player;
+    for (let i = this.loot.length - 1; i >= 0; i--) {
+      const it = this.loot[i];
+      it.spin += dt * 1.4;
+      it.mesh.rotation.y = it.spin;
+      it.mesh.position.y += Math.sin(it.spin * 2) * 0.0016;
+      if (!p.alive || this.drop !== "ground") continue;
+      if (Math.hypot(p.pos.x - it.x, p.pos.z - it.z) > 1.9) continue;
+      if (Math.abs(p.pos.y - it.mesh.position.y) > 3) continue;
+      if (it.kind === "ammo") {
+        const spec = ammoSpec(this.weapon);
+        this.giveAmmo(spec.mag * 2);
+        this.cb.onPopup(`+${spec.mag * 2} ROUNDS`, "info");
+      } else if (it.kind === "armor") {
+        p.armor = Math.min(100, p.armor + 50);
+        sfx.armor();
+        this.cb.onPopup("+50 ARMOR", "info");
+      } else if (it.kind === "nade") {
+        this.nadeCount = Math.min(9, this.nadeCount + 2);
+        this.cb.onPopup("+2 GRENADES", "info");
+      } else {
+        const pool = ["viper", "ghost", "havoc", "titan", "nova", "rail", "heavy", "breacher"];
+        const next = pool[Math.floor(Math.random() * pool.length)];
+        const def = getWeapon(next);
+        this.setWeapon(next);
+        this.giveAmmo(ammoSpec(def).reserve);
+        this.cb.onPopup(`${def.name} · LOOTED`, "coin");
+      }
+      sfx.coin();
+      this.scene.remove(it.mesh);
+      this.loot.splice(i, 1);
+    }
+  }
+
+  private dropTick(dt: number) {
+    const p = this.player;
+    this.dropT += dt;
+    const b = this.world.bounds;
+    if (this.planeObj) this.planeObj.visible = this.drop === "plane";
+    if (this.drop === "plane") {
+      p.pos.copy(this.plane);
+      p.vel.set(0, 0, 0);
+      this.plane.addScaledVector(this.planeVel, dt);
+      if (this.plane.x < b.x0 - 40 || this.plane.x > b.x1 + 40 || this.plane.z < b.z0 - 40 || this.plane.z > b.z1 + 40) {
+        this.plane.copy(new THREE.Vector3((b.x0 + b.x1) / 2, 150, (b.z0 + b.z1) / 2));
+        this.planeVel.set(24, 0, 10);
+      }
+      if (this.dropT > 7) this.jumpFromPlane();
+      return;
+    }
+    const gy = this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y + 0.4);
+    const ground = Number.isNaN(gy) ? 0 : gy;
+    if (this.drop === "fall" && p.pos.y - ground < 42) {
+      this.drop = "chute";
+      if (this.chuteObj) this.chuteObj.visible = true;
+      this.cb.onPopup("PARACHUTE", "info");
+    }
+    const sx = clamp(this.joy.x, -1, 1);
+    const sy = clamp(this.joy.y, -1, 1);
+    const cy = Math.cos(p.yaw), syaw = Math.sin(p.yaw);
+    if (this.drop === "fall") {
+      p.vel.x = -syaw * sy * 17 + cy * sx * 17;
+      p.vel.z = -cy * sy * 17 - syaw * sx * 17;
+      p.vel.y = Math.max(p.vel.y, -54);
+    } else {
+      p.vel.x = -syaw * sy * 9 + cy * sx * 9;
+      p.vel.z = -cy * sy * 9 - syaw * sx * 9;
+      p.vel.y = -6.2;
+    }
+    if (this.chuteObj) {
+      this.chuteObj.position.set(p.pos.x, p.pos.y + 1.9, p.pos.z);
+      this.chuteObj.rotation.y = p.yaw;
+    }
+    if (p.onGround && this.dropT > 0.2) {
+      this.drop = "ground";
+      if (this.chuteObj) this.chuteObj.visible = false;
+      if (this.planeObj) this.planeObj.visible = false;
+      this.player.protectUntil = this.time + 0.6;
+      this.cb.onPopup("LANDED", "info");
+      this.spawnLoot();
+    }
   }
 
   /** swap bot skill at any moment, even in the middle of a match */
@@ -2662,6 +3256,9 @@ export class Engine {
       bountyKills: this.bountyKills,
       obj,
       pct,
+      zone: this.mode === "br" ? Math.max(1, this.zonePhase) : 0,
+      drop: this.mode === "br" ? this.drop : "ground",
+      alt: Math.max(0, Math.round(p.pos.y - (Number.isNaN(this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)) ? 0 : this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)))),
     };
   }
 
@@ -2697,6 +3294,11 @@ export class Engine {
       meta: this.modeMeta(),
       fps: this.fps,
       ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
+      mag: this.rounds.mag,
+      magSize: this.rounds.size,
+      reserve: this.rounds.reserve,
+      reload: this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0,
+      thirdPerson: this.thirdPerson,
     };
   }
 
@@ -2819,8 +3421,14 @@ export class Engine {
       (p.mesh.material as THREE.Material).dispose();
     });
     this.nades.forEach((g) => {
-      g.mesh.geometry.dispose();
-      (g.mesh.material as THREE.Material).dispose();
+      g.mesh.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry?.dispose();
+        const mm = m.material as THREE.Material | THREE.Material[];
+        if (Array.isArray(mm)) mm.forEach((x) => x.dispose());
+        else mm?.dispose();
+      });
       this.scene.remove(g.mesh);
     });
     this.modeObjs.forEach((o) => {

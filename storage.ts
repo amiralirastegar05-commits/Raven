@@ -1,3 +1,4 @@
+import { sanitizeAttachments } from "./attachments";
 import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS } from "./weapons";
 import { asMode, type MatchMode } from "./modes";
@@ -129,6 +130,8 @@ export interface SaveData {
   dance: string;
   /** cosmetic weapon finish per weapon id */
   finishes: Record<string, string>;
+  /** scope / charm / sticker bolted to each rifle */
+  attachments: Record<string, import("./attachments").AttachmentSet>;
   weapon: string;
   /** the rifle you flick to with the swap button mid-match */
   secondary: string;
@@ -157,6 +160,8 @@ export interface SaveData {
   wheelDay: string;
   /** personal best per mode: kills, waves, seconds, deliveries … */
   records: Record<string, number>;
+  /** camera: play the match from behind the shoulder */
+  thirdPerson: boolean;
   /** stamp of the last senior-console override applied to the wallet */
   rootApplied?: number;
 }
@@ -180,6 +185,8 @@ function defaults(): SaveData {
     dances: ["classic"],
     dance: "classic",
     finishes: {},
+    attachments: {},
+    thirdPerson: false,
     weapon: "awm",
     secondary: "sidearm",
     weapons: [...FREE_WEAPONS],
@@ -235,6 +242,7 @@ function load(): SaveData {
       daily: p.daily && typeof p.daily === "object" ? { day: String(p.daily.day || ""), progress: p.daily.progress || {}, claimed: Array.isArray(p.daily.claimed) ? p.daily.claimed : [] } : d.daily,
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
+      thirdPerson: p.thirdPerson === true,
       rootApplied: Number.isFinite(p.rootApplied) ? p.rootApplied : 0,
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
@@ -247,6 +255,7 @@ function load(): SaveData {
       langSet: !!p.langSet,
       mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
+      attachments: sanitizeAttachments(p.attachments),
       custom: { ...d.custom, ...(p.custom && typeof p.custom === "object" ? p.custom : {}) },
       dances: Array.isArray(p.dances) ? Array.from(new Set(["classic", ...p.dances.filter((d: unknown) => typeof d === "string")])) : d.dances,
       dance: typeof p.dance === "string" ? p.dance : d.dance,
