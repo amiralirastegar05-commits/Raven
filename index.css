@@ -527,3 +527,131 @@ html[dir="rtl"] .text-outline {
   70% { opacity: 0.85; }
   100% { transform: translateX(460%) skewX(-16deg); opacity: 0; }
 }
+
+/* ------------------------------------------------------------------ */
+/* premium frames — angled neon panels, plaques, pill chips             */
+/* (used by the shop, the armory and the match setup screen)            */
+/* ------------------------------------------------------------------ */
+.pn {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 26%),
+    linear-gradient(168deg, rgba(28, 38, 76, 0.97) 0%, rgba(9, 14, 30, 0.985) 55%, rgba(19, 27, 56, 0.97) 100%);
+  border: 1px solid rgba(126, 164, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -20px 34px rgba(52, 94, 190, 0.14),
+    0 10px 26px rgba(2, 6, 20, 0.6);
+  isolation: isolate;
+  overflow: hidden;
+}
+/* a hairline gradient border drawn above the fill */
+.pn-edge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--edge, linear-gradient(150deg, rgba(125, 211, 252, 0.62) 0%, rgba(139, 92, 246, 0.55) 42%, rgba(88, 118, 200, 0.42) 100%));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+.pn-head {
+  background: linear-gradient(180deg, rgba(48, 66, 124, 0.92), rgba(13, 20, 42, 0.94));
+  border-bottom: 1px solid rgba(126, 164, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* dark plaque that carries a name / price */
+.plaque {
+  background: linear-gradient(180deg, rgba(6, 10, 22, 0.55) 0%, rgba(5, 8, 18, 0.9) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* small pill chips (prices, counts, tags) */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(38, 52, 92, 0.9), rgba(10, 16, 34, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  font-weight: 900;
+  line-height: 1.15;
+}
+.pill-gold {
+  border-color: rgba(255, 206, 90, 0.75);
+  background: linear-gradient(180deg, rgba(120, 78, 12, 0.95), rgba(52, 30, 4, 0.96));
+  color: #ffe9a8;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 170, 0.4), 0 0 14px rgba(255, 186, 60, 0.3);
+}
+.pill-green {
+  border-color: rgba(74, 222, 128, 0.7);
+  background: linear-gradient(180deg, rgba(20, 92, 52, 0.95), rgba(6, 40, 22, 0.96));
+  color: #b8ffd0;
+  box-shadow: inset 0 1px 0 rgba(190, 255, 214, 0.35), 0 0 14px rgba(52, 211, 120, 0.3);
+}
+.pill-violet {
+  border-color: rgba(167, 139, 250, 0.75);
+  background: linear-gradient(180deg, rgba(72, 42, 128, 0.95), rgba(24, 12, 48, 0.96));
+  color: #e2d4ff;
+  box-shadow: inset 0 1px 0 rgba(226, 212, 255, 0.35), 0 0 14px rgba(139, 92, 246, 0.35);
+}
+/* big glossy green call to action (equip / start) */
+.cta-green {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(180deg, #8bf5b0 0%, #34d471 36%, #16a34a 76%, #0a6b32 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -10px 18px rgba(5, 72, 34, 0.55),
+    0 5px 0 #075c2a,
+    0 12px 26px rgba(0, 0, 0, 0.58),
+    0 0 28px rgba(52, 211, 120, 0.42);
+  transition: transform 0.1s ease, filter 0.2s ease, box-shadow 0.2s ease;
+}
+.cta-green:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 2px 0 #075c2a, 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+.cta-green::after {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  width: 24%;
+  left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: sweepBtn 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+/* top gold hairline used on section headers */
+.section-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 226, 160, 0.7), transparent);
+}
+/* the painted art fades into the card body */
+.art-fade {
+  background: linear-gradient(180deg, rgba(6, 10, 22, 0.05) 0%, rgba(6, 10, 22, 0.45) 62%, rgba(6, 10, 22, 0.92) 100%);
+}
+/* selected pill */
+.pill-on {
+  border-color: rgba(255, 195, 60, 0.95);
+  background: linear-gradient(180deg, #ffd766 0%, #f0a71b 55%, #b96a04 100%);
+  color: #40230a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 18px rgba(245, 179, 1, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.55);
+}
+/* soft hover/press lift for the big cards */
+.card-lift {
+  transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.card-lift:active {
+  transform: translateY(2px) scale(0.99);
+  filter: brightness(1.08);
+}

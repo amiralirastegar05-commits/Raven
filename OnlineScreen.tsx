@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Btn, CoinChip, IconCheck, IconPlay, ScreenFrame } from "./common";
+import { Avatar, Btn, IconCheck, IconPlay, ScreenFrame } from "./common";
 import { getMap, isRandomMap, pickMapId } from "./maps";
 import { Icon } from "./icons";
 import { getSkin, RARITY_COLOR } from "./skins";
@@ -177,7 +177,7 @@ export default function OnlineScreen({
   );
 
   return (
-    <ScreenFrame title={t("net.title")} onBack={() => { session.reset(); onBack(); }} right={<CoinChip />}>
+    <ScreenFrame title={t("net.title")} onBack={() => { session.reset(); onBack(); }} >
       {floating}
       <div className="relative mx-auto flex h-full w-full max-w-[720px] flex-col gap-2 pb-2">
         <div className="text-center">
