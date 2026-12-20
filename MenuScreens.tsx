@@ -1727,8 +1727,12 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const Currency = ({ kind, value }: { kind: "coin" | "gem"; value: number }) => (
     <div
       dir="ltr"
-      className="lux relative flex items-center gap-[clamp(3px,1vh,7px)] rounded-[12px] py-[3px] pe-[6px] ps-[4px]"
-      style={{ minWidth: "clamp(108px,15vw,186px)" }}
+      className="pn pn-edge relative flex items-center gap-[clamp(3px,1vh,7px)] rounded-[11px] py-[3px] pe-[6px] ps-[4px]"
+      style={{
+        minWidth: "clamp(108px,15vw,186px)",
+        borderColor: kind === "coin" ? "rgba(245,197,66,.5)" : "rgba(34,211,238,.5)",
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,.14), 0 0 14px ${kind === "coin" ? "rgba(245,197,66,.2)" : "rgba(34,211,238,.2)"}`,
+      }}
     >
       <button
         type="button"
@@ -1763,8 +1767,17 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         sfx.click();
         onClick();
       }}
-      className={`glass-press relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] rounded-[12px] ${active ? "lux lux-gold" : "lux"}`}
-      style={active ? { background: "linear-gradient(180deg, rgba(74,56,18,.96), rgba(30,21,8,.96))", touchAction: "manipulation" } : { touchAction: "manipulation" }}
+      className={`glass-press pn relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] rounded-[11px] ${active ? "pn-edge" : ""}`}
+      style={
+        active
+          ? {
+              background: "linear-gradient(180deg, rgba(88,64,16,.96), rgba(26,18,6,.96))",
+              borderColor: "rgba(255,211,77,.8)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,.35), 0 0 16px rgba(255,196,60,.35)",
+              touchAction: "manipulation",
+            }
+          : { borderColor: "rgba(126,164,255,.22)", touchAction: "manipulation" }
+      }
     >
       {badge && (
         <span
@@ -1789,27 +1802,36 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         sfx.click();
         go(screen);
       }}
-      className="tile-pop relative flex items-center justify-center gap-[clamp(2px,.8vw,8px)] overflow-hidden rounded-[12px]"
+      className="tile-pop pn pn-edge relative flex items-center justify-center gap-[clamp(3px,.9vw,9px)] overflow-hidden rounded-[12px] px-1.5"
       style={{
-        background: `linear-gradient(180deg, ${from}, ${to})`,
-        border: `1.5px solid ${border}`,
-        boxShadow: `0 0 18px ${border}66, inset 0 1px 0 rgba(255,255,255,.3), 0 5px 0 rgba(0,0,0,.35)`,
+        background: `linear-gradient(160deg, ${from}3d, rgba(8,13,28,.96) 62%, ${to}59)`,
+        borderColor: `${border}cc`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,.18), 0 0 20px ${border}33`,
         touchAction: "manipulation",
       }}
     >
-      <span className="pointer-events-none absolute -start-2 -top-3 opacity-[0.22]">
-        <Icon name={icon} size={58} color="#fff" stroke={1.6} />
+      <span className="pointer-events-none absolute -start-2 -top-3 opacity-[0.16]">
+        <Icon name={icon} size={54} color="#fff" stroke={1.6} />
       </span>
-      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent" />
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/25 to-transparent" />
       <span
         className="tile-sheen pointer-events-none absolute inset-y-[-40%] left-0 w-[22%]"
-        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent)" }}
+        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent)" }}
       />
-      <Icon name={icon} size={22} color="#fff" stroke={2} />
+      <span
+        className="grid shrink-0 place-items-center rounded-[8px]"
+        style={{
+          width: "clamp(20px,5.6vh,30px)",
+          height: "clamp(20px,5.6vh,30px)",
+          background: `linear-gradient(180deg, ${from}, ${to})`,
+          border: `1.5px solid ${border}`,
+          boxShadow: `inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px ${border}77`,
+        }}
+      >
+        <Icon name={icon} size={16} color="#fff" stroke={2.2} />
+      </span>
       <span className="font-display text-outline truncate text-[clamp(9px,2.9vh,15px)]">{label}</span>
-      <span className="absolute end-1.5 top-1/2 -translate-y-1/2 opacity-80">
-        <Icon name="chevron" size={13} color="#fff" stroke={2.6} />
+      <span className="absolute end-1 top-1/2 -translate-y-1/2 opacity-70">
+        <Icon name="chevron" size={12} color="#fff" stroke={2.6} />
       </span>
     </button>
   );
@@ -1864,8 +1886,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               sfx.click();
               go("account");
             }}
-            className="lux glass-press flex items-center gap-2 rounded-[14px] px-2 py-[3px] text-left"
-            style={{ touchAction: "manipulation" }}
+            className="pn pn-edge glass-press flex items-center gap-2 rounded-[13px] px-2 py-[3px] text-left"
+            style={{ borderColor: "rgba(126,164,255,.3)", touchAction: "manipulation" }}
           >
             <span className="shrink-0 overflow-hidden rounded-[9px]" style={{ boxShadow: `0 0 0 2px ${RARITY_COLOR[skin.rarity]}, 0 0 12px ${RARITY_COLOR[skin.rarity]}66` }}>
               <Avatar skinId={skin.id} size={36} />
@@ -1893,8 +1915,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               sfx.click();
               go("settings");
             }}
-            className="lux glass-press grid shrink-0 place-items-center rounded-[12px]"
-            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
+            className="pn pn-edge glass-press grid shrink-0 place-items-center rounded-[11px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", borderColor: "rgba(126,164,255,.3)", touchAction: "manipulation" }}
           >
             <Icon name="gear" size={20} color="#cfe0ff" />
           </button>
@@ -1909,10 +1931,10 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               sfx.click();
               setCreators(true);
             }}
-            className="lux glass-press relative grid shrink-0 place-items-center rounded-[12px]"
-            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
+            className="pn pn-edge glass-press relative grid shrink-0 place-items-center rounded-[11px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", borderColor: "rgba(245,197,66,.45)", touchAction: "manipulation" }}
           >
-            <Icon name="bell" size={19} color="#cfe0ff" />
+            <Icon name="bell" size={19} color="#ffe9a8" />
             <span
               className="absolute -end-1 -top-1 grid h-4 w-4 place-items-center rounded-full text-[10px] font-black text-white"
               style={{ background: "linear-gradient(180deg,#ff5f5f,#c81e1e)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "0 0 8px rgba(255,60,60,.7)" }}
@@ -2049,8 +2071,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                       sfx.click();
                       go(b.screen);
                     }}
-                    className="lux glass-press flex flex-1 items-center justify-center gap-1 rounded-[11px] py-[clamp(2px,1.1vh,6px)]"
-                    style={{ borderColor: `${b.c}aa`, touchAction: "manipulation" }}
+                    className="pn pn-edge glass-press flex flex-1 items-center justify-center gap-1 rounded-[11px] py-[clamp(2px,1.1vh,6px)]"
+                    style={{ borderColor: `${b.c}aa`, background: `linear-gradient(180deg, ${b.c}26, rgba(8,13,28,.94))`, touchAction: "manipulation" }}
                   >
                     <Icon name={b.icon} size={14} color={b.c} />
                     <span className="text-[clamp(8px,2.4vh,12px)] font-black text-white">{b.label}</span>
@@ -2063,7 +2085,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           {/* ------------------------- right column ------------------------- */}
           <div className="flex w-[clamp(180px,26vw,300px)] shrink-0 flex-col gap-[clamp(5px,1.5vh,11px)]">
             {/* loadout */}
-            <div className="lux rounded-[14px] p-[clamp(3px,1vh,7px)]">
+            <div className="pn pn-edge relative rounded-[13px] p-[clamp(3px,1vh,7px)]" style={{ borderColor: "rgba(167,139,250,.4)" }}>
               <button
                 type="button"
                 dir="rtl"
@@ -2074,6 +2096,17 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 className="mb-[clamp(2px,.8vh,6px)] flex w-full items-center gap-1 text-right"
                 style={{ touchAction: "manipulation" }}
               >
+                <span
+                  className="grid shrink-0 place-items-center rounded-[6px]"
+                  style={{
+                    width: "clamp(15px,4vh,20px)",
+                    height: "clamp(15px,4vh,20px)",
+                    background: "linear-gradient(180deg,#a78bfa,#6d28d9)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 10px rgba(139,92,246,.5)",
+                  }}
+                >
+                  <Icon name="user" size={11} color="#1a0b2e" />
+                </span>
                 <span className="text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "شخصیت و تجهیزات" : "Character & gear"}</span>
                 <span className="flex-1" />
                 <Icon name="chevron" size={13} color="#9fc0ff" stroke={2.6} />
@@ -2113,8 +2146,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 sfx.click();
                 go("wheel");
               }}
-              className="lux lux-red glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[14px]"
-              style={{ touchAction: "manipulation" }}
+              className="pn pn-edge glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[13px]"
+              style={{ borderColor: "rgba(248,113,113,.6)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.14), 0 0 20px rgba(248,113,113,.22)", touchAction: "manipulation" }}
             >
               {/* the artwork fills the whole card; the shade keeps the text legible */}
               <img src={eventRed} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover object-[38%_center]" />
@@ -2139,8 +2172,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 sfx.click();
                 go("board");
               }}
-              className="lux glass-press flex flex-col gap-[3px] rounded-[14px] p-[clamp(3px,1vh,7px)] text-right"
-              style={{ touchAction: "manipulation" }}
+              className="pn pn-edge glass-press flex flex-col gap-[3px] rounded-[13px] p-[clamp(3px,1vh,7px)] text-right"
+              style={{ borderColor: "rgba(245,197,66,.45)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.14), 0 0 18px rgba(245,197,66,.16)", touchAction: "manipulation" }}
             >
               <span className="flex items-center gap-1">
                 <span className="truncate text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "پیشرفت فصل" : "Season progress"}</span>
@@ -2184,7 +2217,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         </div>
 
         {/* ------------------------- footer ------------------------- */}
-        <div className="lux flex shrink-0 items-center gap-2 rounded-[10px] px-2" style={{ height: "clamp(20px,5.8vh,32px)" }}>
+        <div className="pn flex shrink-0 items-center gap-2 rounded-[10px] px-2" style={{ height: "clamp(20px,5.8vh,32px)", borderColor: "rgba(126,164,255,.2)" }}>
           <button
             type="button"
             onClick={() => {
@@ -2216,6 +2249,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             </span>
             <Icon name="users" size={12} color="#86efac" />
           </button>
+          <span className="shrink-0 text-[clamp(6px,1.7vh,9px)] font-bold tracking-[0.18em] text-white/25" dir="ltr">{BUILD_TAG}</span>
         </div>
       </div>
       {askName && <NameModal onDone={() => setAskName(false)} />}
