@@ -2581,7 +2581,9 @@ export class Engine {
     if (this.drop !== "plane") return;
     this.drop = "fall";
     this.dropT = 0;
-    this.player.vel.set(this.planeVel.x * 0.35, -4, this.planeVel.z * 0.35);
+    const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
+    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 7.4, this.plane.y + 0.9, this.plane.z - (this.planeVel.z / l) * 7.4);
+    this.player.vel.set(this.planeVel.x * 0.5, -2, this.planeVel.z * 0.5);
     if (this.chuteObj) this.chuteObj.visible = false;
     this.cb.onPopup("FREEFALL", "info");
     sfx.jump();
@@ -2677,22 +2679,41 @@ export class Engine {
     }
   }
 
+  /** the plane keeps flying on its route (it also survives the jump for a few seconds) */
+  private advancePlane(dt: number) {
+    this.plane.addScaledVector(this.planeVel, dt);
+    const b = this.world.bounds;
+    if (this.plane.x < b.x0 - 60 || this.plane.x > b.x1 + 60 || this.plane.z < b.z0 - 60 || this.plane.z > b.z1 + 60) {
+      // loop the route back over the island so it is always somewhere overhead
+      this.plane.set((b.x0 + b.x1) / 2 - (b.x1 - b.x0) * 0.45, 150, (b.z0 + b.z1) / 2 - (b.z1 - b.z0) * 0.18);
+      this.planeVel.set((b.x1 - b.x0) * 0.034, 0, (b.z1 - b.z0) * 0.012);
+    }
+    if (this.planeObj) {
+      this.planeObj.position.copy(this.plane);
+      // the model is built nose-first along -z, so face it down the flight path
+      this.planeObj.rotation.y = Math.atan2(-this.planeVel.x, -this.planeVel.z);
+      this.planeObj.rotation.z = Math.sin(this.time * 0.7) * 0.035;
+    }
+  }
+
   private dropTick(dt: number) {
     const p = this.player;
     this.dropT += dt;
-    const b = this.world.bounds;
-    if (this.planeObj) this.planeObj.visible = this.drop === "plane";
+    if (this.planeObj) this.planeObj.visible = this.drop === "plane" || (this.drop === "fall" && this.dropT < 6);
     if (this.drop === "plane") {
-      p.pos.copy(this.plane);
+      this.advancePlane(dt);
+      // stand on the spine of the fuselage, just behind the wing
+      const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
+      const fx = this.planeVel.x / l;
+      const fz = this.planeVel.z / l;
+      p.pos.set(this.plane.x - fx * 7.4, this.plane.y + 1.35, this.plane.z - fz * 7.4);
       p.vel.set(0, 0, 0);
-      this.plane.addScaledVector(this.planeVel, dt);
-      if (this.plane.x < b.x0 - 40 || this.plane.x > b.x1 + 40 || this.plane.z < b.z0 - 40 || this.plane.z > b.z1 + 40) {
-        this.plane.copy(new THREE.Vector3((b.x0 + b.x1) / 2, 150, (b.z0 + b.z1) / 2));
-        this.planeVel.set(24, 0, 10);
-      }
+      // look down the flight path on the first frames, after that the player looks around
+      if (this.dropT < 0.12) p.yaw = Math.atan2(-fx, -fz);
       if (this.dropT > 7) this.jumpFromPlane();
       return;
     }
+    if (this.planeObj && this.drop === "fall" && this.dropT < 6) this.advancePlane(dt);
     const gy = this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y + 0.4);
     const ground = Number.isNaN(gy) ? 0 : gy;
     if (this.drop === "fall" && p.pos.y - ground < 42) {
