@@ -1736,7 +1736,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                   alt="RAVEN"
                   draggable={false}
                   className="relative h-auto max-w-full select-none"
-                  style={{ width: "min(100%, clamp(170px, 62vh, 430px))", filter: "drop-shadow(0 6px 16px rgba(0,0,0,.7)) drop-shadow(0 0 26px rgba(139,92,246,.5))" }}
+                  style={{ width: "min(100%, clamp(180px, 66vh, 470px))", filter: "drop-shadow(0 6px 18px rgba(0,0,0,.75)) drop-shadow(0 0 24px rgba(139,92,246,.38))" }}
                 />
                 <div className="mt-[clamp(1px,.5vh,4px)] flex w-[86%] items-center gap-2">
                   <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(90deg, transparent, rgba(255,225,160,.85))" }} />
