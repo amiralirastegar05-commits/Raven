@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
-import SkinScene from "./skinScene";
+import { SCENE_OF } from "./skinScene";
 import { DANCES, getDance } from "./dances";
 import { Icon } from "./icons";
 import homeBg from "./assets/home-bg.webp";
 import eventRed from "./assets/event-red.webp";
 import ravenLogo from "./assets/raven-logo.webp";
-import { Avatar, Btn, Coin, CoinChip, Gem, IconBag, IconCheck, IconGift, IconLock, IconPlay, RarityTag, ScreenFrame } from "./common";
+import cardBg from "./assets/card-bg.webp";
+import cardDesert from "./assets/card-desert.webp";
+import cardSnow from "./assets/card-snow.webp";
+import cardJungle from "./assets/card-jungle.webp";
+import gunBg from "./assets/gun-bg.webp";
+import showcaseBg from "./assets/showcase-bg.webp";
+import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, RarityTag, ScreenFrame } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
@@ -22,6 +28,16 @@ const gunName = (id: string, fa: boolean) => {
   const w = getWeapon(id);
   return fa && w.fa ? w.fa : w.name;
 };
+
+/** every character keeps its own painted stage; five moods cover the roster */
+const BACKDROPS = { city: cardBg, desert: cardDesert, snow: cardSnow, jungle: cardJungle };
+function backdropFor(id: string) {
+  const scene = SCENE_OF[id];
+  if (scene === "desert") return BACKDROPS.desert;
+  if (scene === "snow") return BACKDROPS.snow;
+  if (scene === "jungle") return BACKDROPS.jungle;
+  return BACKDROPS.city;
+}
 import WeaponArt from "./WeaponArt";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
@@ -54,13 +70,16 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
 
 function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex gap-1 rounded-lg bg-black/40 p-1">
+    <div
+      className="flex gap-1 rounded-[10px] p-[3px]"
+      style={{ background: "linear-gradient(180deg,rgba(6,10,22,.92),rgba(20,30,58,.86))", border: "1px solid rgba(126,164,255,.2)", boxShadow: "inset 0 1px 3px rgba(0,0,0,.7)" }}
+    >
       {options.map((o) => (
         <button
           key={String(o.v)}
           type="button"
           onClick={() => { sfx.click(); onChange(o.v); }}
-          className={`rounded-md px-2.5 py-1 text-xs font-extrabold uppercase transition-colors ${value === o.v ? "bg-[#ffb12e] text-[#3a1d00]" : "text-white/70 active:bg-white/10"}`}
+          className={`card-lift flex-1 rounded-[8px] border px-2 py-[5px] text-[11px] font-black transition-colors ${value === o.v ? "pill-on border-transparent" : "border-transparent text-white/65"}`}
           style={{ touchAction: "manipulation" }}
         >
           {o.label}
@@ -262,7 +281,7 @@ export function SettingsScreen({ back }: { back: () => void }) {
 /* ------------------------------------------------------------------ */
 /* map cards                                                           */
 /* ------------------------------------------------------------------ */
-function MapCard({ m: rawMap, selected, onSelect, width = 168 }: { m: MapDef; selected: boolean; onSelect: () => void; width?: number }) {
+function MapCard({ m: rawMap, selected, onSelect, width = 168 }: { m: MapDef; selected: boolean; onSelect: () => void; width?: number | string }) {
   const lang = useLang();
   const m = locMap(lang, rawMap);
   const url = useMemo(() => mapPreviewURL(rawMap), [rawMap]);
@@ -270,53 +289,68 @@ function MapCard({ m: rawMap, selected, onSelect, width = 168 }: { m: MapDef; se
     <button
       type="button"
       onClick={() => { sfx.click(); onSelect(); }}
-      className="btn-3d shrink-0 rounded-2xl border-[3px] bg-[#111936] p-1.5 text-left transition-all"
-      style={{ width, borderColor: selected ? m.accent : "rgba(255,255,255,0.12)", boxShadow: selected ? `0 0 22px ${m.accent}66` : "none", touchAction: "manipulation" }}
+      className="card-lift shrink-0 overflow-hidden rounded-[12px] text-start"
+      style={{
+        width,
+        border: `1.5px solid ${selected ? m.accent : "rgba(126,164,255,.26)"}`,
+        background: "linear-gradient(180deg,#0e1734,#070b16 78%)",
+        boxShadow: selected ? `0 0 0 1px ${m.accent}, 0 0 22px ${m.accent}88, 0 12px 24px rgba(2,6,20,.65)` : "0 8px 18px rgba(2,6,20,.5)",
+        touchAction: "manipulation",
+      }}
     >
-      <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: `linear-gradient(135deg, ${m.sky[0]}, ${m.sky[1]})` }}>
+      <div className="relative overflow-hidden" style={{ aspectRatio: "1.5 / 1", background: `linear-gradient(135deg, ${m.sky[0]}, ${m.sky[1]})` }}>
         <img src={url} alt="" className="pixel absolute inset-0 h-full w-full object-contain p-1" draggable={false} />
-        <span className="absolute left-1 top-0.5 drop-shadow"><Icon name={m.icon} size={22} color="#fff" /></span>
+        <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(6,10,22,.12) 0%, transparent 38%, rgba(6,10,22,.55) 100%)" }} />
+        <span className="absolute left-1 top-1 grid h-[21px] w-[21px] place-items-center rounded-[6px]" style={{ background: "rgba(6,10,22,.72)", border: `1px solid ${m.accent}99`, boxShadow: `0 0 10px ${m.accent}55` }}>
+          <Icon name={m.icon} size={13} color="#fff" />
+        </span>
         {selected && (
-          <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-white" style={{ background: m.accent }}>
-            <IconCheck size={15} />
+          <span className="absolute right-1 top-1 grid h-[20px] w-[20px] place-items-center rounded-full text-white" style={{ background: `linear-gradient(180deg,${m.accent},${m.accent}bb)`, border: "1.5px solid rgba(255,255,255,.85)", boxShadow: `0 0 10px ${m.accent}` }}>
+            <IconCheck size={12} />
           </span>
         )}
       </div>
-      <div className="mt-1 px-0.5">
-        <div className="font-display truncate text-[15px] leading-tight">{m.name}</div>
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-white/55">
-          <span className="truncate">{m.tagline}</span>
-          <span className="ml-1 shrink-0 rounded px-1" style={{ background: m.accent + "33", color: m.accent }}>{m.difficulty}</span>
+      <div className="plaque px-1.5 pb-1 pt-[3px]">
+        <div className="font-display truncate leading-tight" style={{ fontSize: "clamp(12px,3.4vh,16px)" }}>{m.name}</div>
+        <div className="flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate text-[9px] font-bold text-white/55">{m.tagline}</span>
+          <span className="pill shrink-0 px-1 py-[1px] text-[8px]" style={{ borderColor: `${m.accent}99`, color: m.accent, background: `${m.accent}22` }}>{m.difficulty}</span>
         </div>
       </div>
     </button>
   );
 }
 
-function RandomMapCard({ selected, onSelect, width = 150 }: { selected: boolean; onSelect: () => void; width?: number }) {
+function RandomMapCard({ selected, onSelect, width = 150 }: { selected: boolean; onSelect: () => void; width?: number | string }) {
   const t = useT();
   return (
     <button
       type="button"
       onClick={() => { sfx.click(); onSelect(); }}
-      className="btn-3d shrink-0 rounded-2xl border-[3px] bg-[#111936] p-1.5 text-left transition-all"
-      style={{ width, borderColor: selected ? "#a3e635" : "rgba(255,255,255,0.12)", boxShadow: selected ? "0 0 22px #a3e63566" : "none", touchAction: "manipulation" }}
+      className="card-lift shrink-0 overflow-hidden rounded-[12px] text-start"
+      style={{
+        width,
+        border: `1.5px solid ${selected ? "#a3e635" : "rgba(126,164,255,.26)"}`,
+        background: "linear-gradient(180deg,#0e1734,#070b16 78%)",
+        boxShadow: selected ? "0 0 0 1px #a3e635, 0 0 22px #a3e63588, 0 12px 24px rgba(2,6,20,.65)" : "0 8px 18px rgba(2,6,20,.5)",
+        touchAction: "manipulation",
+      }}
     >
-      <div className="relative overflow-hidden rounded-xl" style={{ aspectRatio: "1.5 / 1", background: "linear-gradient(135deg, #1f3a1a, #3f6212 55%, #a3e635)" }}>
-        <div className="absolute inset-0 flex items-center justify-center text-[#a3e635]" style={{ animation: "floaty 2.6s ease-in-out infinite" }}>
-          <Icon name="dice" size={40} color="#a3e635" />
+      <div className="relative overflow-hidden" style={{ aspectRatio: "1.5 / 1", background: "radial-gradient(circle at 50% 46%, #2c4a12 0%, #16300a 52%, #0a1406 100%)" }}>
+        <div className="absolute inset-0 grid place-items-center" style={{ animation: "floaty 2.6s ease-in-out infinite" }}>
+          <Icon name="dice" size={38} color="#bef264" />
         </div>
         {selected && (
-          <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#a3e635] text-[#1a2e05]">
-            <IconCheck size={15} />
+          <span className="absolute right-1 top-1 grid h-[20px] w-[20px] place-items-center rounded-full text-[#1a2e05]" style={{ background: "linear-gradient(180deg,#bef264,#65a30d)", border: "1.5px solid rgba(255,255,255,.85)", boxShadow: "0 0 10px #a3e635" }}>
+            <IconCheck size={12} />
           </span>
         )}
       </div>
-      <div className="mt-1 px-0.5">
-        <div className="font-display truncate text-[15px] leading-tight">{t("maps.random")}</div>
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-white/55">
-          <span className="truncate">{t("maps.randomHint")}</span>
-          <span className="ml-1 flex shrink-0 items-center rounded bg-[#a3e63533] px-1 text-[#bef264]"><Icon name="dice" size={11} /></span>
+      <div className="plaque px-1.5 pb-1 pt-[3px]">
+        <div className="font-display truncate leading-tight" style={{ fontSize: "clamp(12px,3.4vh,16px)" }}>{t("maps.random")}</div>
+        <div className="flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate text-[9px] font-bold text-white/55">{t("maps.randomHint")}</span>
+          <span className="pill shrink-0 px-1 py-[1px] text-[8px]" style={{ borderColor: "#a3e63599", color: "#bef264", background: "#a3e63522" }}><Icon name="dice" size={9} color="#bef264" /></span>
         </div>
       </div>
     </button>
@@ -329,26 +363,32 @@ export function MapSelectScreen({ back }: { back: () => void }) {
   const save = useSave();
   const random = isRandomMap(save.map);
   const sel = locMap(lang, getMap(save.map));
+  const accent = random ? "#a3e635" : sel.accent;
   return (
     <ScreenFrame title={t("maps.title")} onBack={back}>
       <div className="flex h-full flex-col gap-2">
-        <div className="scroll-x flex shrink-0 gap-3 pb-2 pt-1">
-          <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width={200} />
-          {MAPS.map((m) => (
-            <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={200} />
-          ))}
+        <div className="pn pn-edge scroll-y min-h-0 flex-1 overflow-hidden rounded-[14px] p-2">
+          <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))" }}>
+            <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width="100%" />
+            {MAPS.map((m) => (
+              <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width="100%" />
+            ))}
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3">
-          <div className="flex h-14 w-14 items-center justify-center">{random ? <Icon name="dice" size={44} color="#a3e635" /> : <Icon name={sel.icon} size={44} color={sel.accent} />}</div>
-          <div className="min-w-0 flex-1">
-            <div className="font-display text-outline" style={{ fontSize: "clamp(20px,6vh,30px)", color: random ? "#a3e635" : sel.accent }}>
+        <div className="pn pn-edge relative flex shrink-0 items-center gap-2 overflow-hidden rounded-[14px] px-2.5 py-2">
+          <span className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse at 10% 50%, ${accent}33, transparent 60%)` }} />
+          <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[10px]" style={{ background: "rgba(6,10,22,.7)", border: `1.5px solid ${accent}99`, boxShadow: `0 0 16px ${accent}55` }}>
+            {random ? <Icon name="dice" size={26} color="#a3e635" /> : <Icon name={sel.icon} size={26} color={sel.accent} />}
+          </span>
+          <div className="relative min-w-0 flex-1">
+            <div className="font-display text-outline truncate" style={{ fontSize: "clamp(17px,5vh,26px)", color: accent }}>
               {random ? t("maps.random") : sel.name}
             </div>
-            <div className="text-sm leading-snug text-white/75">{random ? t("maps.randomHint") : sel.desc}</div>
+            <div className="line-clamp-2 text-[11px] font-bold leading-snug text-white/70">{random ? t("maps.randomHint") : sel.desc}</div>
           </div>
-          <Btn variant="green" className="px-5 py-2 text-lg" onClick={back}>
-            <span className="flex items-center gap-1"><IconCheck size={20} /> {t("maps.select")}</span>
-          </Btn>
+          <button type="button" onClick={back} className="cta-green relative shrink-0 rounded-[11px] px-4 py-2 font-display text-base tracking-wide text-white" style={{ touchAction: "manipulation" }}>
+            <span className="relative flex items-center gap-1.5"><IconCheck size={16} className="text-white" /> {t("maps.select")}</span>
+          </button>
         </div>
       </div>
     </ScreenFrame>
@@ -374,97 +414,145 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
   const random = isRandomMap(save.map);
   const sel = locMap(lang, getMap(save.map));
   const skin = getSkin(save.skin);
+  const accentOf = random ? "#a3e635" : sel.accent;
+
+  /** small caption above a control */
+  const Cap = ({ children }: { children: ReactNode }) => (
+    <div className="flex items-center gap-1.5">
+      <span className="h-[3px] w-[3px] rounded-full" style={{ background: "#ffd34d", boxShadow: "0 0 6px #ffd34d" }} />
+      <span className="text-[10px] font-black tracking-wide text-[#ffe9a8]/85">{children}</span>
+      <span className="section-rule flex-1" />
+    </div>
+  );
+
   return (
     <ScreenFrame title={t("setup.title")} onBack={back}>
       {pick && <ModePicker onClose={() => setPick(false)} />}
-      <div className="flex h-full flex-col gap-1.5">
+      <div className="flex h-full flex-col gap-2">
         <div className="flex min-h-0 flex-1 gap-2.5">
-        <div className="scroll-y flex min-w-0 flex-[1.25] flex-col gap-1.5 pe-0.5">
-          <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.chooseMap")}</div>
-          <div className="scroll-x flex shrink-0 gap-2.5 pb-1">
-            <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width={150} />
-            {MAPS.map((m) => (
-              <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width={150} />
-            ))}
-          </div>
-          <div className="flex min-h-0 flex-1 items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
-            <Avatar skinId={skin.id} size={44} ring={RARITY_COLOR[skin.rarity]} />
-            <div className="min-w-0 text-sm leading-snug">
-              <div className="font-display text-base" style={{ color: random ? "#a3e635" : sel.accent }}>
-                <span className="flex items-center gap-1.5">
-                  <Icon name={random ? "dice" : sel.icon} size={16} color={random ? "#a3e635" : sel.accent} />
-                  {random ? t("maps.random") : sel.name}
+          {/* ------------------------------ maps ------------------------------ */}
+          <div className="pn pn-edge relative flex min-w-0 flex-[1.15] flex-col overflow-hidden rounded-[14px]">
+            <div className="pn-head flex shrink-0 items-center gap-1.5 px-2 py-[5px]">
+              <Icon name="map" size={13} color="#9fc0ff" />
+              <span className="truncate text-[11px] font-black tracking-wide text-white/85">{t("setup.chooseMap")}</span>
+              <span className="flex-1" />
+              <span className="pill px-1.5 py-[1px] text-[9px] text-white/70" dir="ltr">{MAPS.length + 1}</span>
+            </div>
+            <div className="scroll-y min-h-0 flex-1 p-2">
+              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))" }}>
+                <RandomMapCard selected={random} onSelect={() => updateSave({ map: RANDOM_MAP_ID })} width="100%" />
+                {MAPS.map((m) => (
+                  <MapCard key={m.id} m={m} selected={m.id === save.map} onSelect={() => updateSave({ map: m.id })} width="100%" />
+                ))}
+              </div>
+
+              {/* what the pick does */}
+              <div className="pn relative mt-2 flex items-center gap-2 overflow-hidden rounded-[11px] px-2 py-1.5" style={{ borderColor: `${accentOf}66` }}>
+                <span className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse at 12% 50%, ${accentOf}2e, transparent 62%)` }} />
+                <Avatar skinId={skin.id} size={38} ring={RARITY_COLOR[skin.rarity]} className="relative" />
+                <div className="relative min-w-0 flex-1">
+                  <div className="font-display flex items-center gap-1.5 truncate text-[13px] leading-tight" style={{ color: accentOf }}>
+                    <Icon name={random ? "dice" : sel.icon} size={14} color={accentOf} />
+                    <span className="truncate">{random ? t("maps.random") : sel.name}</span>
+                  </div>
+                  <div className="line-clamp-2 text-[10px] font-bold leading-tight text-white/60">{random ? t("maps.randomHint") : sel.desc}</div>
+                </div>
+                <span className="pill pill-gold relative shrink-0 px-1.5 py-[2px] text-[9px]">
+                  <Icon name="clock" size={9} /> <span dir="ltr">{Math.round(save.duration / 60)} min</span>
                 </span>
               </div>
-              <div className="line-clamp-2 text-[12px] text-white/65">{random ? t("maps.randomHint") : sel.desc}</div>
             </div>
           </div>
-        </div>
-        <div className="scroll-y flex min-w-0 flex-1 flex-col gap-1.5 pe-0.5">
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.length")}</div>
-          <div className="grid grid-cols-3 gap-2">
-            {DURATIONS.map((d) => {
-              const on = save.duration === d.s;
-              return (
-                <button
-                  key={d.s}
-                  type="button"
-                  onClick={() => { sfx.click(); updateSave({ duration: d.s }); }}
-                  className={`btn-3d rounded-xl border-[3px] py-2 text-center transition-all ${on ? "border-[#ffb12e] bg-[#ffb12e]/20 shadow-[0_0_18px_#ffb12e66]" : "border-white/15 bg-white/5"}`}
-                  style={{ touchAction: "manipulation" }}
-                >
-                  <div className="font-display text-xl leading-none">{d.label}</div>
-                  <div className="mt-0.5 text-[10px] font-bold uppercase text-white/55">{t(d.subKey)}</div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.mode")}</div>
-          <button
-            type="button"
-            onClick={() => { sfx.click(); setPick(true); }}
-            className="btn-3d flex items-center gap-2 rounded-xl border-[3px] px-2 py-1.5 text-start"
-            style={{ borderColor: mode.color, background: `${mode.color}22`, touchAction: "manipulation" }}
-          >
-            <Icon name={mode.icon} size={20} color={mode.color} />
-            <span className="min-w-0 flex-1">
-              <span className="font-display block truncate text-[14px] leading-tight" style={{ color: mode.color }}>{faUi ? mode.fa : mode.name}</span>
-              <span className="block truncate text-[10px] font-bold text-white/55">{faUi ? mode.faRule : mode.rule}</span>
-            </span>
-            <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-black text-white/70">{t("setup.change")}</span>
-          </button>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.difficulty")}</div>
-          <Seg<Difficulty>
-            value={save.difficulty}
-            options={[
-              { v: "easy", label: t("setup.diff.easy") },
-              { v: "normal", label: t("setup.diff.normal") },
-              { v: "hard", label: t("setup.diff.hard") },
-            ]}
-            onChange={(v) => updateSave({ difficulty: v })}
-          />
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/50">{t("setup.weapon")}</div>
-          {skin.gun ? (
-            <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#fbbf24]/60 bg-[#fbbf24]/10 px-2 py-1">
-              <Icon name={getWeapon(skin.gun).icon} size={15} color="#fde68a" />
-              <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-[#fde68a]">{gunName(skin.gun, lang === "fa")}</span>
-              <span className="shrink-0 rounded bg-black/40 px-1 text-[9px] font-black uppercase tracking-wide text-white/55">{t("setup.signature")}</span>
+
+          {/* ---------------------------- controls ---------------------------- */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="pn pn-edge scroll-y relative flex min-h-0 flex-1 flex-col gap-[5px] overflow-hidden p-2">
+              <Cap>{t("setup.length")}</Cap>
+              <div className="grid grid-cols-3 gap-1.5">
+                {DURATIONS.map((d) => {
+                  const on = save.duration === d.s;
+                  return (
+                    <button
+                      key={d.s}
+                      type="button"
+                      onClick={() => { sfx.click(); updateSave({ duration: d.s }); }}
+                      className={`card-lift rounded-[10px] border py-[5px] text-center ${on ? "pill-on border-transparent" : "border-white/15 bg-white/5"}`}
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      <div className="font-display text-[15px] leading-none">{d.label}</div>
+                      <div className="mt-[1px] text-[9px] font-bold uppercase tracking-wide" style={{ color: on ? "rgba(64,35,10,.72)" : "rgba(255,255,255,.55)" }}>{t(d.subKey)}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <Cap>{t("setup.mode")}</Cap>
+              <button
+                type="button"
+                onClick={() => { sfx.click(); setPick(true); }}
+                className="card-lift flex items-center gap-2 rounded-[11px] px-2 py-1.5 text-start"
+                style={{
+                  touchAction: "manipulation",
+                  border: `1.5px solid ${mode.color}aa`,
+                  background: `linear-gradient(180deg, ${mode.color}33, rgba(8,13,28,.92) 78%)`,
+                  boxShadow: `inset 0 1px 0 rgba(255,255,255,.2), 0 0 16px ${mode.color}44`,
+                }}
+              >
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px]" style={{ background: "rgba(4,8,18,.55)", border: `1px solid ${mode.color}99` }}>
+                  <Icon name={mode.icon} size={16} color={mode.color} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-display block truncate text-[13px] leading-tight" style={{ color: mode.color }}>{faUi ? mode.fa : mode.name}</span>
+                  <span className="block truncate text-[9px] font-bold text-white/55">{faUi ? mode.faRule : mode.rule}</span>
+                </span>
+                <span className="pill shrink-0 px-1.5 py-[2px] text-[9px] text-white/80">{t("setup.change")}</span>
+              </button>
+
+              <Cap>{t("setup.difficulty")}</Cap>
+              <Seg<Difficulty>
+                value={save.difficulty}
+                options={[
+                  { v: "easy", label: t("setup.diff.easy") },
+                  { v: "normal", label: t("setup.diff.normal") },
+                  { v: "hard", label: t("setup.diff.hard") },
+                ]}
+                onChange={(v) => updateSave({ difficulty: v })}
+              />
+
+              <Cap>{t("setup.weapon")}</Cap>
+              {skin.gun ? (
+                <div className="flex items-center gap-1.5 rounded-[10px] px-2 py-1" style={{ border: "1px solid rgba(251,191,36,.55)", background: "linear-gradient(180deg,rgba(120,78,12,.55),rgba(30,18,4,.7))" }}>
+                  <Icon name={getWeapon(skin.gun).icon} size={14} color="#fde68a" />
+                  <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-[#fde68a]">{gunName(skin.gun, lang === "fa")}</span>
+                  <span className="pill pill-gold shrink-0 px-1.5 py-[1px] text-[8px]">{t("setup.signature")}</span>
+                </div>
+              ) : (
+                <Seg<string>
+                  value={save.weapon}
+                  options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: lang === "fa" ? w.fa : w.name }))}
+                  onChange={(v) => updateSave({ weapon: v })}
+                />
+              )}
             </div>
-          ) : (
-            <Seg<string>
-              value={save.weapon}
-              options={WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => ({ v: w.id as string, label: lang === "fa" ? w.fa : w.name }))}
-              onChange={(v) => updateSave({ weapon: v })}
-            />
-          )}
-        </div>
-        </div>
-        {/* the start button never scrolls away */}
-        <div className="flex shrink-0 items-center gap-2 pb-0.5">
-          <div className="line-clamp-2 min-w-0 flex-1 text-[11px] font-bold leading-tight text-white/55">{t("setup.hint", { n: save.botCount })}</div>
-          <Btn variant="green" onClick={start} className="shrink-0 animate-[pulsePlay_1.6s_ease-in-out_infinite]" style={{ height: "clamp(42px,11vh,60px)", fontSize: "clamp(17px,5vh,26px)", paddingInline: "clamp(18px,4vw,40px)" }}>
-            <span className="flex items-center justify-center gap-2"><IconPlay size={24} /> {t("setup.start")}</span>
-          </Btn>
+
+            {/* start never scrolls away */}
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="line-clamp-2 min-w-0 flex-1 text-[10px] font-bold leading-tight text-white/55">{t("setup.hint", { n: save.botCount })}</div>
+              <button
+                type="button"
+                onClick={start}
+                className="cta-green shrink-0 rounded-[12px] px-[clamp(14px,3vw,32px)] font-display tracking-wide text-white"
+                style={{ height: "clamp(40px,10.5vh,58px)", fontSize: "clamp(16px,4.6vh,25px)", touchAction: "manipulation" }}
+              >
+                <span className="relative flex items-center justify-center gap-2">
+                  <span className="grid place-items-center rounded-full" style={{ width: "clamp(20px,5.4vh,30px)", height: "clamp(20px,5.4vh,30px)", background: "rgba(4,30,16,.45)", border: "1px solid rgba(220,255,232,.6)" }}>
+                    <IconPlay size={14} />
+                  </span>
+                  {t("setup.start")}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </ScreenFrame>
@@ -514,48 +602,70 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
   const c = RARITY_COLOR[s.rarity];
   const theme = s.theme ?? [c, "#0b1020"];
   const name = lang === "fa" ? s.fa ?? s.name : s.name;
+  const sub = lang === "fa" ? s.faTag : s.ability === "slide" ? "Longer slide" : s.ability === "steady" ? "Steadier aim" : "";
   return (
     <button
       type="button"
       onClick={() => { sfx.click(); onClick(); }}
-      className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5 transition-all"
+      className="card-lift relative flex flex-col overflow-hidden rounded-[13px] text-center"
       style={{
-        borderColor: selected ? c : "rgba(255,255,255,0.1)",
-        background: `linear-gradient(160deg, ${theme[0]}44, ${theme[1]}ee 70%)`,
-        boxShadow: selected ? `0 0 20px ${c}88` : "none",
+        border: `1.5px solid ${selected ? c : `${c}66`}`,
+        background: "linear-gradient(180deg,#0c132a,#070b16 72%)",
+        boxShadow: selected
+          ? `0 0 0 1px ${c}, 0 0 22px ${c}88, 0 12px 26px rgba(2,6,20,.7)`
+          : "0 8px 18px rgba(2,6,20,.55), inset 0 1px 0 rgba(255,255,255,.12)",
         touchAction: "manipulation",
       }}
     >
-      {flag && <img src={flag} alt="" draggable={false} className="absolute left-1.5 top-1.5 h-3 w-[18px] rounded-[2px] ring-1 ring-white/40" />}
-      {s.ability && (
-        <span
-          className="absolute right-1 top-1 rounded-full bg-black/60 px-1 text-[9px] font-black text-white/90"
-          title={s.ability === "slide" ? "Slide+" : "Steady"}
-        >
-          <Icon name={s.ability === "slide" ? "slide" : "scope"} size={10} color="#fff" />
-        </span>
-      )}
-      <div className="relative flex h-[92px] w-full items-center justify-center overflow-hidden rounded-xl">
-        <SkinScene skin={s} flat className="pointer-events-none absolute inset-0 h-full w-full" />
-        {/* a soft spot under the character keeps it readable on the bright stage */}
-        <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 56%, rgba(4,8,20,.55) 0%, rgba(4,8,20,.22) 42%, transparent 68%)" }} />
-        <img src={url} alt={name} draggable={false} className="pixel relative h-[84px] w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.75)]" style={{ filter: owned ? "none" : "brightness(0.96)" }} />
-        {!owned && (
-          <span className="absolute inset-0 flex items-center justify-center text-white/90"><IconLock size={26} /></span>
-        )}
-        {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
-      </div>
-      <div className="font-display mt-1 w-full truncate text-center text-[13px] leading-tight">{name}</div>
-      {s.gun && (
-        <div className="mt-0.5 w-full truncate rounded bg-black/35 px-1 text-center text-[9px] font-bold text-white/70">
-          <span className="flex items-center justify-center gap-0.5">
-            <Icon name={getWeapon(s.gun).icon} size={10} color="rgba(255,255,255,0.75)" /> {gunName(s.gun, lang === "fa")}
+      {/* painted stage + character */}
+      <div className="relative w-full overflow-hidden" style={{ height: "clamp(74px,20vh,122px)" }}>
+        <img src={backdropFor(s.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 42%", opacity: 0.92 }} />
+        <span className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${theme[0]}3d 0%, ${theme[0]}10 38%, rgba(6,10,22,.86) 100%)` }} />
+        {/* the disc the character stands on */}
+        <span className="pointer-events-none absolute inset-x-[22%] bottom-[6%] h-[13%] rounded-[50%]" style={{ background: `radial-gradient(ellipse at 50% 45%, ${c}cc, ${c}22 58%, transparent 78%)`, filter: "blur(2.5px)" }} />
+        <img
+          src={url}
+          alt={name}
+          draggable={false}
+          className="pixel absolute bottom-[5%] left-1/2 -translate-x-1/2"
+          style={{ height: "88%", filter: `drop-shadow(0 5px 8px rgba(0,0,0,.8))${owned ? "" : " brightness(.72) saturate(.75)"}` }}
+        />
+        {flag && <img src={flag} alt="" draggable={false} className="absolute left-1 top-1 h-2.5 w-4 rounded-[2px] ring-1 ring-white/45" />}
+        {s.ability && (
+          <span className="absolute right-1 top-1 grid h-[15px] w-[15px] place-items-center rounded-[4px] bg-black/60" style={{ border: `1px solid ${c}aa` }}>
+            <Icon name={s.ability === "slide" ? "slide" : "scope"} size={10} color="#fff" />
           </span>
-        </div>
-      )}
-      <div className="flex h-5 items-center justify-center text-[12px] font-extrabold">
-        {owned ? <Icon name="check" size={13} color="#86efac" stroke={3} /> : (
-          <span className="flex items-center gap-1 text-[#fde68a]"><Coin size={14} />{s.price.toLocaleString()}</span>
+        )}
+        {!owned && (
+          <span className="absolute inset-0 grid place-items-center" style={{ background: "radial-gradient(circle at 50% 45%, rgba(4,8,18,.35), rgba(4,8,18,.72) 72%)" }}>
+            <span className="grid h-7 w-7 place-items-center rounded-full" style={{ background: "rgba(6,10,22,.85)", border: `1.5px solid ${c}bb`, boxShadow: `0 0 12px ${c}66` }}>
+              <IconLock size={14} />
+            </span>
+          </span>
+        )}
+        {equipped && (
+          <span className="absolute right-1 bottom-1 grid h-[17px] w-[17px] place-items-center rounded-full text-white" style={{ background: "linear-gradient(180deg,#4ade80,#15803d)", border: "1.5px solid #bbf7d0", boxShadow: "0 0 10px rgba(74,222,128,.8)" }}>
+            <IconCheck size={10} />
+          </span>
+        )}
+      </div>
+
+      {/* name / flavour / price */}
+      <div className="plaque relative flex flex-col items-center gap-[2px] px-1 pb-1 pt-[3px]">
+        <span className="font-display w-full truncate leading-tight text-white" style={{ fontSize: "clamp(11px,3.1vh,15px)" }}>{name}</span>
+        <span className="w-full truncate text-[9px] font-bold leading-tight" style={{ color: `${c}dd` }}>
+          {s.gun ? (
+            <span className="inline-flex items-center gap-[3px]"><Icon name={getWeapon(s.gun).icon} size={9} color={`${c}dd`} /> {gunName(s.gun, lang === "fa")}</span>
+          ) : sub ? sub : s.rarity}
+        </span>
+        {owned ? (
+          equipped
+            ? <span className="pill pill-green mt-[2px] px-1.5 py-[1px] text-[9px]"><IconCheck size={9} /> {lang === "fa" ? "مجهز" : "equipped"}</span>
+            : <span className="pill pill-green mt-[2px] px-1.5 py-[1px] text-[9px]">{lang === "fa" ? "خریداری‌شده" : "owned"}</span>
+        ) : (
+          <span className="pill pill-gold mt-[2px] px-1.5 py-[1px] text-[10px]">
+            <Coin size={10} /><span dir="ltr">{s.price.toLocaleString()}</span>
+          </span>
         )}
       </div>
     </button>
@@ -597,36 +707,53 @@ function WeaponCard({
     <button
       type="button"
       onClick={onClick}
-      className="btn-3d relative flex flex-col rounded-xl border-[3px] p-1.5 text-start transition-all"
+      className="card-lift relative flex flex-col overflow-hidden rounded-[13px] text-start"
       style={{
-        borderColor: selected ? w.accent : "rgba(255,255,255,0.12)",
-        background: selected ? `${w.accent}22` : "rgba(255,255,255,0.04)",
-        boxShadow: selected ? `0 0 18px ${w.accent}55` : undefined,
+        border: `1.5px solid ${selected ? w.accent : "rgba(126,164,255,.26)"}`,
+        background: "linear-gradient(180deg,#101832,#070b16 76%)",
+        boxShadow: selected
+          ? `0 0 0 1px ${w.accent}, 0 0 22px ${w.accent}88, 0 12px 26px rgba(2,6,20,.7)`
+          : "0 8px 18px rgba(2,6,20,.5), inset 0 1px 0 rgba(255,255,255,.1)",
         touchAction: "manipulation",
       }}
     >
-      <div className="flex items-center justify-center rounded-lg bg-black/30 px-1 py-0.5" style={{ boxShadow: level >= 3 ? `inset 0 0 14px ${w.accent}44` : undefined }}>
-        <WeaponArt id={w.id} level={level} className="h-8 w-full" />
-      </div>
-      <div className="mt-1 flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-white">{fa ? w.fa : w.name}</span>
-        {!owned && <IconLock size={13} className="shrink-0 text-white/40" />}
-        {equipped && <IconCheck size={14} className="shrink-0 text-[#86efac]" />}
-      </div>
-      <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-white/45">
-        <span className="flex items-center gap-0.5"><Icon name="clock" size={10} /> {w.cooldown.toFixed(2)}s</span>
-        <span>·</span>
-        <span className="flex items-center gap-0.5"><Icon name="scope" size={10} /> {w.scopeFov}°</span>
-      </div>
-      <div className="mt-1 flex items-center justify-between gap-1">
-        <LevelPips level={level} accent={w.accent} />
-        {owned ? (
-          <span className="flex items-center rounded bg-[#22c55e]/20 px-1.5 py-0.5 text-[#86efac]"><Icon name="check" size={10} stroke={3} /></span>
-        ) : (
-          <span className="flex items-center gap-0.5 rounded bg-black/40 px-1.5 py-0.5 text-[11px] font-black text-[#fde68a]">
-            <Coin size={12} /> {w.price.toLocaleString()}
+      <div className="relative w-full overflow-hidden" style={{ height: "clamp(50px,14vh,84px)" }}>
+        <img src={gunBg} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ opacity: 0.5 }} />
+        <span className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${w.accent}22 0%, transparent 45%, rgba(6,10,22,.85) 100%)` }} />
+        <span className="pointer-events-none absolute inset-x-[16%] bottom-[6%] h-[16%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 72%)`, filter: "blur(3px)" }} />
+        <WeaponArt id={w.id} level={level} className="absolute inset-x-1 top-1/2 h-[82%] w-[calc(100%-8px)] -translate-y-1/2 drop-shadow-[0_8px_12px_rgba(0,0,0,.8)]" />
+        {equipped && (
+          <span className="absolute right-1 top-1 grid h-[18px] w-[18px] place-items-center rounded-full text-white" style={{ background: "linear-gradient(180deg,#4ade80,#15803d)", border: "1.5px solid #bbf7d0", boxShadow: "0 0 10px rgba(74,222,128,.85)" }}>
+            <IconCheck size={10} />
           </span>
         )}
+        {!owned && !equipped && (
+          <span className="absolute right-1 top-1 grid h-[17px] w-[17px] place-items-center rounded-full bg-black/60" style={{ border: "1px solid rgba(255,255,255,.28)" }}>
+            <IconLock size={10} />
+          </span>
+        )}
+      </div>
+      <div className="plaque flex flex-col gap-[2px] px-1.5 pb-1 pt-[3px]">
+        <span className="w-full truncate text-[12px] font-extrabold leading-tight text-white">{fa ? w.fa ?? w.name : w.name}</span>
+        <span className="flex items-center gap-1 text-[9px] font-bold text-white/45">
+          <span className="flex items-center gap-[2px]"><Icon name="clock" size={9} /> {w.cooldown.toFixed(2)}s</span>
+          <span>·</span>
+          <span className="flex items-center gap-[2px]"><Icon name="scope" size={9} /> {w.scopeFov}°</span>
+        </span>
+        <span className="mt-[1px] flex items-center justify-between gap-1">
+          <LevelPips level={level} accent={w.accent} />
+          {owned ? (
+            equipped ? (
+              <span className="pill pill-green px-1 py-[1px] text-[9px]">{fa ? "مجهز" : "equipped"}</span>
+            ) : (
+              <span className="pill pill-violet px-1 py-[1px] text-[9px]">{fa ? "خریداری‌شده" : "owned"}</span>
+            )
+          ) : (
+            <span className="pill pill-gold px-1 py-[1px] text-[10px]">
+              <Coin size={9} /><span dir="ltr">{w.price.toLocaleString()}</span>
+            </span>
+          )}
+        </span>
       </div>
     </button>
   );
@@ -659,16 +786,16 @@ export function WeaponScreen({ back }: { back: () => void }) {
   };
 
   return (
-    <ScreenFrame title={t("nav.weapons")} onBack={back} right={<CoinChip />}>
+    <ScreenFrame title={t("nav.weapons")} onBack={back}>
       <div className="flex h-full gap-3">
-        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/0 p-2.5">
-          <div
-            className="flex flex-1 items-center justify-center rounded-xl"
-            style={{ background: `radial-gradient(circle at 50% 45%, ${w.accent}33 0%, transparent 70%)` }}
-          >
-            <WeaponArt id={w.id} level={weaponLevel(w.id)} className="w-[86%] drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
+        <div className="pn pn-edge relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-[14px]">
+          <img src={showcaseBg} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 58%" }} />
+          <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(8,12,26,.4) 0%, rgba(8,12,26,.18) 34%, rgba(7,11,22,.9) 62%, #060a16 100%)" }} />
+          <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
+            <span className="pointer-events-none absolute inset-x-[12%] bottom-[18%] h-[12%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 74%)`, filter: "blur(6px)" }} />
+            <WeaponArt id={w.id} level={weaponLevel(w.id)} className="relative w-[94%] drop-shadow-[0_16px_22px_rgba(0,0,0,.8)]" />
           </div>
-          <div className="text-center">
+          <div className="scroll-y relative max-h-[66%] shrink-0 px-2 pb-2 text-center">
             <div className="flex items-center justify-center gap-1.5">
               <span className="font-display text-lg leading-tight">{fa ? w.fa : w.name}</span>
               <RarityTag rarity={w.rarity} />
@@ -682,14 +809,19 @@ export function WeaponScreen({ back }: { back: () => void }) {
             <div className="mt-1.5">
               {owned ? (
                 equipped ? (
-                  <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
+                  <div className="cta-green flex items-center justify-center gap-1.5 rounded-[10px] py-2 text-sm font-extrabold text-white">
                   <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
                 </div>
                 ) : (
                   <div className="flex gap-1">
-                    <Btn variant="green" className="flex-1 py-1.5 text-sm" onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}>
+                    <button
+                      type="button"
+                      onClick={() => { sfx.click(); updateSave({ weapon: w.id }); setMsg(t("shop.equipped")); }}
+                      className="cta-green flex-1 rounded-[10px] py-1.5 font-display text-sm tracking-wide text-white"
+                      style={{ touchAction: "manipulation" }}
+                    >
                       {t("shop.equip")}
-                    </Btn>
+                    </button>
                     <Btn
                       variant={save.secondary === w.id ? "blue" : "dark"}
                       className="px-2 py-1.5 text-[10px]"
@@ -768,6 +900,14 @@ export function WeaponScreen({ back }: { back: () => void }) {
           </div>
         </div>
         <div className="scroll-y min-w-0 flex-1 pe-1">
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#ffd34d,#c97a00)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(255,186,60,.45)" }}>
+              <Icon name="rifle" size={11} color="#5b3300" />
+            </span>
+            <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ffe9a8]">{fa ? "زرادخانه" : "armory"}</span>
+            <span className="section-rule flex-1" />
+            <span className="pill px-1.5 py-[1px] text-[9px] text-white/70" dir="ltr">{save.weapons.length}/{WEAPONS.length}</span>
+          </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
             {WEAPONS.map((x) => (
               <WeaponCard
@@ -1036,33 +1176,39 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
   const armory = mode === "shop" && tab === "weapons";
 
   return (
-    <ScreenFrame title={mode === "shop" ? t("nav.shop") : t("nav.characters")} onBack={back} right={mode === "shop" ? <div className="flex items-center gap-1"><span className="flex items-center gap-1 rounded-full border border-[#a78bfa]/70 bg-black/50 px-2 py-0.5 font-display text-[12px] text-[#ddd6fe]"><Icon name="gem" size={13} color="#c4b5fd" />{save.gems.toLocaleString()}</span><DailyGift /></div> : undefined}>
+    <ScreenFrame title={mode === "shop" ? t("nav.shop") : t("nav.characters")} onBack={back} right={mode === "shop" ? <div className="flex items-center gap-1.5"><GemChip /><span className="hidden min-[420px]:flex"><DailyGift /></span></div> : undefined}>
       <div className="flex h-full gap-3">
-        <div className="relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-2xl border border-white/10">
+        <div className="pn pn-edge relative flex w-[34%] min-w-[190px] max-w-[300px] flex-col overflow-hidden rounded-[14px]">
+          {/* painted showcase behind whichever preview is on top */}
+          <img src={showcaseBg} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 60%" }} />
+          <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(8,12,26,.42) 0%, rgba(8,12,26,.16) 30%, rgba(7,11,22,.86) 66%, #060a16 100%)" }} />
           {armory && (
             <>
-              <div className="relative flex flex-1 items-center justify-center" style={{ background: `radial-gradient(circle at 50% 45%, ${wDef.accent}33 0%, transparent 70%)` }}>
-                <WeaponArt id={wDef.id} level={weaponLevel(wDef.id)} className="w-[88%] drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
+              <div className="relative flex flex-1 items-center justify-center px-2">
+                <WeaponArt id={wDef.id} level={weaponLevel(wDef.id)} className="w-[92%] drop-shadow-[0_14px_22px_rgba(0,0,0,.75)]" />
               </div>
-              <div className="px-2 pb-2 text-center">
+              <div className="relative px-2 pb-2 text-center">
+                <div className="mx-auto mb-1.5 h-[1px] w-[70%]" style={{ background: `linear-gradient(90deg, transparent, ${wDef.accent}cc, transparent)` }} />
                 <div className="flex items-center justify-center gap-1.5">
-                  <span className="font-display text-lg leading-tight">{faName ? wDef.fa ?? wDef.name : wDef.name}</span>
+                  <span className="font-display text-outline text-lg leading-tight">{faName ? wDef.fa ?? wDef.name : wDef.name}</span>
                   <RarityTag rarity={wDef.rarity} />
                 </div>
-                <div className="mb-1 line-clamp-2 text-[11px] font-bold text-white/50">{faName ? wDef.taglineFa : wDef.tagline}</div>
-                <div className="flex flex-col gap-1">
+                <div className="mb-1.5 line-clamp-2 text-[11px] font-bold text-white/55">{faName ? wDef.taglineFa : wDef.tagline}</div>
+                <div className="flex flex-col gap-1.5">
                   <StatBar label={t("weapons.cycle")} value={wStats.cycle} color={wDef.accent} />
                   <StatBar label={t("weapons.zoom")} value={wStats.zoom} color={wDef.accent} />
                   <StatBar label={t("weapons.stability")} value={wStats.stability} color={wDef.accent} />
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-2">
                   {wOwned ? (
                     wEquipped ? (
-                      <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
-                        <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
+                      <div className="cta-green flex items-center justify-center gap-1.5 rounded-[11px] py-2 text-base font-extrabold text-white">
+                        <IconCheck size={16} className="text-white" /> {t("shop.equipped")}
                       </div>
                     ) : (
-                      <Btn variant="green" className="w-full py-1.5 text-base" onClick={() => { sfx.click(); updateSave({ weapon: wDef.id }); setMsg(t("shop.equipped")); }}>{t("shop.equip")}</Btn>
+                      <button type="button" onClick={() => { sfx.click(); updateSave({ weapon: wDef.id }); setMsg(t("shop.equipped")); }} className="cta-green w-full rounded-[11px] py-2 font-display text-base tracking-wide text-white" style={{ touchAction: "manipulation" }}>
+                        {t("shop.equip")}
+                      </button>
                     )
                   ) : (
                     <Btn variant={save.coins >= wDef.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-base" onClick={buyWeapon} silent>
@@ -1076,83 +1222,96 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
           )}
           {!armory && (
             <>
-          <SkinScene skin={skin} className="pointer-events-none absolute inset-0 h-full w-full" />
-          <CharacterPreview
-            key={skin.id + (skin.stamp ?? "")}
-            skin={skin}
-            accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
-            className="relative min-h-0 flex-1"
-            dance={dancePreview}
-          />
-          <div className="px-2 pb-2 text-center">
-            <div className="flex items-center justify-center gap-1.5">
-              <span className="font-display text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
-              <RarityTag rarity={skin.rarity} />
-            </div>
-            {skin.flag && <img src={flagURL(skin.flag)} alt="" className="mx-auto mt-1 h-3.5 w-6 rounded-[2px] ring-1 ring-white/30" />}
-            {(skin.faTag || skin.ability) && (
-              <div className="mt-1 text-[10px] font-bold leading-tight text-white/55">
-                {faName ? skin.faTag : skin.ability === "slide" ? "Longer slide" : skin.ability === "steady" ? "Steadier aim" : ""}
-              </div>
-            )}
-            <div className="mt-1.5">
-              {owned ? (
-                equipped ? (
-                  <div className="flex items-center justify-center gap-1 rounded-xl bg-[#22c55e]/20 py-1.5 text-sm font-extrabold text-[#86efac]">
-                  <Icon name="check" size={14} stroke={3} /> {t("shop.equipped")}
+              <CharacterPreview
+                key={skin.id + (skin.stamp ?? "")}
+                skin={skin}
+                accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
+                className="relative min-h-0 flex-1"
+                dance={dancePreview}
+              />
+              <div className="relative px-2 pb-2 text-center">
+                <div className="mx-auto mb-1.5 h-[1px] w-[70%]" style={{ background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[skin.rarity]}cc, transparent)` }} />
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className="font-display text-outline text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
+                  <RarityTag rarity={skin.rarity} />
+                  {skin.flag && <img src={flagURL(skin.flag)} alt="" className="h-3 w-5 rounded-[2px] ring-1 ring-white/40" />}
                 </div>
-                ) : (
-                  <Btn variant="green" className="w-full py-1.5 text-lg" onClick={() => { updateSave({ skin: skin.id }); setMsg(`${skin.name} · ${t("shop.equipped")}`); }}>{t("shop.equip")}</Btn>
-                )
-              ) : (
-                <Btn variant={save.coins >= skin.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
-                  <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {skin.price.toLocaleString()}
-                </Btn>
-              )}
-            </div>
-            <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
-          </div>
+                {(skin.faTag || skin.ability) && (
+                  <div className="mt-0.5 text-[10px] font-bold leading-tight text-white/55">
+                    {faName ? skin.faTag : skin.ability === "slide" ? "Longer slide" : skin.ability === "steady" ? "Steadier aim" : ""}
+                  </div>
+                )}
+                <div className="mt-2">
+                  {owned ? (
+                    equipped ? (
+                      <div className="cta-green flex items-center justify-center gap-1.5 rounded-[11px] py-2 text-base font-extrabold text-white">
+                        <IconCheck size={16} className="text-white" /> {t("shop.equipped")}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => { updateSave({ skin: skin.id }); setMsg(`${skin.name} · ${t("shop.equipped")}`); }}
+                        className="cta-green w-full rounded-[11px] py-2 font-display text-lg tracking-wide text-white"
+                        style={{ touchAction: "manipulation" }}
+                      >
+                        {t("shop.equip")}
+                      </button>
+                    )
+                  ) : (
+                    <Btn variant={save.coins >= skin.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
+                      <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {skin.price.toLocaleString()}
+                    </Btn>
+                  )}
+                </div>
+                <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
+              </div>
             </>
           )}
         </div>
         <div className="scroll-y min-w-0 flex-1 pr-1">
           {mode === "shop" && (
             <div className="mb-2 grid grid-cols-2 gap-2">
-              <div className="glass flex items-center gap-1.5 rounded-xl px-2 py-1.5" style={{ borderColor: "#a78bfa99" }}>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#a855f7]/30"><Icon name="ticket" size={15} color="#e9d5ff" /></span>
+              <div className="pn pn-edge relative flex items-center gap-1.5 rounded-[11px] px-2 py-1.5" style={{ borderColor: "rgba(167,139,250,.55)" }}>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px]" style={{ background: "linear-gradient(180deg,#a855f7,#6d28d9)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.5), 0 0 12px rgba(168,85,247,.6)" }}>
+                  <Icon name="ticket" size={15} color="#f3e8ff" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10px] font-black text-white">{t("shop.pass")}</span>
                   <span className="block truncate text-[8px] font-bold text-[#c4b5fd]">{passOn ? t("shop.passOwned", { n: passDaysLeft() }) : t("shop.passHint", { n: PASS_PRICE_GEMS })}</span>
                 </span>
-                <Btn
-                  variant={passOn ? "dark" : "purple"}
+                <button
+                  type="button"
                   disabled={passOn}
-                  className="shrink-0 px-1.5 py-0.5 text-[9px]"
                   onClick={() => {
                     if (buyPass()) { sfx.buy(); setMsg(t("shop.passOwned", { n: 30 })); }
                     else { sfx.error(); setMsg(t("shop.needGems")); }
                   }}
+                  className={`pill ${passOn ? "pill-green" : "pill-violet"} shrink-0 px-2 py-[3px] text-[10px]`}
+                  style={{ touchAction: "manipulation", opacity: passOn ? 0.75 : 1 }}
                 >
-                  {passOn ? <Icon name="check" size={11} stroke={3} /> : `${PASS_PRICE_GEMS}`}
-                </Btn>
+                  {passOn ? <Icon name="check" size={11} stroke={3} /> : PASS_PRICE_GEMS}
+                </button>
               </div>
-              <div className="glass flex items-center gap-1.5 rounded-xl px-2 py-1.5" style={{ borderColor: "#fbbf2488" }}>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#fbbf24]/30"><Icon name="coin" size={15} color="#ffe27a" /></span>
+              <div className="pn pn-edge relative flex items-center gap-1.5 rounded-[11px] px-2 py-1.5" style={{ borderColor: "rgba(251,191,36,.5)" }}>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px]" style={{ background: "linear-gradient(180deg,#ffd34d,#d97706)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 12px rgba(251,191,36,.55)" }}>
+                  <Icon name="coin" size={15} color="#5b3300" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10px] font-black text-white">{t("shop.gemsHint")}</span>
-                  <span className="block truncate text-[8px] font-bold text-[#ffe9b0]">10 · 5,000</span>
+                  <span className="flex items-center gap-1 truncate text-[8px] font-bold text-[#ffe9b0]"><Gem size={8} /> 10 · 5,000 <Coin size={8} /></span>
                 </span>
-                <Btn
-                  variant="orange"
+                <button
+                  type="button"
                   disabled={save.gems < 10}
-                  className="shrink-0 px-1.5 py-0.5 text-[9px]"
                   onClick={() => {
                     if (spendGems(10)) { addCoins(5000); sfx.buy(); setMsg(t("shop.exchanged")); }
                     else { sfx.error(); setMsg(t("shop.needGems")); }
                   }}
+                  className="pill pill-gold shrink-0 px-2 py-[3px] text-[10px]"
+                  style={{ touchAction: "manipulation", opacity: save.gems < 10 ? 0.7 : 1 }}
                 >
-                  <Icon name="gem" size={10} color="#fff" />
-                </Btn>
+                  <Gem size={10} />
+                </button>
               </div>
             </div>
           )}
@@ -1167,15 +1326,14 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                     setTab(k);
                     setMsg("");
                   }}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 px-2 py-1 text-[11px] font-black"
+                  className={`card-lift flex flex-1 items-center justify-center gap-1 rounded-[10px] border px-2 py-[5px] text-[11px] font-black ${tab === k ? "pill-on border-transparent" : "border-white/15"}`}
                   style={{
                     touchAction: "manipulation",
-                    borderColor: tab === k ? "#f59e0b" : "rgba(255,255,255,.14)",
-                    background: tab === k ? "rgba(245,158,11,.2)" : "rgba(255,255,255,.04)",
-                    color: tab === k ? "#fff" : "rgba(255,255,255,.62)",
+                    background: tab === k ? undefined : "linear-gradient(180deg,rgba(32,44,80,.85),rgba(9,14,30,.9))",
+                    color: tab === k ? "#40230a" : "rgba(255,255,255,.66)",
                   }}
                 >
-                  <Icon name={k === "skins" ? "shirt" : "rifle"} size={13} color={tab === k ? "#fde68a" : "rgba(255,255,255,.6)"} />
+                  <Icon name={k === "skins" ? "shirt" : "rifle"} size={13} color={tab === k ? "#40230a" : "rgba(255,255,255,.6)"} />
                   {k === "skins" ? (faName ? "اسکین‌ها" : "skins") : faName ? "اسلحه‌ها" : "weapons"}
                 </button>
               ))}
@@ -1191,16 +1349,15 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                     sfx.click();
                     setTab(k);
                   }}
-                  className="flex-1 rounded-xl border-2 px-2 py-1 text-[11px] font-black"
+                  className={`card-lift flex-1 rounded-[10px] border px-2 py-[5px] text-[11px] font-black ${tab === k ? "pill-on border-transparent" : "border-white/15"}`}
                   style={{
                     touchAction: "manipulation",
-                    borderColor: tab === k ? "#f472b6" : "rgba(255,255,255,.14)",
-                    background: tab === k ? "rgba(244,114,182,.18)" : "rgba(255,255,255,.04)",
-                    color: tab === k ? "#fff" : "rgba(255,255,255,.6)",
+                    background: tab === k ? undefined : "linear-gradient(180deg,rgba(32,44,80,.85),rgba(9,14,30,.9))",
+                    color: tab === k ? "#40230a" : "rgba(255,255,255,.62)",
                   }}
                 >
                   <span className="flex items-center justify-center gap-1">
-                    <Icon name={k === "skins" ? "user" : "dance"} size={12} color={tab === k ? "#f9a8d4" : "rgba(255,255,255,.6)"} />
+                    <Icon name={k === "skins" ? "user" : "dance"} size={12} color={tab === k ? "#40230a" : "rgba(255,255,255,.6)"} />
                     {k === "skins" ? t("nav.characters") : lang === "fa" ? "رقص‌ها" : "dances"}
                   </span>
                 </button>
@@ -1215,10 +1372,10 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 setSel(CUSTOM_ID);
                 setMsg("");
               }}
-              className="lux glass-press mb-2 flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left"
-              style={{ borderColor: "#38bdf8aa", touchAction: "manipulation" }}
+              className="pn pn-edge glass-press mb-2 flex w-full items-center gap-2 rounded-[11px] px-2 py-1.5 text-start"
+              style={{ borderColor: "rgba(56,189,248,.55)", touchAction: "manipulation" }}
             >
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: "linear-gradient(180deg,#38bdf8,#0369a1)" }}>
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: "linear-gradient(180deg,#38bdf8,#0369a1)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.5), 0 0 12px rgba(56,189,248,.55)" }}>
                 <Icon name="shirt" size={15} color="#e0f2fe" />
               </span>
               <span className="min-w-0 flex-1">
@@ -1230,49 +1387,30 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
           )}
           {armory ? (
             <>
-              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#f59e0b" }}>
-                <Icon name="rifle" size={13} color="#fde68a" /> {faName ? "زرادخانه" : "armory"}
+              <div className="mb-1.5 flex items-center gap-2">
+                <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#ffd34d,#c97a00)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(255,186,60,.45)" }}>
+                  <Icon name="rifle" size={11} color="#5b3300" />
+                </span>
+                <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ffe9a8]">{faName ? "زرادخانه" : "armory"}</span>
+                <span className="section-rule flex-1" />
               </div>
               <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
-                {WEAPONS.map((w) => {
-                  const owned = save.weapons.includes(w.id);
-                  const equipped = save.weapon === w.id;
-                  const picked = w.id === wDef.id;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => {
-                        sfx.click();
-                        setWSel(w.id);
-                        setMsg("");
-                      }}
-                      className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5"
-                      style={{
-                        touchAction: "manipulation",
-                        borderColor: picked ? w.accent : "rgba(255,255,255,.1)",
-                        background: `linear-gradient(160deg, ${w.accent}33, rgba(6,12,28,.92) 72%)`,
-                        boxShadow: picked ? `0 0 18px ${w.accent}77` : "none",
-                      }}
-                    >
-                      <div className="relative flex h-[54px] w-full items-center justify-center overflow-hidden rounded-xl">
-                        <WeaponArt id={w.id} level={weaponLevel(w.id)} className="h-full w-auto max-w-full drop-shadow-[0_6px_10px_rgba(0,0,0,.65)]" />
-                        {equipped && <span className="absolute right-0.5 top-0.5 rounded-full bg-[#22c55e] p-0.5 text-white"><IconCheck size={12} /></span>}
-                      </div>
-                      <span className="font-display mt-1 w-full truncate text-center text-[12px]">{faName ? w.fa ?? w.name : w.name}</span>
-                      <span className="w-full truncate text-center text-[8px] font-bold text-white/50">{faName ? w.taglineFa : w.tagline}</span>
-                      <span
-                        className="mt-1 w-full rounded-md py-0.5 text-center text-[10px] font-black"
-                        style={{
-                          background: equipped ? "rgba(34,197,94,.25)" : owned ? "rgba(56,189,248,.2)" : "rgba(0,0,0,.4)",
-                          color: equipped ? "#86efac" : owned ? "#bae6fd" : "#ffe27a",
-                        }}
-                      >
-                        {equipped ? t("shop.equipped") : owned ? t("shop.equip") : `${w.price.toLocaleString()} · ${faName ? "سکه" : "coins"}`}
-                      </span>
-                    </button>
-                  );
-                })}
+                {WEAPONS.map((w) => (
+                  <WeaponCard
+                    key={w.id}
+                    w={w}
+                    fa={faName}
+                    selected={w.id === wDef.id}
+                    owned={save.weapons.includes(w.id)}
+                    equipped={save.weapon === w.id}
+                    level={weaponLevel(w.id)}
+                    onClick={() => {
+                      sfx.click();
+                      setWSel(w.id);
+                      setMsg("");
+                    }}
+                  />
+                ))}
               </div>
             </>
           ) : tab === "skins" && sel === CUSTOM_ID ? (
@@ -1287,27 +1425,29 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                     key={d.id}
                     type="button"
                     onClick={() => buyDance(d.id)}
-                    className="btn-3d relative flex flex-col items-center overflow-hidden rounded-2xl border-[3px] p-1.5"
+                    className="card-lift relative flex flex-col overflow-hidden rounded-[13px] text-center"
                     style={{
                       touchAction: "manipulation",
-                      borderColor: worn ? d.color : "rgba(255,255,255,.1)",
-                      background: `linear-gradient(160deg, ${d.color}33, rgba(6,12,28,.92) 72%)`,
-                      boxShadow: worn ? `0 0 18px ${d.color}77` : "none",
+                      border: `1.5px solid ${worn ? d.color : `${d.color}66`}`,
+                      background: "linear-gradient(180deg,#0c132a,#070b16 72%)",
+                      boxShadow: worn ? `0 0 0 1px ${d.color}, 0 0 20px ${d.color}77, 0 12px 24px rgba(2,6,20,.65)` : "0 8px 18px rgba(2,6,20,.5)",
                     }}
                   >
-                    <span className="grid h-9 w-9 place-items-center rounded-full" style={{ background: `${d.color}26`, border: `1px solid ${d.color}88` }}>
-                      <Icon name="dance" size={18} color={d.color} />
+                    <span className="relative grid w-full place-items-center" style={{ height: "clamp(50px,13vh,78px)", background: `radial-gradient(circle at 50% 46%, ${d.color}44 0%, rgba(8,12,26,.9) 68%)` }}>
+                      <span className="grid h-8 w-8 place-items-center rounded-full" style={{ background: `${d.color}26`, border: `1.5px solid ${d.color}aa`, boxShadow: `0 0 14px ${d.color}66` }}>
+                        <Icon name="dance" size={17} color={d.color} />
+                      </span>
                     </span>
-                    <span className="font-display mt-1 w-full truncate text-center text-[12px]">{lang === "fa" ? d.fa : d.name}</span>
-                    <span className="w-full truncate text-center text-[8px] font-bold text-white/50">{lang === "fa" ? d.taglineFa : d.tagline}</span>
-                    <span
-                      className="mt-1 w-full rounded-md py-0.5 text-center text-[10px] font-black"
-                      style={{
-                        background: worn ? "rgba(34,197,94,.25)" : owned ? "rgba(56,189,248,.2)" : "rgba(0,0,0,.4)",
-                        color: worn ? "#86efac" : owned ? "#bae6fd" : "#ffe27a",
-                      }}
-                    >
-                      {worn ? t("shop.equipped") : owned ? t("shop.equip") : `${d.price.toLocaleString()} · ${lang === "fa" ? "سکه" : "coins"}`}
+                    <span className="plaque flex flex-col items-center gap-[2px] px-1 pb-1 pt-[3px]">
+                      <span className="font-display w-full truncate text-[12px]">{lang === "fa" ? d.fa : d.name}</span>
+                      <span className="w-full truncate text-[8px] font-bold text-white/50">{lang === "fa" ? d.taglineFa : d.tagline}</span>
+                      {worn ? (
+                        <span className="pill pill-green mt-[2px] px-1.5 py-[1px] text-[9px]">{t("shop.equipped")}</span>
+                      ) : owned ? (
+                        <span className="pill pill-violet mt-[2px] px-1.5 py-[1px] text-[9px]">{t("shop.equip")}</span>
+                      ) : (
+                        <span className="pill pill-gold mt-[2px] px-1.5 py-[1px] text-[10px]"><Coin size={9} /><span dir="ltr">{d.price.toLocaleString()}</span></span>
+                      )}
                     </span>
                   </button>
                 );
@@ -1315,8 +1455,12 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
             </div>
           ) : (
             <>
-          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: "#fbbf24" }}>
-            <Icon name="star" size={12} fill color="#fde68a" /> {t("shop.guests")}
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#ffd34d,#c97a00)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(255,186,60,.45)" }}>
+              <Icon name="star" size={11} fill color="#5b3300" />
+            </span>
+            <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ffe9a8]">{t("shop.guests")}</span>
+            <span className="section-rule flex-1" />
           </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
             {featured.map((s) => (
@@ -1330,8 +1474,12 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               />
             ))}
           </div>
-          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white/45">
-            <Icon name="medal" size={13} color="#fde68a" /> {t("shop.season")}
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#c4b5fd,#7c3aed)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 10px rgba(139,92,246,.5)" }}>
+              <Icon name="medal" size={11} color="#f5f3ff" />
+            </span>
+            <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ddd6fe]">{t("shop.season")}</span>
+            <span className="section-rule flex-1" />
           </div>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
             {list.map((s) => (
@@ -2006,7 +2154,7 @@ export function ProfileScreen({ back }: { back: () => void }) {
     [t("prof.deaths"), st.deaths, "skull"],
   ];
   return (
-    <ScreenFrame title={t("prof.title")} onBack={back} right={<CoinChip />}>
+    <ScreenFrame title={t("prof.title")} onBack={back}>
       <div className="scroll-y flex h-full flex-col gap-2 pe-0.5">
         <div className="flex items-center gap-3 rounded-2xl border-2 border-white/12 bg-white/5 p-2.5">
           <Avatar skinId={skin.id} size={58} ring={RARITY_COLOR[skin.rarity]} />

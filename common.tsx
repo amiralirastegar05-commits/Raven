@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import showcaseBg from "./assets/showcase-bg.webp";
 import { sfx } from "./audio";
 import { faceURL, getSkin, RARITY_COLOR, type Rarity } from "./skins";
 import { useSave } from "./storage";
@@ -155,9 +156,20 @@ export function Avatar({ skinId, size = 40, ring, className = "" }: { skinId: st
 export function CoinChip({ className = "" }: { className?: string }) {
   const save = useSave();
   return (
-    <div className={`flex items-center gap-1.5 rounded-full bg-black/50 border-2 border-[#22c55e] px-3 py-0.5 font-display text-[#b7ffcf] text-outline ${className}`} style={{ fontSize: "clamp(13px, 3.8vh, 20px)" }}>
-      <Coin size={20} />
-      <span>{save.coins.toLocaleString()}</span>
+    <div className={`pill pill-gold relative shrink-0 gap-1.5 px-2.5 py-[2px] font-display text-outline ${className}`} style={{ fontSize: "clamp(12px, 3.5vh, 19px)" }}>
+      <span dir="ltr" className="tabular-nums">{save.coins.toLocaleString()}</span>
+      <Coin size={18} />
+    </div>
+  );
+}
+
+/** violet gem pill — the shop header pairs it with the coin chip */
+export function GemChip({ className = "" }: { className?: string }) {
+  const save = useSave();
+  return (
+    <div className={`pill pill-violet relative shrink-0 gap-1.5 px-2.5 py-[2px] font-display text-outline ${className}`} style={{ fontSize: "clamp(12px, 3.5vh, 19px)" }}>
+      <span dir="ltr" className="tabular-nums">{save.gems.toLocaleString()}</span>
+      <Gem size={17} />
     </div>
   );
 }
@@ -172,14 +184,34 @@ export function RarityTag({ rarity }: { rarity: Rarity }) {
 
 export function ScreenFrame({ title, onBack, children, right }: { title: string; onBack: () => void; children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="absolute inset-0 flex flex-col overflow-hidden anim-fade" style={{ background: "radial-gradient(ellipse at 20% 0%, #1b2a5e 0%, #0b1020 55%, #070b16 100%)" }}>
-      <div className="safe-pad flex items-center gap-3 shrink-0" style={{ paddingBottom: 4 }}>
-        <Btn onClick={() => { sfx.back(); onBack(); }} variant="dark" silent className="flex items-center justify-center" style={{ width: "clamp(38px,11vh,50px)", height: "clamp(38px,11vh,50px)" }}>
-          <IconBack />
-        </Btn>
-        <h1 className="font-display text-outline flex-1 truncate" style={{ fontSize: "clamp(20px,6.5vh,34px)" }}>{title}</h1>
-        {right}
-        <CoinChip />
+    <div
+      className="absolute inset-0 flex flex-col overflow-hidden anim-fade"
+      style={{ background: "radial-gradient(ellipse at 32% 0%, #1b2750 0%, #0a1020 58%, #070b16 100%)" }}
+    >
+      {/* the painted city sits behind the header of every screen */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden" style={{ height: "clamp(58px,17vh,104px)" }}>
+        <img src={showcaseBg} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "50% 46%", opacity: 0.55 }} />
+        <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(7,11,22,.15) 0%, rgba(8,13,26,.62) 58%, rgba(10,16,32,1) 100%)" }} />
+      </div>
+
+      <div className="safe-pad relative flex shrink-0 items-center gap-2" style={{ paddingBottom: 6 }}>
+        <button
+          type="button"
+          onClick={() => { sfx.back(); onBack(); }}
+          className="pn pn-edge card-lift grid shrink-0 place-items-center rounded-[11px]"
+          style={{ width: "clamp(36px,10.4vh,48px)", height: "clamp(36px,10.4vh,48px)", touchAction: "manipulation" }}
+        >
+          <IconBack size={20} />
+        </button>
+        <div className="pn pn-edge relative flex min-w-0 items-center rounded-[11px] px-2.5 py-[clamp(1px,.6vh,5px)]">
+          <h1 className="font-display text-outline truncate" style={{ fontSize: "clamp(17px,5.6vh,30px)" }}>{title}</h1>
+          <span className="pointer-events-none absolute inset-x-2 bottom-[2px] h-[1px]" style={{ background: "linear-gradient(90deg,transparent,rgba(255,226,160,.75),transparent)" }} />
+        </div>
+        <span className="flex-1" />
+        <div className="flex shrink-0 items-center gap-1.5">
+          {right}
+          <CoinChip />
+        </div>
       </div>
       <div
         className="flex-1 min-h-0 relative safe-pad scroll-y"
