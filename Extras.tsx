@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Btn, Coin, IconGear, ScreenFrame } from "./common";
+import friendsArt from "./assets/friends-art.webp";
+import { Btn, Coin, GemChip, IconGear, Meter, Panel, PanelHead, ScreenFrame, TabStrip } from "./common";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { useLang, useT } from "./i18n";
-import { addGems, useSave } from "./storage";
+import { addGems } from "./storage";
 import {
   MISSION_ALL_GEMS, WHEEL, achList, claimAchievement, claimMission, missionList, spinWheel, streakInfo, claimStreak, wheelReady, todayKey, streakGems,
 } from "./progress";
@@ -40,21 +41,12 @@ function RewardChips({ coins, gems, xp }: { coins?: number; gems?: number; xp?: 
   );
 }
 
-function Bar({ value, color }: { value: number; color: string }) {
-  return (
-    <span className="relative block h-1.5 w-full overflow-hidden rounded-full bg-black/50">
-      <span className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`, background: `linear-gradient(90deg,${color},#ffffffcc)` }} />
-    </span>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* missions + achievements                                              */
 /* ------------------------------------------------------------------ */
 export function MissionsScreen({ back }: { back: () => void }) {
   const t = useT();
   const fa = useLang() === "fa";
-  const save = useSave();
   const [tab, setTab] = useState<"daily" | "ach">("daily");
   const missions = missionList();
   const achs = achList();
@@ -63,140 +55,154 @@ export function MissionsScreen({ back }: { back: () => void }) {
   const [streakMsg, setStreakMsg] = useState("");
 
   return (
-    <ScreenFrame title={t("mis.title")} onBack={back}>
+    <ScreenFrame title={t("mis.title")} onBack={back} right={<GemChip />}>
       <div className="flex h-full flex-col gap-1.5">
-        <div className="flex shrink-0 items-center gap-1.5">
-          {(["daily", "ach"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => { sfx.click(); setTab(k); }}
-              className={`glass glass-press flex flex-1 items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-black ${tab === k ? "text-white" : "text-white/55"}`}
-              style={{ borderColor: tab === k ? "#38bdf8" : "rgba(255,255,255,.15)", background: tab === k ? "rgba(56,189,248,.22)" : undefined, touchAction: "manipulation" }}
-            >
-              <Icon name={k === "daily" ? "calendar" : "trophy"} size={13} color={tab === k ? "#7dd3fc" : "rgba(255,255,255,.5)"} />
-              {k === "daily" ? t("mis.daily") : t("mis.ach")}
-            </button>
-          ))}
-          <span className="glass flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black text-[#ffd98a]">
-            <Coin size={12} /> {save.coins.toLocaleString()}
-          </span>
-          <span className="glass flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black text-[#d8c4ff]">
-            <Icon name="gem" size={12} color="#c4b5fd" /> {save.gems.toLocaleString()}
-          </span>
-        </div>
+        <TabStrip
+          value={tab}
+          onChange={(v) => setTab(v)}
+          options={[
+            { v: "daily", label: t("mis.daily"), icon: "calendar", color: "#22d3ee" },
+            { v: "ach", label: t("mis.ach"), icon: "trophy", color: "#fbbf24" },
+          ]}
+        />
 
-        <div
-          className="glass flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-black text-white"
-          style={{ borderColor: "#fbbf2488", background: "linear-gradient(90deg, rgba(251,191,36,.18), rgba(251,191,36,.04))" }}
-        >
-          <Icon name="flame" size={14} color="#fdba74" />
-          <span className="shrink-0">{fa ? `زنجیره ${streak.n} روز` : `${streak.n} day streak`}</span>
-          <span className="flex flex-1 items-center gap-[3px]">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <span
-                key={i}
-                className="h-1.5 flex-1 rounded-full"
-                style={{ background: i < streak.n ? "#fbbf24" : "rgba(255,255,255,.14)" }}
-              />
-            ))}
-          </span>
-          <span className="shrink-0 text-[10px] text-[#c4b5fd]">+{streakGems(streak.next)}</span>
-          <button
-            type="button"
-            disabled={!streak.ready}
-            onClick={() => {
-              const got = claimStreak();
-              if (!got) return;
-              addGems(got.gems);
-              sfx.buy();
-              setStreak(streakInfo());
-              setStreakMsg(fa ? `${got.gems} الماس گرفتی` : `+${got.gems} gems`);
-              window.setTimeout(() => setStreakMsg(""), 2400);
-            }}
-            className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black"
-            style={{
-              touchAction: "manipulation",
-              background: streak.ready ? "rgba(74,222,128,.28)" : "rgba(255,255,255,.08)",
-              color: streak.ready ? "#bbf7d0" : "rgba(255,255,255,.45)",
-            }}
-          >
-            {streak.ready ? (fa ? "دریافت" : "claim") : fa ? "گرفته شد" : "claimed"}
-          </button>
-          {streakMsg && <span className="shrink-0 text-[10px] font-black text-[#86efac]">{streakMsg}</span>}
-        </div>
+        {/* daily streak */}
+        <Panel className="shrink-0 px-2 py-1.5" style={{ borderColor: "rgba(251,191,36,.45)" }}>
+          <div className="flex items-center gap-1.5">
+            <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: "linear-gradient(180deg,#ffb457,#d9620a)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 10px rgba(251,146,60,.5)" }}>
+              <Icon name="flame" size={12} color="#3a1800" />
+            </span>
+            <span className="shrink-0 text-[10px] font-black text-[#ffe9a8]">
+              {fa ? `${streak.n} روز زنجیره` : `${streak.n} day streak`}
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-[3px]">
+              {Array.from({ length: 7 }).map((_, i) => (
+                <span
+                  key={i}
+                  className="h-[6px] flex-1 rounded-full"
+                  style={{
+                    background: i < streak.n ? "linear-gradient(90deg,#f59e0b,#fde68a)" : "rgba(255,255,255,.12)",
+                    boxShadow: i < streak.n ? "0 0 8px rgba(251,191,36,.7)" : undefined,
+                  }}
+                />
+              ))}
+            </span>
+            <span className="shrink-0 text-[10px] font-black text-[#c4b5fd]">+{streakGems(streak.next)}</span>
+            <button
+              type="button"
+              disabled={!streak.ready}
+              onClick={() => {
+                const got = claimStreak();
+                if (!got) return;
+                addGems(got.gems);
+                sfx.buy();
+                setStreak(streakInfo());
+                setStreakMsg(fa ? `${got.gems} الماس گرفتی` : `+${got.gems} gems`);
+                window.setTimeout(() => setStreakMsg(""), 2400);
+              }}
+              className={`shrink-0 rounded-[8px] px-2 py-[3px] text-[10px] font-black ${streak.ready ? "pill-green" : "pill"}`}
+              style={{ touchAction: "manipulation", color: streak.ready ? undefined : "rgba(255,255,255,.45)" }}
+            >
+              {streak.ready ? (
+                <span className="flex items-center gap-[3px]"><Icon name="gem" size={10} color="#b8ffd0" /> {fa ? "دریافت" : "claim"}</span>
+              ) : fa ? "گرفته شد" : "claimed"}
+            </button>
+            {streakMsg && <span className="shrink-0 text-[10px] font-black text-[#86efac]">{streakMsg}</span>}
+          </div>
+        </Panel>
 
         {tab === "daily" && (
-          <div className="glass-dark flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-bold text-white/70">
-            <Icon name="gem" size={12} color="#c4b5fd" className="gem-pulse" />
-            {t("mis.allGems", { n: MISSION_ALL_GEMS })}
-            <span className="flex-1" />
-            <span className="text-white/45">{t("home.missionsDone", { a: doneCount, b: missions.length })}</span>
-          </div>
+          <Panel className="shrink-0 px-2 py-1">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-white/70">
+              <Icon name="gem" size={12} color="#c4b5fd" className="gem-pulse" />
+              <span className="min-w-0 flex-1 truncate">{t("mis.allGems", { n: MISSION_ALL_GEMS })}</span>
+              <span className="pill pill-violet shrink-0 px-1.5 py-[1px] text-[9px]">{t("home.missionsDone", { a: doneCount, b: missions.length })}</span>
+            </div>
+          </Panel>
         )}
 
         <div className="scroll-y min-h-0 flex-1 pe-0.5">
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             {tab === "daily" &&
               missions.map((m) => {
                 const key = `mis.${m.id}` as const;
+                const accent = m.claimed ? "#34d399" : m.done ? "#22d3ee" : "#64748b";
                 return (
-                  <div key={m.id} className="glass flex items-center gap-2 rounded-xl px-2 py-1.5" style={{ borderColor: m.claimed ? "rgba(52,211,153,.5)" : "rgba(255,255,255,.16)" }}>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: `${m.done ? "#34d399" : "#38bdf8"}2e` }}>
-                      <Icon name={m.icon} size={15} color={m.done ? "#6ee7b7" : "#7dd3fc"} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1">
-                        <span className="truncate text-[11px] font-extrabold text-white">{t(key as never, { n: m.target })}</span>
-                        <span className="shrink-0 text-[9px] font-black text-white/45">{m.progress}/{m.target}</span>
+                  <Panel key={m.id} className="shrink-0 px-1.5 py-1" style={{ borderColor: `${accent}66` }}>
+                    <div className="flex items-center gap-1.5">
+                      <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[8px]" style={{ background: `${accent}26`, border: `1.5px solid ${accent}88`, boxShadow: m.done ? `0 0 12px ${accent}55` : undefined }}>
+                        <Icon name={m.icon} size={14} color={accent} />
                       </span>
-                      <span className="mt-0.5 flex items-center gap-1">
-                        <Bar value={m.progress / m.target} color={m.done ? "#34d399" : "#38bdf8"} />
-                        <RewardChips coins={m.coins} gems={m.gems} xp={m.xp} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline gap-1">
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-white">{t(key as never, { n: m.target })}</span>
+                          <span className="shrink-0 text-[9px] font-black text-white/45" dir="ltr">{m.progress}/{m.target}</span>
+                        </span>
+                        <span className="mt-[3px] flex items-center gap-1.5">
+                          <span className="min-w-0 flex-1"><Meter value={m.progress / m.target} color={accent} height={6} /></span>
+                          <RewardChips coins={m.coins} gems={m.gems} xp={m.xp} />
+                        </span>
                       </span>
-                    </span>
-                    <Btn
-                      variant={m.claimed ? "dark" : m.done ? "green" : "gray"}
-                      disabled={!m.done || m.claimed}
-                      onClick={() => {
-                        if (claimMission(m.id)) sfx.win();
-                      }}
-                      className="shrink-0 px-2 py-0.5 text-[10px]"
-                      silent
-                    >
-                      {m.claimed ? t("mis.claimed") : m.done ? t("mis.claim") : `${m.progress}/${m.target}`}
-                    </Btn>
-                  </div>
+                      <button
+                        type="button"
+                        disabled={!m.done || m.claimed}
+                        onClick={() => {
+                          if (claimMission(m.id)) sfx.win();
+                        }}
+                        className={`shrink-0 rounded-[8px] px-2 py-[4px] text-[10px] font-black ${m.claimed ? "pill-green" : m.done ? "cta-green text-white" : "pill"}`}
+                        style={{ touchAction: "manipulation", color: !m.done && !m.claimed ? "rgba(255,255,255,.45)" : undefined }}
+                      >
+                        {m.claimed ? (
+                          <span className="flex items-center gap-[3px]"><Icon name="check" size={10} color="#b8ffd0" /> {t("mis.claimed")}</span>
+                        ) : m.done ? (
+                          <span className="flex items-center gap-[3px]"><Icon name="gift" size={10} color="#fff" /> {t("mis.claim")}</span>
+                        ) : (
+                          `${m.progress}/${m.target}`
+                        )}
+                      </button>
+                    </div>
+                  </Panel>
                 );
               })}
 
             {tab === "ach" &&
               achs.map((a) => {
-                const label = fa ? a.id : a.id;
+                const accent = a.claimed ? "#34d399" : a.done ? "#fbbf24" : "#64748b";
                 return (
-                  <div key={a.id} className="glass flex items-center gap-2 rounded-xl px-2 py-1.5" style={{ borderColor: a.claimed ? "rgba(52,211,153,.5)" : a.done ? "rgba(251,191,36,.55)" : "rgba(255,255,255,.12)" }}>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: `${a.done ? "#fbbf24" : "#64748b"}2e` }}>
-                      <Icon name={a.icon} size={15} color={a.done ? "#ffe27a" : "rgba(255,255,255,.45)"} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="truncate text-[11px] font-extrabold text-white">{t(("ach." + label) as never, { n: a.goal })}</span>
-                      <span className="mt-0.5 flex items-center gap-1">
-                        <Bar value={a.progress} color={a.done ? "#fbbf24" : "#64748b"} />
-                        <RewardChips coins={a.coins} gems={a.gems} />
+                  <Panel key={a.id} className="shrink-0 px-1.5 py-1" style={{ borderColor: `${accent}66` }}>
+                    <div className="flex items-center gap-1.5">
+                      <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[8px]" style={{ background: `${accent}26`, border: `1.5px solid ${accent}88`, boxShadow: a.done ? `0 0 12px ${accent}55` : undefined }}>
+                        <Icon name={a.icon} size={14} color={accent} />
                       </span>
-                    </span>
-                    <Btn
-                      variant={a.claimed ? "dark" : a.done ? "orange" : "gray"}
-                      disabled={!a.done || a.claimed}
-                      onClick={() => {
-                        if (claimAchievement(a.id)) sfx.win();
-                      }}
-                      className="shrink-0 px-2 py-0.5 text-[10px]"
-                      silent
-                    >
-                      {a.claimed ? t("mis.claimed") : a.done ? t("mis.claim") : t("ach.locked")}
-                    </Btn>
-                  </div>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline gap-1">
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-white">{t(("ach." + a.id) as never, { n: a.goal })}</span>
+                          <span className="shrink-0 text-[9px] font-black text-white/45" dir="ltr">{Math.round(a.progress * 100)}%</span>
+                        </span>
+                        <span className="mt-[3px] flex items-center gap-1.5">
+                          <span className="min-w-0 flex-1"><Meter value={a.progress} color={accent} height={6} /></span>
+                          <RewardChips coins={a.coins} gems={a.gems} />
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!a.done || a.claimed}
+                        onClick={() => {
+                          if (claimAchievement(a.id)) sfx.win();
+                        }}
+                        className={`shrink-0 rounded-[8px] px-2 py-[4px] text-[10px] font-black ${a.claimed ? "pill-green" : a.done ? "cta-green text-white" : "pill"}`}
+                        style={{ touchAction: "manipulation", color: !a.done && !a.claimed ? "rgba(255,255,255,.45)" : undefined }}
+                      >
+                        {a.claimed ? (
+                          <span className="flex items-center gap-[3px]"><Icon name="check" size={10} color="#b8ffd0" /> {t("mis.claimed")}</span>
+                        ) : a.done ? (
+                          <span className="flex items-center gap-[3px]"><Icon name="gift" size={10} color="#fff" /> {t("mis.claim")}</span>
+                        ) : (
+                          t("ach.locked")
+                        )}
+                      </button>
+                    </div>
+                  </Panel>
                 );
               })}
           </div>
@@ -251,7 +257,8 @@ export function WheelScreen({ back }: { back: () => void }) {
     <ScreenFrame title={t("wheel.title")} onBack={back}>
       <div className="flex h-full flex-col items-center justify-center gap-2">
         <div className="relative flex items-center justify-center" style={{ width: "min(46vh, 240px)", height: "min(46vh, 240px)" }}>
-          <span className="absolute inset-0 rounded-full" style={{ boxShadow: "0 0 0 6px rgba(255,255,255,.16), 0 0 40px rgba(168,85,247,.45)" }} />
+          <span className="absolute inset-0 rounded-full" style={{ boxShadow: "0 0 0 4px rgba(255,215,102,.6), 0 0 0 8px rgba(16,22,44,.95), 0 0 46px rgba(168,85,247,.55)" }} />
+          <span className="pointer-events-none absolute -inset-3 rounded-full" style={{ background: "radial-gradient(circle at 50% 50%, rgba(168,85,247,.22), transparent 68%)", filter: "blur(6px)" }} />
           <div
             className="wheel-disc absolute inset-2 rounded-full"
             style={{ background: conic, transform: `rotate(${angle}deg)`, boxShadow: "inset 0 0 30px rgba(0,0,0,.55)" }}
@@ -289,12 +296,12 @@ export function WheelScreen({ back }: { back: () => void }) {
         </div>
 
         {won ? (
-          <div className="glass flex items-center gap-2 rounded-xl px-3 py-1.5 anim-pop">
+          <div className="pn pn-edge anim-pop flex items-center gap-2 rounded-[10px] px-3 py-1.5">
             <Icon name={won.icon} size={18} color="#ffe27a" />
             <span className="font-display text-[13px] text-white">{t("wheel.won", { n: `${won.amount} ${won.kind === "gems" ? t("menu.gems") : won.kind === "xp" ? "XP" : fa ? "سکه" : "coins"}` })}</span>
           </div>
         ) : (
-          <div className="glass-dark rounded-xl px-3 py-1 text-center text-[10px] font-bold text-white/65">{t("wheel.hint")}</div>
+          <div className="pn relative rounded-[10px] px-3 py-1 text-center text-[10px] font-bold text-white/65" style={{ borderColor: "rgba(126,164,255,.22)" }}>{t("wheel.hint")}</div>
         )}
 
         <Btn variant={ready ? "purple" : "dark"} disabled={busy || !ready} onClick={spin} className="px-6 py-1 text-[14px]">
@@ -405,54 +412,14 @@ export function FriendsScreen({ back }: { back: () => void }) {
 
   return (
     <ScreenFrame title={t("friends.title")} onBack={back}>
-      <div className="flex h-full flex-col gap-1.5">
-        {!open && (
-          <>
-        <div className="glass flex items-center gap-2 rounded-xl px-2 py-1.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#38bdf8]/25">
-            <Icon name="link" size={16} color="#7dd3fc" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[9px] font-extrabold uppercase tracking-widest text-white/45">{t("friends.code")}</div>
-            <div className="font-display text-[16px] leading-tight text-white">{me?.code ?? "······"}</div>
-          </div>
-          <Btn
-            variant="blue"
-            disabled={!me?.code}
-            onClick={() => {
-              if (!me?.code) return;
-              navigator.clipboard?.writeText(me.code).catch(() => {});
-              setMsg({ text: t("friends.copied"), ok: true });
-            }}
-            className="px-2 py-0.5 text-[10px]"
-          >
-            {t("friends.copy")}
-          </Btn>
-        </div>
-
-        <div className="glass-dark flex items-center gap-1 rounded-xl px-1.5 py-1">
-          <Icon name="search" size={14} color="rgba(255,255,255,.45)" />
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 8))}
-            placeholder={t("friends.addHint")}
-            className="min-w-0 flex-1 bg-transparent text-[12px] font-bold text-white outline-none placeholder:text-white/30"
-          />
-          <Btn variant="green" disabled={code.trim().length < 4 || busy} onClick={add} className="px-2 py-0.5 text-[10px]">
-            {t("friends.add")}
-          </Btn>
-        </div>
-        {msg && <div className={`text-[10px] font-bold ${msg.ok ? "text-[#86efac]" : "text-[#fca5a5]"}`} style={{ paddingInlineStart: 4 }}>{msg.text}</div>}
-          </>
-        )}
-
-        {open ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-1">
-            <div className="glass flex items-center gap-2 rounded-xl px-2 py-1">
+      {open ? (
+        <div className="flex h-full flex-col gap-1.5">
+          <Panel className="shrink-0">
+            <div className="flex items-center gap-2 px-2 py-1.5">
               <button
                 type="button"
                 onClick={() => { sfx.back(); setOpen(null); }}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/10"
+                className="pn pn-edge grid h-7 w-7 shrink-0 place-items-center rounded-[8px]"
                 style={{ touchAction: "manipulation" }}
                 aria-label={t("chat.back")}
               >
@@ -463,22 +430,34 @@ export function FriendsScreen({ back }: { back: () => void }) {
                   <span className="truncate text-[12px] font-extrabold text-white">{open.name}</span>
                   {creators.has(open.name.trim().toLowerCase()) && <CreatorBadge />}
                 </span>
-                <span className="block truncate text-[8px] font-bold text-[#fca5a5]">{t("chat.wipe")}</span>
+                <span className="flex items-center gap-1 text-[8px] font-bold text-[#fca5a5]">
+                  <Icon name="clock" size={8} color="#fca5a5" /> {t("chat.wipe")}
+                </span>
               </span>
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: open.online ? "#34d399" : "#64748b" }} />
+              <span className="pill shrink-0 px-1.5 py-[2px] text-[9px]" style={{ color: open.online ? "#b8ffd0" : "rgba(255,255,255,.55)", borderColor: open.online ? "rgba(52,211,153,.7)" : "rgba(255,255,255,.18)" }}>
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: open.online ? "#34d399" : "#64748b" }} />
+                {open.online ? t("friends.online") : t("friends.offline")}
+              </span>
             </div>
-            <div ref={threadRef} className="scroll-y min-h-0 flex-1 rounded-xl border border-white/10 bg-black/25 p-1.5">
+          </Panel>
+
+          <Panel className="flex min-h-0 flex-1 flex-col">
+            <div ref={threadRef} className="scroll-y min-h-0 flex-1 p-2">
               {thread.length === 0 && (
                 <div className="grid h-full place-items-center px-3 text-center text-[11px] font-bold text-white/40">{t("chat.empty")}</div>
               )}
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 {thread.map((m) => (
                   <div
                     key={m.id}
                     className={m.mine
-                      ? "ms-auto max-w-[80%] rounded-xl rounded-br-sm px-2 py-1 text-[11px] font-bold text-white"
-                      : "me-auto max-w-[80%] rounded-xl rounded-bl-sm px-2 py-1 text-[11px] font-bold text-white/90"}
-                    style={{ background: m.mine ? "linear-gradient(180deg,#2563eb,#1d4ed8)" : "rgba(255,255,255,.1)" }}
+                      ? "ms-auto max-w-[80%] rounded-[12px] rounded-br-sm px-2 py-1 text-[11px] font-bold text-white"
+                      : "me-auto max-w-[80%] rounded-[12px] rounded-bl-sm px-2 py-1 text-[11px] font-bold text-white/90"}
+                    style={{
+                      background: m.mine ? "linear-gradient(180deg,#3b82f6,#1d4ed8)" : "linear-gradient(180deg, rgba(38,52,92,.95), rgba(12,18,36,.95))",
+                      border: m.mine ? "1px solid rgba(147,197,253,.45)" : "1px solid rgba(126,164,255,.22)",
+                      boxShadow: m.mine ? "inset 0 1px 0 rgba(255,255,255,.28), 0 6px 14px rgba(2,6,20,.5)" : "inset 0 1px 0 rgba(255,255,255,.12)",
+                    }}
                   >
                     <div style={{ unicodeBidi: "plaintext", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.body}</div>
                     <div className="mt-0.5 text-end text-[8px] font-bold text-white/40">
@@ -488,70 +467,175 @@ export function FriendsScreen({ back }: { back: () => void }) {
                 ))}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 border-t border-white/10 px-2 py-1.5">
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value.slice(0, 300))}
                 onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
                 placeholder={t("chat.placeholder")}
                 maxLength={300}
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-2 py-1.5 text-[12px] font-bold text-white outline-none placeholder:text-white/30"
+                className="min-w-0 flex-1 rounded-[9px] border border-white/15 bg-black/45 px-2 py-1.5 text-[12px] font-bold text-white outline-none placeholder:text-white/30"
               />
-              <Btn variant="green" disabled={!draft.trim() || sending} onClick={() => void send()} className="shrink-0 px-3 py-1.5 text-[11px]">
+              <button
+                type="button"
+                disabled={!draft.trim() || sending}
+                onClick={() => void send()}
+                className="cta-green shrink-0 rounded-[9px] px-3 py-1.5 text-[11px] font-black text-white"
+                style={{ touchAction: "manipulation", opacity: !draft.trim() || sending ? 0.6 : 1 }}
+              >
                 {t("chat.send")}
-              </Btn>
+              </button>
             </div>
-          </div>
-        ) : (
-        <div className="scroll-y min-h-0 flex-1 pe-0.5">
-          <div className="flex flex-col gap-1">
-            {rows.map((r) => (
-              <div key={r.name} className="glass flex items-center gap-2 rounded-xl px-2 py-1.5">
-                <span className="relative">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1e293b] text-[11px] font-black text-white/80">{(r.name || "?").slice(0, 1)}</span>
-                  <span className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border border-black/60" style={{ background: r.online ? "#34d399" : "#64748b" }} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1">
-                    <span className="truncate text-[12px] font-extrabold text-white">{r.name}</span>
-                    {creators.has(r.name.trim().toLowerCase()) && <CreatorBadge />}
-                  </span>
-                  <span className="block truncate text-[9px] font-bold text-white/40">
-                    {inbox[r.name]?.last ? inbox[r.name].last : r.online ? t("friends.online") : t("friends.offline")}
+          </Panel>
+        </div>
+      ) : (
+        <div className="flex h-full gap-2.5">
+          {/* my friends */}
+          <Panel className="flex min-w-0 flex-[1.4] flex-col">
+            <PanelHead
+              icon="users"
+              color="#a78bfa"
+              title={t("friends.title")}
+              right={<span className="pill shrink-0 px-1.5 py-[1px] text-[9px] text-white/70" dir="ltr">{rows.length}</span>}
+            />
+            <div className="relative shrink-0 overflow-hidden">
+              <img src={friendsArt} alt="" draggable={false} className="h-[clamp(54px,15vh,120px)] w-full object-cover" style={{ objectPosition: "50% 34%" }} />
+              <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(6,10,22,.05) 0%, rgba(6,10,22,.35) 55%, rgba(9,14,30,.96) 100%)" }} />
+              {!busy && rows.length === 0 && (
+                <div className="absolute inset-x-0 bottom-1 px-2 text-center">
+                  <div className="font-display text-outline text-[clamp(11px,3.2vh,16px)] text-white">{me ? t("friends.empty") : t("board.offline")}</div>
+                  <div className="mt-0.5 text-[9px] font-bold text-white/60">{t("friends.emptyHint")}</div>
+                </div>
+              )}
+            </div>
+            <div className="scroll-y min-h-0 flex-1 p-1.5">
+              <div className="flex flex-col gap-1.5">
+                {rows.map((r) => (
+                  <div
+                    key={r.name}
+                    className="pn relative flex items-center gap-2 overflow-hidden rounded-[11px] px-2 py-1.5"
+                    style={{ borderColor: r.online ? "rgba(52,211,153,.45)" : "rgba(126,164,255,.22)" }}
+                  >
+                    <span className="relative">
+                      <span
+                        className="grid h-8 w-8 place-items-center rounded-[8px] text-[13px] font-black text-white"
+                        style={{ background: "linear-gradient(180deg, rgba(74,96,160,.95), rgba(14,22,44,.95))", border: "1px solid rgba(126,164,255,.35)" }}
+                      >
+                        {(r.name || "?").slice(0, 1)}
+                      </span>
+                      <span
+                        className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border border-black/60"
+                        style={{ background: r.online ? "#34d399" : "#64748b", boxShadow: r.online ? "0 0 8px #34d399" : undefined }}
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1">
+                        <span className="truncate text-[12px] font-extrabold text-white">{r.name}</span>
+                        {creators.has(r.name.trim().toLowerCase()) && <CreatorBadge compact />}
+                      </span>
+                      <span className="block truncate text-[9px] font-bold text-white/40">
+                        {inbox[r.name]?.last ? inbox[r.name].last : r.online ? t("friends.online") : t("friends.offline")}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openChat(r)}
+                      className="relative grid h-7 w-7 shrink-0 place-items-center rounded-[8px]"
+                      style={{ touchAction: "manipulation", background: "rgba(56,189,248,.16)", border: "1px solid rgba(56,189,248,.5)" }}
+                      aria-label={t("friends.chat")}
+                    >
+                      <Icon name="chat" size={13} color="#bae6fd" />
+                      {inbox[r.name]?.unread ? (
+                        <span className="absolute -end-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-[#ef4444] px-0.5 text-[8px] font-black leading-none text-white">
+                          {inbox[r.name].unread > 9 ? "9+" : inbox[r.name].unread}
+                        </span>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { void removeFriend(r.name).then(load); }}
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px]"
+                      style={{ touchAction: "manipulation", background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.14)" }}
+                      aria-label="remove"
+                    >
+                      <Icon name="cross" size={11} color="rgba(255,255,255,.7)" />
+                    </button>
+                  </div>
+                ))}
+
+                {busy && rows.length === 0 && <div className="h-10 animate-pulse rounded-[11px] bg-white/5" />}
+              </div>
+            </div>
+            <div className="shrink-0 border-t border-white/10 px-2 py-1 text-center text-[9px] font-bold text-white/35">
+              {cloudKnown() && !authUser() ? t("friends.needAccount") : t("friends.hint")}
+            </div>
+          </Panel>
+
+          {/* code + add */}
+          <div className="flex w-[40%] min-w-[168px] max-w-[290px] flex-col gap-2.5">
+            <Panel className="shrink-0">
+              <PanelHead
+                icon="link"
+                color="#22d3ee"
+                title={t("friends.code")}
+                right={<span className="pill shrink-0 px-1.5 py-[1px] text-[8px] text-[#a5f3fc]">ID</span>}
+              />
+              <div className="flex items-center gap-1.5 p-2">
+                <span className="pn relative flex-1 overflow-hidden rounded-[9px] px-2 py-1 text-center">
+                  <span className="font-display text-outline text-[clamp(13px,3.8vh,19px)] tracking-[0.18em] text-[#e0f2fe]" dir="ltr">
+                    {me?.code ?? "— — — — — —"}
                   </span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => openChat(r)}
-                  className="relative grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#38bdf8]/20 ring-1 ring-[#38bdf8]/40"
-                  style={{ touchAction: "manipulation" }}
-                  aria-label={t("friends.chat")}
+                  disabled={!me?.code}
+                  onClick={() => {
+                    if (!me?.code) return;
+                    navigator.clipboard?.writeText(me.code).catch(() => {});
+                    setMsg({ text: t("friends.copied"), ok: true });
+                  }}
+                  className="shrink-0 rounded-[9px] px-2 py-1.5 text-[10px] font-black"
+                  style={{
+                    touchAction: "manipulation",
+                    background: "linear-gradient(180deg,#67e8f9,#0e7490)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 14px rgba(34,211,238,.45)",
+                    color: "#04212b",
+                    opacity: me?.code ? 1 : 0.5,
+                  }}
                 >
-                  <Icon name="chat" size={13} color="#bae6fd" />
-                  {inbox[r.name]?.unread ? (
-                    <span className="absolute -end-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-[#ef4444] px-0.5 text-[8px] font-black leading-none text-white">
-                      {inbox[r.name].unread > 9 ? "9+" : inbox[r.name].unread}
-                    </span>
-                  ) : null}
+                  <span className="flex items-center gap-1"><Icon name="link" size={11} color="#04212b" /> {t("friends.copy")}</span>
                 </button>
-                <Btn variant="dark" onClick={() => { void removeFriend(r.name).then(load); }} className="px-2 py-0.5 text-[10px]">
-                  <Icon name="cross" size={11} color="rgba(255,255,255,.7)" />
-                </Btn>
               </div>
-            ))}
-            {!busy && rows.length === 0 && (
-              <div className="glass-dark rounded-xl px-3 py-5 text-center text-[11px] font-bold text-white/50">
-                {me ? t("friends.empty") : t("board.offline")}
+            </Panel>
+
+            <Panel className="flex min-h-0 flex-1 flex-col">
+              <PanelHead icon="plus" color="#4ade80" title={t("friends.add")} />
+              <div className="flex flex-1 flex-col gap-1.5 p-2">
+                <div className="flex items-center gap-1 rounded-[9px] px-2 py-1.5" style={{ background: "rgba(4,8,18,.7)", border: "1px solid rgba(126,164,255,.28)" }}>
+                  <Icon name="search" size={14} color="rgba(255,255,255,.45)" />
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 8))}
+                    placeholder={t("friends.addHint")}
+                    className="min-w-0 flex-1 bg-transparent text-[12px] font-bold tracking-wider text-white outline-none placeholder:text-white/30"
+                    dir="ltr"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={code.trim().length < 4 || busy}
+                  onClick={add}
+                  className="cta-green w-full rounded-[10px] py-1.5 font-display text-[13px] tracking-wide text-white"
+                  style={{ touchAction: "manipulation", opacity: code.trim().length < 4 || busy ? 0.55 : 1 }}
+                >
+                  {t("friends.add")}
+                </button>
+                {msg && <div className={`text-center text-[10px] font-bold ${msg.ok ? "text-[#86efac]" : "text-[#fca5a5]"}`}>{msg.text}</div>}
               </div>
-            )}
-            {busy && rows.length === 0 && <div className="h-8 animate-pulse rounded-xl bg-white/5" />}
+            </Panel>
           </div>
         </div>
-        )}
-        <div className="shrink-0 text-center text-[9px] font-bold text-white/30">
-          {cloudKnown() && !authUser() ? t("friends.needAccount") : ""}
-        </div>
-      </div>
+      )}
     </ScreenFrame>
   );
 }
@@ -593,66 +677,94 @@ export function AccountScreen({ back }: { back: () => void }) {
 
   return (
     <ScreenFrame title={t("acct.title")} onBack={back}>
-      <div className="mx-auto flex h-full w-full max-w-[520px] flex-col justify-center gap-1.5">
+      <div className="mx-auto flex h-full w-full max-w-[560px] flex-col justify-center gap-2">
         {user ? (
           <>
-            <div className="glass flex items-center gap-2 rounded-xl px-2 py-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#34d399]/25">
-                <Icon name="user" size={18} color="#6ee7b7" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[9px] font-extrabold uppercase tracking-widest text-white/45">{t("acct.signed", { n: "" })}</div>
-                <div className="truncate text-[13px] font-extrabold text-white">{user.email}</div>
+            <Panel>
+              <PanelHead icon="user" color="#4ade80" title={t("acct.title")} right={<span className="pill pill-green shrink-0 px-1.5 py-[1px] text-[8px]">{t("acct.signed", { n: "" })}</span>} />
+              <div className="flex items-center gap-2 p-2">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[9px]" style={{ background: "linear-gradient(180deg,#4ade80,#15803d)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px rgba(52,211,153,.5)" }}>
+                  <Icon name="user" size={19} color="#04220f" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-extrabold text-white" dir="ltr">{user.email}</div>
+                  <div className="flex items-center gap-1 text-[9px] font-bold text-[#a7f3d0]">
+                    <Icon name="check" size={10} stroke={3} color="#6ee7b7" /> {t("acct.syncOn")}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOut();
+                    setUser(null);
+                    sfx.back();
+                  }}
+                  className="pill shrink-0 px-2 py-[3px] text-[10px] text-white/80"
+                  style={{ touchAction: "manipulation" }}
+                >
+                  {t("acct.signout")}
+                </button>
               </div>
-              <Btn
-                variant="dark"
-                onClick={() => {
-                  signOut();
-                  setUser(null);
-                  sfx.back();
-                }}
-                className="px-2 py-0.5 text-[10px]"
-              >
-                {t("acct.signout")}
-              </Btn>
-            </div>
-            <div className="glass-dark flex items-start gap-1.5 rounded-xl px-3 py-2 text-[10px] font-bold text-[#a7f3d0]">
-              <Icon name="check" size={12} stroke={3} color="#6ee7b7" />
-              <span>{t("acct.syncOn")}</span>
-            </div>
+            </Panel>
           </>
         ) : (
           <>
-            <div className="glass rounded-xl px-3 py-2 text-[11px] font-bold text-white/70">{t("acct.syncOff")}</div>
-            <div className="glass flex flex-col gap-1 rounded-xl p-2">
-              <label className="text-[9px] font-extrabold uppercase tracking-widest text-white/45">{t("acct.email")}</label>
-              <input
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                inputMode="email"
-                autoCapitalize="none"
-                className="rounded-lg bg-black/45 px-2 py-1 text-[12px] font-bold text-white outline-none"
-                placeholder="you@mail.com"
-              />
-              <label className="mt-1 text-[9px] font-extrabold uppercase tracking-widest text-white/45">{t("acct.password")}</label>
-              <input
-                value={pass}
-                onChange={(e) => setPass(e.target.value)}
-                type="password"
-                className="rounded-lg bg-black/45 px-2 py-1 text-[12px] font-bold text-white outline-none"
-                placeholder="••••••"
-              />
-              {err && <div className="text-[10px] font-bold text-[#fca5a5]">{err}</div>}
-              {info && <div className="text-[10px] font-bold text-[#86efac]">{info}</div>}
-              <div className="mt-1 flex gap-1.5">
-                <Btn variant="green" disabled={busy} onClick={() => void run("in")} className="flex-1 py-1 text-[12px]">
-                  {busy ? t("acct.busy") : t("acct.signin")}
-                </Btn>
-                <Btn variant="purple" disabled={busy} onClick={() => void run("up")} className="flex-1 py-1 text-[12px]">
-                  {t("acct.signup")}
-                </Btn>
+            <Panel>
+              <PanelHead icon="link" color="#38bdf8" title={t("acct.title")} right={<span className="pill shrink-0 px-1.5 py-[1px] text-[8px] text-white/60">SYNC</span>} />
+              <div className="flex flex-col gap-1.5 p-2">
+                <div className="rounded-[9px] px-2 py-1 text-[10px] font-bold leading-snug text-white/60" style={{ background: "rgba(6,10,22,.5)", border: "1px solid rgba(126,164,255,.16)" }}>
+                  {t("acct.syncOff")}
+                </div>
+                <label className="text-[9px] font-black uppercase tracking-widest text-white/40">{t("acct.email")}</label>
+                <input
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  inputMode="email"
+                  autoCapitalize="none"
+                  dir="ltr"
+                  className="rounded-[9px] px-2 py-1.5 text-[12px] font-bold text-white outline-none"
+                  style={{ background: "rgba(4,8,18,.7)", border: "1px solid rgba(126,164,255,.3)" }}
+                  placeholder="you@mail.com"
+                />
+                <label className="mt-0.5 text-[9px] font-black uppercase tracking-widest text-white/40">{t("acct.password")}</label>
+                <input
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                  type="password"
+                  dir="ltr"
+                  className="rounded-[9px] px-2 py-1.5 text-[12px] font-bold text-white outline-none"
+                  style={{ background: "rgba(4,8,18,.7)", border: "1px solid rgba(126,164,255,.3)" }}
+                  placeholder="••••••"
+                />
+                {err && <div className="text-center text-[10px] font-bold text-[#fca5a5]">{err}</div>}
+                {info && <div className="text-center text-[10px] font-bold text-[#86efac]">{info}</div>}
+                <div className="mt-1 flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run("in")}
+                    className="cta-green flex-1 rounded-[10px] py-1.5 text-[12px] font-black text-white"
+                    style={{ touchAction: "manipulation", opacity: busy ? 0.6 : 1 }}
+                  >
+                    {busy ? t("acct.busy") : t("acct.signin")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run("up")}
+                    className="card-lift flex-1 rounded-[10px] py-1.5 text-[12px] font-black text-white"
+                    style={{
+                      touchAction: "manipulation",
+                      opacity: busy ? 0.6 : 1,
+                      background: "linear-gradient(180deg,#a855f7,#6d28d9)",
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,.5), 0 0 16px rgba(168,85,247,.45)",
+                    }}
+                  >
+                    {t("acct.signup")}
+                  </button>
+                </div>
               </div>
-            </div>
+            </Panel>
           </>
         )}
         <div className="flex items-center justify-center gap-1 text-[9px] font-bold text-white/30">
@@ -662,3 +774,4 @@ export function AccountScreen({ back }: { back: () => void }) {
     </ScreenFrame>
   );
 }
+

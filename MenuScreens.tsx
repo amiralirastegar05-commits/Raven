@@ -12,7 +12,7 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 import showcaseBg from "./assets/showcase-bg.webp";
-import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, RarityTag, ScreenFrame } from "./common";
+import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
@@ -91,10 +91,13 @@ function Seg<T extends string | number>({ value, options, onChange }: { value: T
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2 border border-white/10">
+    <div
+      className="flex items-center justify-between gap-2 rounded-[9px] px-2 py-[6px]"
+      style={{ background: "rgba(6,10,22,.55)", border: "1px solid rgba(126,164,255,.16)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06)" }}
+    >
       <div className="min-w-0">
-        <div className="text-sm font-extrabold leading-tight">{label}</div>
-        {hint && <div className="text-[11px] text-white/50 leading-tight">{hint}</div>}
+        <div className="truncate text-[12px] font-extrabold leading-tight text-white">{label}</div>
+        {hint && <div className="line-clamp-2 text-[9px] leading-tight text-white/45">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -119,6 +122,15 @@ export function sanitizeName(s: string) {
 /* ------------------------------------------------------------------ */
 const NAME_COST = 2000;
 
+function Group({ icon, color, title, children }: { icon: string; color: string; title: string; children: ReactNode }) {
+  return (
+    <Panel className="shrink-0">
+      <PanelHead icon={icon} color={color} title={title} />
+      <div className="flex flex-col gap-1.5 p-2">{children}</div>
+    </Panel>
+  );
+}
+
 export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean; onVolume?: (v: number) => void }) {
   const t = useT();
   const lang = useLang();
@@ -128,48 +140,65 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   const [confirm, setConfirm] = useState(false);
   const [resetS, setResetS] = useState(false);
   const [editLayout, setEditLayout] = useState(false);
-  return (
-    <div className="flex flex-col gap-2">
-      {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
+
+  const renderName = !compact && (
+    <Row label={t("set.username")} hint={save.nameSet ? t("set.nameCostHint", { n: NAME_COST.toLocaleString() }) : t("set.usernameHint")}>
+      <div className="flex items-center gap-1.5">
+        <input
+          value={name}
+          maxLength={16}
+          onChange={(e) => setName(sanitizeName(e.target.value))}
+          className="w-28 rounded-[8px] border border-white/20 bg-black/60 px-2 py-1 text-sm font-extrabold text-white outline-none focus:border-[#ffb12e]"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            const v = name.trim();
+            if (v.length < 3) { sfx.error(); setResetS(false); return; }
+            const changed = v !== save.name;
+            const free = !save.nameSet;
+            if (changed && !free) {
+              if (save.coins < NAME_COST) { sfx.error(); return; }
+              updateSave({ coins: save.coins - NAME_COST, name: v });
+            } else {
+              updateSave({ name: v, nameSet: true });
+            }
+            if (changed) sfx.buy(); else sfx.click();
+          }}
+          className="cta-green shrink-0 rounded-[8px] px-2.5 py-1 text-[11px] font-black text-white"
+          style={{ touchAction: "manipulation" }}
+        >
+          {t("shop.equip")}
+        </button>
+      </div>
+    </Row>
+  );
+
+  const renderLang = (
+    <Row label={t("set.language")} hint={t("set.languageHint")}>
+      <Seg<Lang>
+        value={lang}
+        options={[{ v: "fa", label: t("set.lang.fa") }, { v: "en", label: t("set.lang.en") }]}
+        onChange={(v) => updateSave({ lang: v, langSet: true })}
+      />
+    </Row>
+  );
+
+  const renderAudio = (
+    <>
+      <Row label={t("set.volume")}>
+        <Slider value={s.volume} min={0} max={1} step={0.1} onChange={(v) => { updateSettings({ volume: v }); sfx.setVolume(v); onVolume?.(v); }} />
+      </Row>
       {!compact && (
-        <Row label={t("set.username")} hint={save.nameSet ? t("set.nameCostHint", { n: NAME_COST.toLocaleString() }) : t("set.usernameHint")}>
-          <div className="flex items-center gap-1.5">
-            <input
-              value={name}
-              maxLength={16}
-              onChange={(e) => setName(sanitizeName(e.target.value))}
-              className="w-32 rounded-lg border-2 border-white/20 bg-black/50 px-2 py-1 text-sm font-extrabold text-white outline-none focus:border-[#ffb12e]"
-            />
-            <Btn
-              variant={name.trim().length >= 3 ? "green" : "gray"}
-              silent
-              className="px-2 py-1 text-xs"
-              onClick={() => {
-                const v = name.trim();
-                if (v.length < 3) { sfx.error(); setResetS(false); return; }
-                const changed = v !== save.name;
-                const free = !save.nameSet;
-                if (changed && !free) {
-                  if (save.coins < NAME_COST) { sfx.error(); return; }
-                  updateSave({ coins: save.coins - NAME_COST, name: v });
-                } else {
-                  updateSave({ name: v, nameSet: true });
-                }
-                if (changed) sfx.buy(); else sfx.click();
-              }}
-            >
-              {t("shop.equip")}
-            </Btn>
-          </div>
+        <Row label={t("set.ambient")}>
+          <Toggle on={s.ambient} onChange={(v) => { updateSettings({ ambient: v }); sfx.ambientEnabled = v; }} />
         </Row>
       )}
-      <Row label={t("set.language")} hint={t("set.languageHint")}>
-        <Seg<Lang>
-          value={lang}
-          options={[{ v: "fa", label: t("set.lang.fa") }, { v: "en", label: t("set.lang.en") }]}
-          onChange={(v) => updateSave({ lang: v, langSet: true })}
-        />
-      </Row>
+    </>
+  );
+
+  const renderControls = (
+    <>
       <Row label={t("set.sensitivity")} hint={t("set.sensitivityHint")}>
         <Slider value={s.sensitivity} min={0.3} max={2.5} step={0.1} onChange={(v) => updateSettings({ sensitivity: v })} />
       </Row>
@@ -179,28 +208,35 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       <Row label={t("set.aimToggle")} hint={t("set.aimToggleHint")}>
         <Toggle on={s.aimToggle === true} onChange={(v) => updateSettings({ aimToggle: v })} />
       </Row>
-      <Row label={t("set.volume")}>
-        <Slider value={s.volume} min={0} max={1} step={0.1} onChange={(v) => { updateSettings({ volume: v }); sfx.setVolume(v); onVolume?.(v); }} />
-      </Row>
       {!compact && (
         <>
-          <Row label={t("set.invertY")}>
-            <Toggle on={s.invertY} onChange={(v) => updateSettings({ invertY: v })} />
-          </Row>
           <Row label={t("set.aimAssist")} hint={t("set.aimAssistHint")}>
             <Toggle on={s.aimAssist} onChange={(v) => updateSettings({ aimAssist: v })} />
+          </Row>
+          <Row label={t("set.invertY")}>
+            <Toggle on={s.invertY} onChange={(v) => updateSettings({ invertY: v })} />
           </Row>
           <Row label={t("set.controlSize")} hint={t("set.controlSizeHint")}>
             <Slider value={s.controlScale} min={0.7} max={1.5} step={0.05} onChange={(v) => updateSettings({ controlScale: v })} />
           </Row>
           <Row label={t("set.layout")} hint={t("set.layoutHint")}>
             <div className="flex items-center gap-1.5">
-              <Btn variant="dark" silent onClick={() => { sfx.click(); setEditLayout(true); }} className="px-2.5 py-1 text-xs">
+              <button
+                type="button"
+                onClick={() => { sfx.click(); setEditLayout(true); }}
+                className="pill px-2 py-[3px] text-[10px] text-white"
+                style={{ touchAction: "manipulation" }}
+              >
                 {t("layout.title")}
-              </Btn>
-              <Btn variant="dark" silent onClick={() => { sfx.click(); resetLayout(); }} className="px-2 py-1 text-xs">
+              </button>
+              <button
+                type="button"
+                onClick={() => { sfx.click(); resetLayout(); }}
+                className="pill px-2 py-[3px] text-[10px] text-white/70"
+                style={{ touchAction: "manipulation" }}
+              >
                 {t("layout.reset")}
-              </Btn>
+              </button>
             </div>
           </Row>
           <Row label={t("set.lens")} hint={t("set.lensHint")}>
@@ -211,7 +247,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
                   type="button"
                   onClick={() => { sfx.click(); updateSettings({ lens: l.id }); }}
                   title={lang === "fa" ? l.fa : l.name}
-                  className="h-7 w-7 rounded-full border-2 transition-transform"
+                  className="h-6 w-6 rounded-full border-2 transition-transform"
                   style={{
                     background: l.ink,
                     borderColor: s.lens === l.id ? "#ffb12e" : "rgba(255,255,255,0.25)",
@@ -223,44 +259,79 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
               ))}
             </div>
           </Row>
-          <Row label={t("set.ambient")}>
-            <Toggle on={s.ambient} onChange={(v) => { updateSettings({ ambient: v }); sfx.ambientEnabled = v; }} />
-          </Row>
-          <Row label={t("set.quality")} hint={t("set.qualityHint")}>
-            <Seg<Quality>
-              value={s.quality}
-              options={[{ v: "low", label: t("set.quality.low") }, { v: "medium", label: t("set.quality.med") }, { v: "high", label: t("set.quality.high") }]}
-              onChange={(v) => updateSettings({ quality: v })}
-            />
-          </Row>
-          <Row label={t("set.vivid")} hint={t("set.vividHint")}>
-            <Toggle on={s.vivid !== false} onChange={(v) => updateSettings({ vivid: v })} />
-          </Row>
-          <Row label={t("set.showFps")}>
-            <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
-          </Row>
-          <Row label={t("set.resetSettings")} hint={t("set.resetSettingsHint")}>
-            {resetS ? (
-              <div className="flex gap-1">
-                <Btn variant="red" className="px-3 py-1 text-sm" onClick={() => { resetSettings(); setResetS(false); }}>{t("set.sure")}</Btn>
-                <Btn variant="dark" className="px-3 py-1 text-sm" onClick={() => setResetS(false)}>{t("set.no")}</Btn>
-              </div>
-            ) : (
-              <Btn variant="gray" className="px-3 py-1 text-sm" onClick={() => setResetS(true)}>{t("set.resetBtn")}</Btn>
-            )}
-          </Row>
-          <Row label={t("set.reset")} hint={t("set.resetHint")}>
-            {confirm ? (
-              <div className="flex gap-1">
-                <Btn variant="red" className="px-3 py-1 text-sm" onClick={() => { localStorage.removeItem("blockstrike.save.v1"); location.reload(); }}>{t("set.sure")}</Btn>
-                <Btn variant="dark" className="px-3 py-1 text-sm" onClick={() => setConfirm(false)}>{t("set.no")}</Btn>
-              </div>
-            ) : (
-              <Btn variant="gray" className="px-3 py-1 text-sm" onClick={() => setConfirm(true)}>{t("set.resetBtn")}</Btn>
-            )}
-          </Row>
         </>
       )}
+    </>
+  );
+
+  const renderGraphics = !compact && (
+    <>
+      <Row label={t("set.quality")} hint={t("set.qualityHint")}>
+        <Seg<Quality>
+          value={s.quality}
+          options={[{ v: "low", label: t("set.quality.low") }, { v: "medium", label: t("set.quality.med") }, { v: "high", label: t("set.quality.high") }]}
+          onChange={(v) => updateSettings({ quality: v })}
+        />
+      </Row>
+      <Row label={t("set.vivid")} hint={t("set.vividHint")}>
+        <Toggle on={s.vivid !== false} onChange={(v) => updateSettings({ vivid: v })} />
+      </Row>
+      <Row label={t("set.showFps")}>
+        <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
+      </Row>
+    </>
+  );
+
+  const renderReset = !compact && (
+    <>
+      <Row label={t("set.resetSettings")} hint={t("set.resetSettingsHint")}>
+        {resetS ? (
+          <div className="flex gap-1">
+            <button type="button" onClick={() => { resetSettings(); setResetS(false); }} className="rounded-[8px] bg-gradient-to-b from-[#ff5a5a] to-[#dc2626] px-2.5 py-1 text-[11px] font-black text-white">{t("set.sure")}</button>
+            <button type="button" onClick={() => setResetS(false)} className="pill px-2.5 py-1 text-[11px] text-white">{t("set.no")}</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setResetS(true)} className="pill px-2.5 py-1 text-[11px] text-white/75">{t("set.resetBtn")}</button>
+        )}
+      </Row>
+      <Row label={t("set.reset")} hint={t("set.resetHint")}>
+        {confirm ? (
+          <div className="flex gap-1">
+            <button type="button" onClick={() => { localStorage.removeItem("blockstrike.save.v1"); location.reload(); }} className="rounded-[8px] bg-gradient-to-b from-[#ff5a5a] to-[#dc2626] px-2.5 py-1 text-[11px] font-black text-white">{t("set.sure")}</button>
+            <button type="button" onClick={() => setConfirm(false)} className="pill px-2.5 py-1 text-[11px] text-white">{t("set.no")}</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirm(true)} className="pill px-2.5 py-1 text-[11px] text-white/75">{t("set.resetBtn")}</button>
+        )}
+      </Row>
+    </>
+  );
+
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        {renderLang}
+        {renderAudio}
+        {renderControls}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid items-start gap-2.5 sm:grid-cols-2">
+      {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
+      <div className="flex flex-col gap-2.5">
+        <Group icon="user" color="#38bdf8" title={t("set.grpAccount")}>
+          {renderName}
+          {renderLang}
+        </Group>
+        <Group icon="sound" color="#22d3ee" title={t("set.grpAudio")}>{renderAudio}</Group>
+        <Group icon="chart" color="#4ade80" title={t("set.grpGraphics")}>{renderGraphics}</Group>
+      </div>
+      <div className="flex flex-col gap-2.5">
+        <Group icon="target" color="#a78bfa" title={t("set.grpControls")}>{renderControls}</Group>
+        <Group icon="warn" color="#fb7185" title={t("set.grpReset")}>{renderReset}</Group>
+      </div>
     </div>
   );
 }
@@ -269,8 +340,8 @@ export function SettingsScreen({ back }: { back: () => void }) {
   const t = useT();
   return (
     <ScreenFrame title={t("nav.settings")} onBack={back}>
-      <div className="scroll-y h-full pr-1">
-        <div className="mx-auto max-w-[640px] pb-4">
+      <div className="scroll-y h-full pe-1">
+        <div className="mx-auto w-full max-w-[900px] pb-4">
           <SettingsPanel />
         </div>
       </div>
@@ -2156,50 +2227,70 @@ export function ProfileScreen({ back }: { back: () => void }) {
   return (
     <ScreenFrame title={t("prof.title")} onBack={back}>
       <div className="scroll-y flex h-full flex-col gap-2 pe-0.5">
-        <div className="flex items-center gap-3 rounded-2xl border-2 border-white/12 bg-white/5 p-2.5">
-          <Avatar skinId={skin.id} size={58} ring={RARITY_COLOR[skin.rarity]} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="font-display truncate text-lg leading-tight">{save.name}</span>
-              {myCreator && <CreatorBadge />}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded bg-[#ffb12e] px-1.5 text-[11px] font-black text-[#3a1d00]">{t("menu.level")} {lv.level}</span>
-              <span className="relative h-2 w-24 overflow-hidden rounded-full bg-white/15">
-                <span className="absolute inset-y-0 left-0 rounded-full bg-[#38bdf8]" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%` }} />
-              </span>
-              <span className="text-[10px] font-bold text-white/50">{Math.round(lv.cur)}/{Math.round(lv.need)}</span>
-            </div>
-            <div className="mt-0.5 text-[11px] font-bold text-white/55">
-              {lang === "fa" ? skin.fa ?? skin.name : skin.name} · {skin.rarity}
+        {/* hero banner */}
+        <Panel className="shrink-0">
+          <div className="relative">
+            <img src={showcaseBg} alt="" draggable={false} className="h-[clamp(58px,16vh,104px)] w-full object-cover" style={{ objectPosition: "50% 38%" }} />
+            <span className="absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(6,10,22,.15) 0%, rgba(8,13,28,.75) 62%, rgba(7,11,22,.95) 100%)" }} />
+            <div className="absolute inset-0 flex items-center gap-2 px-2.5">
+              <div className="min-w-0 flex-1 text-end">
+                <div className="flex items-center justify-end gap-1.5">
+                  <span className="font-display text-outline truncate text-[clamp(14px,4.4vh,23px)]">{save.name}</span>
+                  {myCreator && <CreatorBadge />}
+                </div>
+                <div className="mt-1 flex items-center justify-end gap-1.5">
+                  <span className="text-[9px] font-bold text-white/55" dir="ltr">{Math.round(lv.cur)}/{Math.round(lv.need)}</span>
+                  <span className="w-[42%] max-w-[190px]"><Meter value={lv.cur / lv.need} color="#22d3ee" height={8} /></span>
+                  <span className="pill pill-gold px-1.5 py-[1px] text-[10px]">{t("menu.level")} {lv.level}</span>
+                </div>
+                <div className="mt-1 text-[10px] font-bold text-white/55">
+                  {lang === "fa" ? skin.fa ?? skin.name : skin.name} · {skin.rarity}
+                </div>
+              </div>
+              <Avatar skinId={skin.id} size={52} ring={RARITY_COLOR[skin.rarity]} className="rounded-[10px]" />
             </div>
           </div>
-        </div>
+        </Panel>
 
         <div className="grid grid-cols-4 gap-1.5">
-          {cards.map(([label, value, icon]) => (
-            <div key={label} className="rounded-xl border border-white/10 bg-black/35 px-1 py-1.5 text-center">
-              <div className="flex justify-center text-white/70"><Icon name={icon} size={15} /></div>
-              <div className="font-display mt-0.5 text-[15px] leading-none">{value}</div>
-              <div className="mt-0.5 truncate text-[8px] font-extrabold uppercase tracking-wider text-white/45">{label}</div>
-            </div>
+          {cards.map(([label, value, icon], i) => (
+            <StatTile
+              key={label}
+              icon={icon}
+              color={["#22d3ee", "#38bdf8", "#a78bfa", "#fbbf24"][i % 4]}
+              value={value}
+              label={label}
+            />
           ))}
         </div>
 
-        <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/45">{t("prof.records")}</div>
+        <div className="mt-0.5 flex items-center gap-2">
+          <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#c4b5fd,#7c3aed)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 10px rgba(139,92,246,.5)" }}>
+            <Icon name="medal" size={11} color="#f5f3ff" />
+          </span>
+          <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ddd6fe]">{t("prof.records")}</span>
+          <span className="section-rule flex-1" />
+        </div>
+
         <div className="grid grid-cols-2 gap-1.5">
           {MODES.map((m) => {
             const rec = save.records?.[m.id];
             const lower = m.id === "speed";
+            const on = rec !== undefined;
             return (
               <div
                 key={m.id}
-                className="flex items-center gap-1.5 rounded-xl border px-2 py-1"
-                style={{ borderColor: rec !== undefined ? `${m.color}66` : "rgba(255,255,255,0.1)", background: rec !== undefined ? `${m.color}14` : "rgba(0,0,0,0.25)" }}
+                className="pn relative flex items-center gap-1.5 overflow-hidden rounded-[10px] px-2 py-1"
+                style={{
+                  borderColor: on ? `${m.color}88` : "rgba(126,164,255,.18)",
+                  background: on ? `linear-gradient(90deg, ${m.color}22, rgba(8,13,28,.94) 70%)` : undefined,
+                }}
               >
-                <Icon name={m.icon} size={14} color={m.color} />
-                <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-white/80">{lang === "fa" ? m.fa : m.name}</span>
-                <span className="font-display text-[13px]" style={{ color: rec !== undefined ? m.color : "rgba(255,255,255,0.35)" }}>
+                <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: `${m.color}2e`, border: `1px solid ${m.color}88` }}>
+                  <Icon name={m.icon} size={10} color={m.color} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[10px] font-extrabold text-white/80">{lang === "fa" ? m.fa : m.name}</span>
+                <span className="font-display shrink-0 text-[13px]" style={{ color: on ? m.color : "rgba(255,255,255,0.3)" }}>
                   {rec === undefined ? "—" : m.id === "speed" ? `${rec}s` : m.id === "br" ? (rec ? <Icon name="crown" size={13} fill color={m.color} /> : "—") : rec}
                 </span>
                 {lower && <span className="text-[8px] font-black text-white/35">s</span>}
@@ -2212,3 +2303,4 @@ export function ProfileScreen({ back }: { back: () => void }) {
     </ScreenFrame>
   );
 }
+

@@ -1,7 +1,8 @@
 import { Icon } from "./icons";
 import { useEffect, useState } from "react";
 import { sfx } from "./audio";
-import { Btn, IconCheck } from "./common";
+import showcaseBg from "./assets/showcase-bg.webp";
+import { Coin, IconCheck } from "./common";
 import { useLang } from "./i18n";
 import { updateSave, useSave } from "./storage";
 
@@ -93,27 +94,39 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="absolute inset-0 z-[95] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm anim-fade">
-      <div className="anim-pop relative w-[min(470px,94vw)] rounded-2xl border-2 border-[#38bdf8] bg-[#0b1224] p-3 shadow-2xl">
+    <div className="absolute inset-0 z-[95] flex items-center justify-center p-3 anim-fade" style={{ background: "rgba(3,6,14,.82)" }}>
+      <img src={showcaseBg} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40" />
+      <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(60,30,120,.35), rgba(3,6,14,.9) 72%)" }} />
+
+      <div className="pn pn-edge anim-pop relative w-[min(500px,96vw)] overflow-hidden rounded-[16px]">
         {flash && (
           <div className="anim-pop pointer-events-none absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-[#facc15] px-4 py-1 text-lg font-black text-black shadow-lg">
             <span className="flex items-center justify-center gap-1"><Icon name="coin" size={16} color="#000" /> {flash}</span>
           </div>
         )}
 
-        <div className="mb-1 flex items-center justify-between">
-          <div className="font-display text-xl text-[#7dd3fc]"><span className="flex items-center gap-1.5"><Icon name="sound" size={17} color="#7dd3fc" /> {fa ? "کانال‌های سازنده" : "CREATOR CHANNELS"}</span></div>
-          <Btn variant="dark" silent className="px-2 py-0.5 text-xs" onClick={onClose}>
-            <Icon name="cross" size={14} stroke={2.6} />
-          </Btn>
-        </div>
-        <div className="mb-2 text-[12px] font-bold leading-snug text-white/60">
-          {fa
-            ? `عضو کانال‌های سازنده شو و جایزه سکه بگیر — هر کانال ${n(CHANNEL_REWARD)} سکه + ${n(BONUS_REWARD)} سکه جایزه عضویت در هر دو.`
-            : `Join the creator channels and earn coins — ${n(CHANNEL_REWARD)} per channel + ${n(BONUS_REWARD)} bonus for both.`}
+        <div className="pn-head flex items-center gap-2 px-2.5 py-[7px]">
+          <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: "linear-gradient(180deg,#67e8f9,#0e7490)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(34,211,238,.55)" }}>
+            <Icon name="sound" size={12} color="#04212b" />
+          </span>
+          <span className="font-display truncate text-[15px] text-white">{fa ? "کانال‌های سازنده" : "CREATOR CHANNELS"}</span>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="pn pn-edge grid h-6 w-6 shrink-0 place-items-center rounded-[7px]"
+            style={{ touchAction: "manipulation" }}
+            aria-label="close"
+          >
+            <Icon name="cross" size={13} stroke={2.6} color="#cfe0ff" />
+          </button>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="px-2.5 pt-2 text-center text-[11px] font-bold leading-snug text-white/60">
+          {fa ? "عضو کانال‌های سازنده شو و سکه جایزه بگیر" : "Join the creator channels and earn coins"}
+        </div>
+
+        <div className="flex flex-col gap-2 p-2.5">
           {CREATOR_CHANNELS.map((c) => {
             const done = !!claimed[c.id];
             const openedAt = opened[c.id] || 0;
@@ -122,90 +135,115 @@ export default function CreatorsModal({ onClose }: { onClose: () => void }) {
             return (
               <div
                 key={c.id}
-                className="rounded-xl border-2 bg-white/5 p-2"
-                style={{ borderColor: c.color + "88", boxShadow: `0 0 18px ${c.color}22` }}
+                className="pn relative overflow-hidden rounded-[12px] p-2"
+                style={{ borderColor: `${c.color}88`, boxShadow: `inset 0 1px 0 rgba(255,255,255,.14), 0 0 20px ${c.color}22` }}
               >
                 <div className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl" style={{ background: c.color + "22" }}>
-                    <Icon name={c.icon} size={18} color={c.color} />
+                  <span
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px]"
+                    style={{ background: `${c.color}24`, border: `1.5px solid ${c.color}88`, boxShadow: `0 0 12px ${c.color}44` }}
+                  >
+                    <Icon name={c.icon} size={16} color={c.color} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-extrabold text-white">{fa ? c.fa : c.name}</div>
-                    <div className="truncate text-[11px] font-bold text-white/50" dir="ltr">
+                    <div className="truncate text-[13px] font-extrabold text-white">{fa ? c.fa : c.name}</div>
+                    <div className="truncate text-[10px] font-bold text-white/45" dir="ltr">
                       eitaa.com/{c.handle.replace("@", "")}
                     </div>
                   </div>
-                  <div
-                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black"
-                    style={{ background: "#facc1522", color: "#facc15" }}
-                  >
-                    <span className="flex items-center gap-0.5"><Icon name="coin" size={11} /> {n(CHANNEL_REWARD)}</span>
-                  </div>
+                  <span className="pill pill-gold shrink-0 px-1.5 py-[2px] text-[10px]">
+                    <Coin size={10} /> {n(CHANNEL_REWARD)}
+                  </span>
                 </div>
 
                 <div className="mt-1.5 flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => openChannel(c)}
-                    className="btn-3d flex flex-1 items-center justify-center gap-1 rounded-lg border-2 px-2 py-1.5 text-[12px] font-extrabold"
-                    style={{ borderColor: c.color, color: c.color, touchAction: "manipulation" }}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-black"
+                    style={{
+                      touchAction: "manipulation",
+                      background: `linear-gradient(180deg, ${c.color}, ${c.color}bb)`,
+                      color: "#08101f",
+                      boxShadow: `inset 0 1px 0 rgba(255,255,255,.55), 0 0 16px ${c.color}55`,
+                    }}
                   >
-                    {fa ? "ورود به کانال" : "Open channel"} <ExternalIcon size={13} />
+                    {fa ? "ورود به کانال" : "Open channel"} <ExternalIcon size={12} />
                   </button>
 
                   {done ? (
-                    <div className="flex flex-1 items-center justify-center gap-1 rounded-lg border-2 border-[#22c55e]/60 bg-[#22c55e]/15 px-2 py-1.5 text-[12px] font-extrabold text-[#86efac]">
-                      <IconCheck size={14} /> {fa ? "دریافت شد" : "Claimed"}
+                    <div className="pill pill-green flex flex-1 items-center justify-center gap-1 py-1.5 text-[11px]">
+                      <IconCheck size={13} /> {fa ? "دریافت شد" : "Claimed"}
                     </div>
                   ) : (
                     <button
                       type="button"
                       disabled={!ready}
                       onClick={() => pay(c.id, CHANNEL_REWARD)}
-                      className="btn-3d flex flex-1 items-center justify-center gap-1 rounded-lg border-2 px-2 py-1.5 text-[12px] font-extrabold disabled:opacity-40"
-                      style={{ borderColor: "#facc15", color: "#fde68a", background: ready ? "#facc1522" : "transparent", touchAction: "manipulation" }}
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-black ${ready ? "cta-green text-white" : "pill"}`}
+                      style={{ touchAction: "manipulation", opacity: ready ? 1 : 0.55, color: ready ? undefined : "rgba(255,255,255,.55)" }}
                     >
-                      {openedAt > 0 && !ready
-                        ? `${Math.ceil(waitLeft / 1000)}s`
-                        : (
-                          <span className="flex items-center gap-1">
-                            <Icon name="gift" size={13} /> {fa ? "دریافت جایزه" : "Claim reward"}
-                          </span>
-                        )}
+                      {openedAt > 0 && !ready ? (
+                        `${Math.ceil(waitLeft / 1000)}s`
+                      ) : (
+                        <span className="flex items-center gap-1">
+                          <Icon name="gift" size={12} color={ready ? "#fff" : "rgba(255,255,255,.55)"} /> {fa ? "دریافت جایزه" : "Claim reward"}
+                        </span>
+                      )}
                     </button>
                   )}
                 </div>
               </div>
             );
           })}
-        </div>
 
-        <div className="mt-2 flex items-center gap-2 rounded-xl border-2 border-dashed border-[#facc15]/50 bg-[#facc15]/5 p-2">
-          <Icon name="trophy" size={20} color="#facc15" />
-          <div className="min-w-0 flex-1 text-[12px] font-extrabold leading-tight text-white/80">
-            {fa ? "جایزه عضویت در هر دو کانال" : "Bonus for joining both"}
-            <span className="ms-1 flex items-center gap-0.5 text-[#facc15]">+{n(BONUS_REWARD)} <Icon name="coin" size={11} /></span>
-          </div>
-          {claimed.both ? (
-            <div className="flex items-center gap-1 rounded-lg border-2 border-[#22c55e]/60 px-2 py-1 text-[12px] font-extrabold text-[#86efac]">
-              <IconCheck size={14} /> {fa ? "دریافت شد" : "Claimed"}
+          {/* both-channels bonus */}
+          <div
+            className="relative flex items-center gap-2 overflow-hidden rounded-[12px] p-2"
+            style={{
+              border: "1.5px solid rgba(245,179,1,.75)",
+              background: "linear-gradient(100deg, rgba(90,56,4,.9), rgba(30,18,4,.95) 62%, rgba(80,50,4,.9))",
+              boxShadow: "inset 0 1px 0 rgba(255,235,170,.35), 0 0 22px rgba(251,191,36,.25)",
+            }}
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px]" style={{ background: "linear-gradient(180deg,#ffd766,#b96a04)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.65), 0 0 16px rgba(245,179,1,.5)" }}>
+              <Icon name="trophy" size={17} color="#4a2500" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12px] font-extrabold text-[#ffe9a8]">
+                {fa ? "جایزه عضویت در هر دو کانال" : "Bonus for joining both"}
+              </div>
+              <div className="flex items-center gap-1 text-[12px] font-black text-[#ffd34d]" dir="ltr">
+                +{n(BONUS_REWARD)} <Coin size={12} />
+              </div>
             </div>
-          ) : (
-            <Btn
-              variant="orange"
-              silent
-              className="px-2 py-1 text-[12px] disabled:opacity-40"
-              onClick={() => bothClaimed && pay("both", BONUS_REWARD)}
-            >
-              {bothClaimed ? (fa ? "دریافت جایزه" : "Claim bonus") : fa ? "هر دو کانال" : "Both channels"}
-            </Btn>
-          )}
-        </div>
+            {claimed.both ? (
+              <div className="pill pill-green shrink-0 px-2 py-1 text-[11px]">
+                <IconCheck size={13} /> {fa ? "دریافت شد" : "Claimed"}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => bothClaimed && pay("both", BONUS_REWARD)}
+                className="card-lift shrink-0 rounded-[9px] px-2.5 py-1.5 text-[11px] font-black"
+                style={{
+                  touchAction: "manipulation",
+                  background: bothClaimed ? "linear-gradient(180deg,#ffd766,#f0a71b 58%,#b96a04)" : "rgba(0,0,0,.35)",
+                  color: bothClaimed ? "#40230a" : "rgba(255,255,255,.45)",
+                  boxShadow: bothClaimed ? "inset 0 1px 0 rgba(255,255,255,.75), 0 0 16px rgba(245,179,1,.5)" : "inset 0 1px 0 rgba(255,255,255,.1)",
+                }}
+              >
+                {bothClaimed ? (fa ? "دریافت جایزه" : "Claim bonus") : fa ? "هر دو کانال" : "Both channels"}
+              </button>
+            )}
+          </div>
 
-        <div className="mt-2 text-center text-[10px] font-bold text-white/35">
-          {fa ? "هر جایزه فقط یک بار قابل دریافت است" : "Each reward can be claimed once"}
+          <div className="text-center text-[9px] font-bold text-white/35">
+            {fa ? "هر جایزه فقط یک بار قابل دریافت است" : "Each reward can be claimed once"}
+          </div>
         </div>
       </div>
     </div>
   );
 }
+

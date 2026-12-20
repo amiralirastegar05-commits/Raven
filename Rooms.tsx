@@ -144,22 +144,26 @@ export function InviteSheet({
   };
 
   return (
-    <div className="absolute inset-0 z-[95] grid place-items-center bg-black/70 p-3 backdrop-blur-sm" onClick={onClose}>
+    <div className="absolute inset-0 z-[95] grid place-items-center p-3 anim-fade" style={{ background: "rgba(3,6,14,.8)" }} onClick={onClose}>
       <div
-        className="glass flex max-h-[86%] w-[min(94%,460px)] flex-col gap-2 rounded-2xl p-2.5"
+        className="pn pn-edge anim-pop flex max-h-[86%] w-[min(94%,460px)] flex-col gap-2 overflow-hidden rounded-[14px]"
         onClick={(e) => e.stopPropagation()}
-        style={{ borderColor: "#22d3ee88" }}
+        style={{ borderColor: "rgba(34,211,238,.55)" }}
       >
-        <div className="flex items-center gap-2">
-          <Icon name="friends" size={16} color="#67e8f9" />
-          <span className="flex-1 text-[13px] font-black text-white">{fa ? "دعوت دوستان به روم" : "Invite friends"}</span>
-          <span className="font-display rounded-lg bg-black/50 px-2 py-0.5 text-[12px] tracking-[0.25em] text-[#ffe9a0]">{code}</span>
-          <button type="button" onClick={onClose} className="grid h-7 w-7 place-items-center rounded-lg bg-white/10 text-white/70" style={{ touchAction: "manipulation" }}>
-            <Icon name="cross" size={13} color="#e5e7eb" stroke={2.6} />
+        <div className="pn-head flex items-center gap-2 px-2.5 py-[7px]">
+          <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: "linear-gradient(180deg,#67e8f9,#0e7490)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(34,211,238,.55)" }}>
+            <Icon name="friends" size={12} color="#04212b" />
+          </span>
+          <span className="flex-1 truncate text-[13px] font-black text-white">{fa ? "دعوت دوستان به روم" : "Invite friends"}</span>
+          <span className="pill shrink-0 px-1.5 py-[1px] font-display text-[10px] tracking-[0.22em] text-[#ffe9a0]" dir="ltr">{code}</span>
+          <button type="button" onClick={onClose} className="pn pn-edge grid h-6 w-6 shrink-0 place-items-center rounded-[7px]" style={{ touchAction: "manipulation" }} aria-label="close">
+            <Icon name="cross" size={12} stroke={2.6} color="#cfe0ff" />
           </button>
         </div>
 
-        <div className="scroll-y min-h-0 flex-1 space-y-1 overflow-y-auto">
+
+
+        <div className="scroll-y min-h-0 flex-1 space-y-1 overflow-y-auto px-2">
           {rows === null && <div className="py-4 text-center text-[11px] font-bold text-white/45">{fa ? "در حال گرفتن دوستان…" : "loading friends…"}</div>}
           {rows !== null && rows.length === 0 && (
             <div className="py-4 text-center text-[11px] font-bold text-white/45">
@@ -169,7 +173,7 @@ export function InviteSheet({
           {(rows ?? []).map((f) => {
             const st = sent[f.name];
             return (
-              <div key={f.name} className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-1.5 py-1">
+              <div key={f.name} className="pn flex items-center gap-2 rounded-[10px] px-1.5 py-1" style={{ borderColor: f.online ? "rgba(52,211,153,.4)" : "rgba(126,164,255,.22)" }}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: f.online ? "#4ade80" : "#64748b" }} />
                 <Avatar skinId={getSkin((f.avatar as string) || "rookie").id} size={26} />
                 <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-white">{f.name}</span>
@@ -191,7 +195,7 @@ export function InviteSheet({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 px-2 pb-2">
           <Btn variant="dark" className="flex-1 py-1.5 text-[11px]" onClick={sendAll}>
             {fa ? "همه‌ی آنلاین‌ها" : "everyone online"}
           </Btn>

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import showcaseBg from "./assets/showcase-bg.webp";
+import ravenLogo from "./assets/raven-logo.webp";
+import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { faceURL, getSkin, RARITY_COLOR, type Rarity } from "./skins";
 import { useSave } from "./storage";
@@ -207,7 +209,9 @@ export function ScreenFrame({ title, onBack, children, right }: { title: string;
           <h1 className="font-display text-outline truncate" style={{ fontSize: "clamp(17px,5.6vh,30px)" }}>{title}</h1>
           <span className="pointer-events-none absolute inset-x-2 bottom-[2px] h-[1px]" style={{ background: "linear-gradient(90deg,transparent,rgba(255,226,160,.75),transparent)" }} />
         </div>
-        <span className="flex-1" />
+        <span className="flex min-w-0 flex-1 justify-center px-1">
+          <img src={ravenLogo} alt="RAVEN" draggable={false} className="h-[clamp(12px,3.6vh,24px)] w-auto max-w-full object-contain opacity-70" style={{ filter: "drop-shadow(0 0 10px rgba(139,92,246,.6))" }} />
+        </span>
         <div className="flex shrink-0 items-center gap-1.5">
           {right}
           <CoinChip />
@@ -220,6 +224,111 @@ export function ScreenFrame({ title, onBack, children, right }: { title: string;
         {children}
       </div>
     </div>
+  );
+}
+
+
+/* ------------------------------------------------------------------ */
+/* premium building blocks shared by every screen                      */
+/* ------------------------------------------------------------------ */
+export function Panel({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  return (
+    <div className={`pn pn-edge relative overflow-hidden rounded-[13px] ${className}`} style={style}>
+      {children}
+    </div>
+  );
+}
+
+export function PanelHead({ icon, color = "#9fc0ff", title, right }: { icon: string; color?: string; title: string; right?: ReactNode }) {
+  return (
+    <div className="pn-head flex shrink-0 items-center gap-1.5 px-2 py-[5px]">
+      <span
+        className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]"
+        style={{ background: `linear-gradient(180deg, ${color}, ${color}aa)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px ${color}66` }}
+      >
+        <Icon name={icon} size={11} color="#08101f" />
+      </span>
+      <span className="truncate text-[11px] font-black tracking-wide text-white/85">{title}</span>
+      <span className="flex-1" />
+      {right}
+    </div>
+  );
+}
+
+/** wide segmented tabs — the selected one turns gold like the reference */
+export function TabStrip<T extends string>({
+  value, options, onChange,
+}: { value: T; options: { v: T; label: string; icon?: string; color?: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0,1fr))` }}>
+      {options.map((o) => {
+        const on = o.v === value;
+        return (
+          <button
+            key={o.v}
+            type="button"
+            onClick={() => { sfx.click(); onChange(o.v); }}
+            className={`card-lift flex items-center justify-center gap-1 rounded-[9px] border px-2 py-[5px] text-[11px] font-black ${on ? "pill-on border-transparent" : "border-white/15"}`}
+            style={{
+              touchAction: "manipulation",
+              background: on ? undefined : "linear-gradient(180deg, rgba(26,36,72,.92), rgba(8,12,26,.94))",
+              color: on ? "#40230a" : "rgba(255,255,255,.7)",
+              boxShadow: on ? undefined : "inset 0 1px 0 rgba(255,255,255,.1)",
+            }}
+          >
+            {o.icon && <Icon name={o.icon} size={12} color={on ? "#40230a" : o.color ?? "#9fc0ff"} />}
+            <span className="truncate">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** glowing progress rail */
+export function Meter({ value, color = "#38bdf8", height = 7, className = "" }: { value: number; color?: string; height?: number; className?: string }) {
+  const pct = Math.max(0, Math.min(100, value * 100));
+  return (
+    <span
+      className={`relative block w-full overflow-hidden rounded-full ${className}`}
+      style={{ height, background: "rgba(3,8,20,.92)", boxShadow: "inset 0 1px 3px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06)" }}
+    >
+      <span
+        className="absolute inset-y-0 start-0 rounded-full transition-[width] duration-500"
+        style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${color}cc, ${color})`, boxShadow: `0 0 10px ${color}bb` }}
+      />
+      <span className="pointer-events-none absolute inset-0 rounded-full" style={{ background: "linear-gradient(180deg, rgba(255,255,255,.28), transparent 55%)" }} />
+    </span>
+  );
+}
+
+/** square stat tile used on the profile screen */
+export function StatTile({ icon, color, value, label }: { icon: string; color: string; value: string | number; label: string }) {
+  return (
+    <div className="pn relative flex flex-col items-center justify-center gap-[2px] rounded-[11px] px-1 py-[6px]">
+      <Icon name={icon} size={14} color={color} />
+      <span className="font-display text-[15px] leading-none text-white">{value}</span>
+      <span className="w-full truncate text-center text-[9px] font-bold text-white/50">{label}</span>
+    </div>
+  );
+}
+
+/** rank medal for the leaderboard rows */
+export function RankPlate({ rank }: { rank: number }) {
+  const medal = rank <= 3 ? ["#ffd34d", "#d7dee8", "#e08a4b"][rank - 1] : null;
+  return (
+    <span
+      className="grid h-[26px] w-[24px] shrink-0 place-items-center"
+      style={{
+        clipPath: "polygon(50% 0%, 100% 16%, 100% 60%, 50% 100%, 0% 60%, 0% 16%)",
+        background: medal ? `linear-gradient(180deg, ${medal}, ${medal}88)` : "linear-gradient(180deg, rgba(120,145,200,.4), rgba(60,75,110,.5))",
+        boxShadow: medal ? `0 0 12px ${medal}88` : undefined,
+      }}
+    >
+      <span className="font-display text-[12px] leading-none" style={{ color: medal ? "#3a2400" : "rgba(255,255,255,.8)", textShadow: medal ? "0 1px 0 rgba(255,255,255,.6)" : undefined }}>
+        {rank}
+      </span>
+    </span>
   );
 }
 

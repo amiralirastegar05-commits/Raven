@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Btn, IconCheck, IconPlay, ScreenFrame } from "./common";
+import showcaseBg from "./assets/showcase-bg.webp";
+import { Avatar, Btn, IconCheck, IconPlay, Panel, ScreenFrame } from "./common";
 import { getMap, isRandomMap, pickMapId } from "./maps";
 import { Icon } from "./icons";
 import { getSkin, RARITY_COLOR } from "./skins";
@@ -41,15 +42,24 @@ const CodeBox = ({ code, label, copyText }: { code: string; label: string; copyT
 
 const PlayerRow = ({ name, skin, tag }: { name: string; skin: string; tag?: string }) => {
   const creators = useCreatorSet();
+  const def = getSkin(skin);
+  const accent = def.theme?.[0] ?? "#38bdf8";
   return (
-  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-1">
-    <Avatar skinId={skin} size={30} ring={RARITY_COLOR[getSkin(skin).rarity]} />
-    <span className="flex min-w-0 flex-1 items-center gap-1">
-      <span className="truncate text-sm font-extrabold">{name}</span>
-      {creators.has((name || "").trim().toLowerCase()) && <CreatorBadge />}
-    </span>
-    {tag && <span className="rounded bg-[#ffb12e] px-1.5 text-[10px] font-black text-[#3a1d00]">{tag}</span>}
-  </div>
+    <div
+      className="relative flex items-center gap-2 overflow-hidden rounded-[11px] px-2 py-1.5"
+      style={{
+        border: `1.5px solid ${accent}66`,
+        background: `linear-gradient(90deg, ${accent}22, rgba(8,13,28,.94) 66%)`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,.12), 0 0 16px ${accent}22`,
+      }}
+    >
+      <Avatar skinId={skin} size={30} ring={RARITY_COLOR[def.rarity]} className="rounded-[7px]" />
+      <span className="flex min-w-0 flex-1 items-center gap-1">
+        <span className="truncate text-sm font-extrabold text-white">{name}</span>
+        {creators.has((name || "").trim().toLowerCase()) && <CreatorBadge compact />}
+      </span>
+      {tag && <span className="pill pill-gold shrink-0 px-1.5 py-[1px] text-[9px]">{tag}</span>}
+    </div>
   );
 };
 
@@ -187,70 +197,151 @@ export default function OnlineScreen({
         </div>
 
         {!net || net.phase === "idle" || net.phase === "closed" || net.phase === "error" ? (
-          <div className="flex min-h-0 flex-1 flex-col justify-center gap-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
             {errText && (
-              <div className="rounded-xl border-2 border-red-500/60 bg-red-500/15 px-3 py-2 text-center text-sm font-bold text-red-200">
+              <div className="pill mx-auto px-3 py-1 text-[11px] text-[#fecaca]" style={{ borderColor: "rgba(248,113,113,.7)", background: "rgba(80,16,20,.85)" }}>
                 {errText}
               </div>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={startHosting}
-                disabled={busy}
-                className="btn-3d font-display flex flex-col items-center gap-1 rounded-2xl border-b-[5px] border-[#0f6b2f] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-3 py-3 text-outline"
-                style={{ touchAction: "manipulation" }}
-              >
-                <span style={{ fontSize: "clamp(17px,5vh,24px)" }}>{t("net.create")}</span>
-                <span className="text-[11px] font-bold text-white/80">{t("net.host")}</span>
-              </button>
-              <div className="rounded-2xl border-2 border-white/15 bg-white/5 p-2">
-                <div className="mb-1 text-center text-[11px] font-extrabold uppercase tracking-widest text-white/55">{t("net.join")}</div>
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))}
-                  placeholder={t("net.enterCode")}
-                  dir="ltr"
-                  className="font-display w-full rounded-xl border-2 border-white/20 bg-black/50 px-2 py-1.5 text-center tracking-[0.35em] text-white outline-none focus:border-[#ffb12e]"
-                  style={{ fontSize: "clamp(15px,4.6vh,20px)" }}
-                />
-                <Btn variant="blue" className="mt-1.5 w-full py-1.5 text-lg" disabled={busy || code.trim().length < 4} onClick={doJoin}>
-                  {busy ? t("net.connecting") : t("net.join")}
-                </Btn>
-                {errText && (
-                  <Btn variant="dark" className="mt-1.5 w-full py-1 text-sm" onClick={(err === "badCode" ? doJoin : err === "network" ? runProbe : startHosting)}>
-                    {err === "network" ? t("net.test") : t("net.retry")}
-                  </Btn>
-                )}
-              </div>
-            </div>
-            <div className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-[12px] leading-snug text-sky-100/90">
-              {t("net.wifiNote")}
-            </div>
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={runProbe}
-                className="btn-3d rounded-lg border-2 border-white/20 bg-white/5 px-2.5 py-1 text-[12px] font-extrabold text-white/75"
-                style={{ touchAction: "manipulation" }}
-              >
-                <span className="flex items-center gap-1"><Icon name="plug" size={13} /> {probe === "busy" ? t("net.testing") : t("net.test")}</span>
-              </button>
-              {probe && probe !== "busy" && (
-                <span className={`rounded-lg px-2 py-1 text-[12px] font-extrabold ${probe.ok ? "bg-[#22c55e]/20 text-[#86efac]" : "bg-red-500/20 text-red-200"}`}>
-                  <span className="flex items-center gap-1">
-                    <Icon name={probe.ok ? "check" : "cross"} size={12} stroke={2.8} />
-                    {probe.ok ? t("net.testOk", { ms: probe.ms }) : t("net.testFail")}
-                  </span>
+
+            <div className="grid min-h-0 flex-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr]">
+              {/* join a room */}
+              <Panel className="flex min-h-0 flex-col p-2" style={{ borderColor: "rgba(167,139,250,.45)" }}>
+                <div className="relative min-h-[clamp(52px,15vh,110px)] flex-1 overflow-hidden rounded-[10px]">
+                  <img src={showcaseBg} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 62%" }} />
+                  <span className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 62%, rgba(139,92,246,.42), rgba(6,10,22,.86) 72%)" }} />
+                  <div className="absolute inset-0 grid place-items-center px-3">
+                    <span className="pn pn-edge relative flex w-full max-w-[240px] items-center justify-center gap-1.5 rounded-[10px] px-2 py-1.5" style={{ borderColor: "rgba(196,181,253,.6)" }}>
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="grid h-[clamp(18px,5.2vh,30px)] flex-1 place-items-center rounded-[6px] font-display text-[clamp(11px,3.4vh,18px)] text-[#e9d5ff]"
+                          style={{ background: "rgba(4,8,18,.75)", border: "1px solid rgba(167,139,250,.55)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.14)" }}
+                        >
+                          {code[i] ?? "·"}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2 text-center">
+                  <div className="font-display text-outline text-[clamp(14px,4.2vh,22px)] text-[#ddd6fe]">{t("net.join")}</div>
+                  <div className="mt-0.5 text-[10px] font-bold leading-tight text-white/55">{t("net.joinHint")}</div>
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))}
+                    placeholder={t("net.enterCode")}
+                    dir="ltr"
+                    className="mt-1.5 w-full rounded-[9px] px-2 py-1.5 text-center font-display tracking-[0.4em] text-white outline-none"
+                    style={{ background: "rgba(4,8,18,.7)", border: "1px solid rgba(167,139,250,.5)", fontSize: "clamp(13px,3.8vh,18px)" }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || code.trim().length < 4}
+                    onClick={doJoin}
+                    className="cta-green mt-1.5 w-full rounded-[10px] py-1.5 font-display tracking-wide text-white"
+                    style={{ touchAction: "manipulation", fontSize: "clamp(13px,3.9vh,19px)", opacity: busy || code.trim().length < 4 ? 0.6 : 1 }}
+                  >
+                    {busy ? t("net.connecting") : t("net.join")}
+                  </button>
+                  {errText && (
+                    <button
+                      type="button"
+                      onClick={(err === "badCode" ? doJoin : err === "network" ? runProbe : startHosting)}
+                      className="pill mt-1.5 w-full py-1 text-[10px] font-black text-white/80"
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      {err === "network" ? t("net.test") : t("net.retry")}
+                    </button>
+                  )}
+                </div>
+              </Panel>
+
+              {/* the versus mark between the two doors */}
+              <div className="hidden items-center justify-center md:flex">
+                <span
+                  className="font-display grid h-11 w-11 -skew-x-12 place-items-center rounded-[10px] text-[18px] text-white"
+                  style={{
+                    background: "linear-gradient(160deg, #a855f7, #6d28d9 60%, #3b0764)",
+                    border: "1.5px solid rgba(233,213,255,.7)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,.5), 0 0 22px rgba(168,85,247,.75)",
+                    textShadow: "0 2px 0 rgba(40,10,80,.8)",
+                  }}
+                >
+                  <span className="skew-x-12">VS</span>
                 </span>
-              )}
+              </div>
+
+              {/* host a room */}
+              <Panel className="flex min-h-0 flex-col p-2" style={{ borderColor: "rgba(74,222,128,.45)" }}>
+                <div className="relative min-h-[clamp(52px,15vh,110px)] flex-1 overflow-hidden rounded-[10px]">
+                  <img src={showcaseBg} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 58%" }} />
+                  <span className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 58%, rgba(52,211,153,.32), rgba(6,10,22,.88) 72%)" }} />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-center gap-1.5 px-2 pb-1">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="grid h-[clamp(16px,4.6vh,26px)] w-[clamp(14px,4vh,22px)] place-items-center rounded-t-[6px]"
+                        style={{ background: "rgba(56,189,248,.28)", border: "1px solid rgba(103,232,249,.6)", boxShadow: "0 0 12px rgba(34,211,238,.45)" }}
+                      >
+                        <Icon name="user" size={11} color="#a5f3fc" />
+                      </span>
+                    ))}
+                    <span
+                      className="grid h-[clamp(16px,4.6vh,26px)] w-[clamp(16px,4.6vh,26px)] place-items-center rounded-[6px]"
+                      style={{ background: "linear-gradient(180deg,#4ade80,#15803d)", border: "1px solid #bbf7d0", boxShadow: "0 0 14px rgba(74,222,128,.7)" }}
+                    >
+                      <Icon name="plus" size={11} color="#04220f" />
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2 text-center">
+                  <div className="font-display text-outline text-[clamp(14px,4.2vh,22px)] text-[#bbf7d0]">{t("net.create")}</div>
+                  <div className="mt-0.5 text-[10px] font-bold leading-tight text-white/55">{t("net.createHint")}</div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={startHosting}
+                    className="cta-green mt-1.5 w-full rounded-[10px] py-1.5 font-display tracking-wide text-white"
+                    style={{ touchAction: "manipulation", fontSize: "clamp(13px,3.9vh,19px)", opacity: busy ? 0.6 : 1 }}
+                  >
+                    {t("net.create")}
+                  </button>
+                </div>
+              </Panel>
             </div>
-            <div className="text-center text-[11px] font-bold text-white/40">{t("net.viaServer")}</div>
-            <div className="text-center text-[11px] font-bold text-white/40">{t("net.botsOff")}</div>
+
+            {/* footer strip: the code, the connection test, the rules */}
+            <Panel className="shrink-0 px-2 py-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold text-white/60">
+                <span className="flex min-w-0 flex-1 items-center gap-1"><Icon name="link" size={11} color="#7dd3fc" /> <span className="truncate">{t("net.wifiNote")}</span></span>
+                <span className="hidden h-4 w-px shrink-0 bg-white/15 sm:block" />
+                <button
+                  type="button"
+                  onClick={runProbe}
+                  className="pill shrink-0 px-1.5 py-[2px] text-[9px] text-[#a5f3fc]"
+                  style={{ touchAction: "manipulation", borderColor: "rgba(34,211,238,.6)" }}
+                >
+                  <span className="flex items-center gap-[3px]"><Icon name="plug" size={9} color="#67e8f9" /> {probe === "busy" ? t("net.testing") : t("net.test")}</span>
+                </button>
+                {probe && probe !== "busy" && (
+                  <span className={`pill shrink-0 px-1.5 py-[2px] text-[9px] ${probe.ok ? "pill-green" : ""}`}>
+                    <span className="flex items-center gap-[3px]">
+                      <Icon name={probe.ok ? "check" : "cross"} size={9} stroke={2.8} />
+                      {probe.ok ? t("net.testOk", { ms: probe.ms }) : t("net.testFail")}
+                    </span>
+                  </span>
+                )}
+                <span className="hidden h-4 w-px shrink-0 bg-white/15 sm:block" />
+                <span className="hidden shrink-0 items-center gap-1 text-white/45 sm:flex"><Icon name="users" size={10} color="#9fc0ff" /> {t("net.botsOff")}</span>
+              </div>
+            </Panel>
+
+            <div className="shrink-0 text-center text-[9px] font-bold text-white/30">{t("net.viaServer")}</div>
           </div>
         ) : busy ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#ffb12e]" />
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 anim-fade">
+            <div className="h-11 w-11 animate-spin rounded-full border-4 border-white/15" style={{ borderTopColor: "#ffd34d", boxShadow: "0 0 26px rgba(255,211,77,.45)" }} />
             <div className="font-display text-lg text-white/80">{t("net.connecting")}</div>
             <div className="max-w-[320px] text-center text-[12px] font-bold leading-snug text-white/50">{t("net.slow")}</div>
             <Btn variant="dark" className="px-4 py-1 text-sm" onClick={leave}>
@@ -265,7 +356,7 @@ export default function OnlineScreen({
                 <button
                   type="button"
                   onClick={shareLink}
-                  className="btn-3d rounded-lg border-2 border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2.5 py-1 text-[11px] font-extrabold text-[#bae6fd]"
+                  className="pill px-2.5 py-1 text-[11px] font-extrabold text-[#bae6fd]"
                   style={{ touchAction: "manipulation" }}
                 >
                   <span className="flex items-center gap-1"><Icon name="link" size={12} /> {shared ? t("net.shared") : t("net.share")}</span>
@@ -276,7 +367,7 @@ export default function OnlineScreen({
                     sfx.click();
                     setInviteOpen(true);
                   }}
-                  className="btn-3d rounded-lg border-2 border-[#a855f7]/70 bg-[#a855f7]/20 px-2.5 py-1 text-[11px] font-extrabold text-[#e9d5ff]"
+                  className="pill px-2.5 py-1 text-[11px] font-extrabold text-[#e9d5ff]"
                   style={{ touchAction: "manipulation" }}
                 >
                   <span className="flex items-center gap-1"><Icon name="friends" size={12} /> {fa ? "دعوت دوستان" : "invite friends"}</span>
@@ -305,7 +396,7 @@ export default function OnlineScreen({
                 />
               ))}
               {net.players.length < 2 && (
-                <div className="rounded-xl border border-dashed border-white/20 px-2 py-3 text-center text-[12px] font-bold text-white/40">
+                <div className="rounded-[11px] px-2 py-3 text-center text-[12px] font-bold text-white/40" style={{ border: "1.5px dashed rgba(255,255,255,.18)", background: "rgba(8,13,28,.5)" }}>
                   {t("net.waitingHint")}
                 </div>
               )}
@@ -327,11 +418,9 @@ export default function OnlineScreen({
                         sfx.click();
                         updateSave({ mode: id });
                       }}
-                      className="flex-1 rounded-lg border-2 px-1 py-0.5 text-[11px] font-extrabold"
+                      className={`flex-1 rounded-[8px] px-1 py-[3px] text-[11px] font-extrabold ${on ? "pill-on" : "pill"}`}
                       style={{
                         borderColor: on ? md?.color ?? "#38bdf8" : "rgba(255,255,255,0.16)",
-                        background: on ? `${md?.color ?? "#38bdf8"}22` : "transparent",
-                        color: on ? "#fff" : "rgba(255,255,255,0.6)",
                         opacity: net.isHost ? (locked ? 0.4 : 1) : 0.7,
                         touchAction: "manipulation",
                       }}
