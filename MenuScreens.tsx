@@ -791,8 +791,10 @@ function WeaponCard({
       }}
     >
       <div className="relative w-full overflow-hidden" style={{ height: "clamp(50px,14vh,84px)" }}>
-        <img src={gunBg} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ opacity: 0.5 }} />
-        <span className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${w.accent}22 0%, transparent 45%, rgba(6,10,22,.85) 100%)` }} />
+        <img src={gunBg} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ opacity: 0.34 }} />
+        {/* a light plate so the darkest weapons still read against the card */}
+        <span className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 44%, rgba(198,216,255,.34) 0%, rgba(126,158,232,.14) 52%, transparent 80%)" }} />
+        <span className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${w.accent}22 0%, transparent 45%, rgba(6,10,22,.66) 100%)` }} />
         <span className="pointer-events-none absolute inset-x-[16%] bottom-[6%] h-[16%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 72%)`, filter: "blur(3px)" }} />
         <WeaponArt id={w.id} level={level} className="absolute inset-x-1 top-1/2 h-[82%] w-[calc(100%-8px)] -translate-y-1/2 drop-shadow-[0_8px_12px_rgba(0,0,0,.8)]" />
         {equipped && (
@@ -866,6 +868,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
           <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(8,12,26,.4) 0%, rgba(8,12,26,.18) 34%, rgba(7,11,22,.9) 62%, #060a16 100%)" }} />
           <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
             <span className="pointer-events-none absolute inset-x-[12%] bottom-[18%] h-[12%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 74%)`, filter: "blur(6px)" }} />
+            <span className="pointer-events-none absolute inset-x-[6%] inset-y-[28%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(198,216,255,.22), transparent 72%)", filter: "blur(8px)" }} />
             <WeaponArt id={w.id} level={weaponLevel(w.id)} className="relative w-[94%] drop-shadow-[0_16px_22px_rgba(0,0,0,.8)]" />
           </div>
           <div className="scroll-y relative max-h-[66%] shrink-0 px-2 pb-2 text-center">
@@ -1673,7 +1676,6 @@ export function CreatorStrip({ onOpen }: { onOpen: () => void }) {
 }
 
 export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; covered?: boolean }) {
-  const t = useT();
   const lang = useLang();
   const save = useSave();
   const myCreator = useIsCreator(save.name);
@@ -1727,12 +1729,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const Currency = ({ kind, value }: { kind: "coin" | "gem"; value: number }) => (
     <div
       dir="ltr"
-      className="pn pn-edge relative flex items-center gap-[clamp(3px,1vh,7px)] rounded-[11px] py-[3px] pe-[6px] ps-[4px]"
-      style={{
-        minWidth: "clamp(108px,15vw,186px)",
-        borderColor: kind === "coin" ? "rgba(245,197,66,.5)" : "rgba(34,211,238,.5)",
-        boxShadow: `inset 0 1px 0 rgba(255,255,255,.14), 0 0 14px ${kind === "coin" ? "rgba(245,197,66,.2)" : "rgba(34,211,238,.2)"}`,
-      }}
+      className="hm-panel relative flex items-center gap-[clamp(4px,1.1vh,9px)] rounded-[13px] py-[2px] pe-[7px] ps-[3px]"
+      style={{ minWidth: "clamp(104px,14.6vw,184px)" }}
     >
       <button
         type="button"
@@ -1740,26 +1738,26 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           sfx.click();
           go("shop");
         }}
-        className="flex shrink-0 items-center justify-center rounded-[8px]"
+        className="flex shrink-0 items-center justify-center rounded-full"
         style={{
-          width: "clamp(20px,5.4vh,28px)",
-          height: "clamp(20px,5.4vh,28px)",
+          width: "clamp(20px,5.6vh,30px)",
+          height: "clamp(20px,5.6vh,30px)",
           background: "linear-gradient(180deg,#63e884,#12a13c)",
-          border: "1px solid #0a6b26",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,.65), 0 2px 4px rgba(0,0,0,.5)",
+          border: "1.5px solid rgba(180,255,200,.85)",
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,.7), 0 0 12px rgba(34,197,94,.65)",
           touchAction: "manipulation",
         }}
       >
-        <Icon name="plus" size={13} color="#fff" stroke={3.6} />
+        <Icon name="plus" size={14} color="#fff" stroke={3.8} />
       </button>
-      <span className="font-display flex-1 text-left text-outline" style={{ fontSize: "clamp(11px,3.3vh,17px)" }}>
+      <span className="font-display flex-1 text-left text-outline" style={{ fontSize: "clamp(11px,3.4vh,18px)" }}>
         {value.toLocaleString()}
       </span>
-      {kind === "coin" ? <Coin size={20} /> : <Gem size={20} />}
+      {kind === "coin" ? <Coin size={22} /> : <Gem size={22} />}
     </div>
   );
 
-  /** left rail button: icon over a small caption, the active one is gold */
+  /** left rail button: icon over a small caption, the active one is solid gold */
   const Rail = ({ icon, label, active, onClick, badge }: { icon: string; label: string; active?: boolean; onClick: () => void; badge?: boolean }) => (
     <button
       type="button"
@@ -1767,88 +1765,74 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         sfx.click();
         onClick();
       }}
-      className={`glass-press pn relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] rounded-[11px] ${active ? "pn-edge" : ""}`}
-      style={
-        active
-          ? {
-              background: "linear-gradient(180deg, rgba(88,64,16,.96), rgba(26,18,6,.96))",
-              borderColor: "rgba(255,211,77,.8)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,.35), 0 0 16px rgba(255,196,60,.35)",
-              touchAction: "manipulation",
-            }
-          : { borderColor: "rgba(126,164,255,.22)", touchAction: "manipulation" }
-      }
+      className={`glass-press hm-rail relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[2px] ${active ? "hm-rail--on" : ""}`}
+      style={{ touchAction: "manipulation" }}
     >
       {badge && (
         <span
-          className="absolute end-1 top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-black text-white"
-          style={{ background: "linear-gradient(180deg,#ff6b6b,#d32f2f)", border: "1px solid rgba(255,255,255,.75)" }}
+          className="absolute -end-1 top-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-black text-white"
+          style={{ background: "linear-gradient(180deg,#ff6b6b,#d32f2f)", border: "1.5px solid rgba(255,255,255,.85)", boxShadow: "0 0 10px rgba(255,60,60,.8)" }}
         >
           !
         </span>
       )}
-      <Icon name={icon} size={20} color={active ? "#ffd34d" : "#9fc0ff"} stroke={2} />
-      <span className="text-[clamp(7px,2.2vh,10px)] font-extrabold leading-none" style={{ color: active ? "#ffe9a0" : "rgba(226,236,255,.86)" }}>
+      <Icon name={icon} size={22} color={active ? "#ffffff" : "#dbeafe"} stroke={2.2} />
+      <span
+        className="text-[clamp(7px,2.3vh,11px)] font-extrabold leading-none"
+        style={{ color: "#fff", textShadow: active ? "0 1px 2px rgba(90,45,0,.65)" : "0 1px 3px rgba(0,0,0,.8)" }}
+      >
         {label}
       </span>
     </button>
   );
 
   /** the four big coloured tiles above the footer */
-  const BigTile = ({ icon, label, from, to, border, screen }: { icon: string; label: string; from: string; to: string; border: string; screen: Screen }) => (
+  const BigTile = ({ icon, label, bg, edge, glow, screen }: { icon: string; label: string; bg: string; edge: string; glow: string; screen: Screen }) => (
     <button
       type="button"
       onClick={() => {
         sfx.click();
         go(screen);
       }}
-      className="tile-pop pn pn-edge relative flex items-center justify-center gap-[clamp(3px,.9vw,9px)] overflow-hidden rounded-[12px] px-1.5"
-      style={{
-        background: `linear-gradient(160deg, ${from}3d, rgba(8,13,28,.96) 62%, ${to}59)`,
-        borderColor: `${border}cc`,
-        boxShadow: `inset 0 1px 0 rgba(255,255,255,.18), 0 0 20px ${border}33`,
-        touchAction: "manipulation",
-      }}
+      className="tile-pop hm-tile relative flex items-center justify-center gap-[clamp(3px,1vw,10px)] px-2"
+      style={
+        {
+          ["--tile-bg" as string]: bg,
+          ["--tile-edge" as string]: edge,
+          ["--tile-glow" as string]: glow,
+          touchAction: "manipulation",
+        } as CSSProperties
+      }
     >
-      <span className="pointer-events-none absolute -start-2 -top-3 opacity-[0.16]">
-        <Icon name={icon} size={54} color="#fff" stroke={1.6} />
+      <span className="pointer-events-none absolute -start-1 -top-1 opacity-[0.25]">
+        <Icon name={icon} size={62} color="#fff" stroke={1.5} />
       </span>
       <span
-        className="tile-sheen pointer-events-none absolute inset-y-[-40%] left-0 w-[22%]"
-        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent)" }}
+        className="tile-sheen pointer-events-none absolute inset-y-[-40%] left-0 w-[20%]"
+        style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent)" }}
       />
-      <span
-        className="grid shrink-0 place-items-center rounded-[8px]"
-        style={{
-          width: "clamp(20px,5.6vh,30px)",
-          height: "clamp(20px,5.6vh,30px)",
-          background: `linear-gradient(180deg, ${from}, ${to})`,
-          border: `1.5px solid ${border}`,
-          boxShadow: `inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px ${border}77`,
-        }}
-      >
-        <Icon name={icon} size={16} color="#fff" stroke={2.2} />
-      </span>
-      <span className="font-display text-outline truncate text-[clamp(9px,2.9vh,15px)]">{label}</span>
-      <span className="absolute end-1 top-1/2 -translate-y-1/2 opacity-70">
-        <Icon name="chevron" size={12} color="#fff" stroke={2.6} />
+      <Icon name={icon} size={26} color="#fff" stroke={2.2} />
+      <span className="font-display text-outline relative truncate text-[clamp(10px,3.1vh,17px)] text-white">{label}</span>
+      <span className="absolute end-2 top-1/2 -translate-y-1/2 opacity-95">
+        <Icon name="chevron" size={16} color="#fff" stroke={3} />
       </span>
     </button>
   );
 
   return (
     <div dir="ltr" className="absolute inset-0 overflow-hidden anim-fade" style={{ background: "#050912" }}>
-      {/* painted arena art */}
+      {/* painted arena art (the logo and the pedestal are part of the artwork) */}
       <img
         src={homeBg}
         alt=""
         draggable={false}
         className={`${LOW_END || REDUCED_MOTION ? "" : "anim-drift "}absolute inset-0 h-full w-full select-none object-cover`}
-        style={{ objectPosition: "center 42%" }}
+        style={{ objectPosition: "center 48%" }}
       />
-      {/* drifting embers and dust */}
+
+      {/* drifting embers */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {Array.from({ length: LOW_END || REDUCED_MOTION ? 6 : 16 }).map((_, i) => (
+        {Array.from({ length: LOW_END || REDUCED_MOTION ? 5 : 14 }).map((_, i) => (
           <span
             key={i}
             className="ember"
@@ -1857,28 +1841,24 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               bottom: "-6vh",
               width: i % 3 === 0 ? 4 : 2.5,
               height: i % 3 === 0 ? 4 : 2.5,
-              background: i % 4 === 0 ? "#ffd48a" : i % 4 === 1 ? "#a78bfa" : "#67e8f9",
+              background: i % 4 === 0 ? "#ffd48a" : i % 4 === 1 ? "#d8b4fe" : "#a5f3fc",
               boxShadow: `0 0 ${i % 3 === 0 ? 10 : 6}px ${i % 4 === 0 ? "#ffb020" : "#8b5cf6"}`,
               animationDuration: `${11 + (i % 5) * 3.5}s`,
               animationDelay: `${(i % 7) * 1.6}s`,
-              opacity: 0.8,
+              opacity: 0.75,
             }}
           />
         ))}
       </div>
-      {/* night grade so the panels float above the scene */}
-      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 44%, rgba(120,90,255,.08) 12%, rgba(6,10,26,.35) 62%, rgba(3,7,18,.78) 100%)" }} />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%]" style={{ background: "linear-gradient(180deg, rgba(3,8,20,.8), transparent)" }} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%]" style={{ background: "linear-gradient(0deg, rgba(4,9,22,.85) 4%, rgba(5,11,26,.35) 50%, transparent)" }} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-[6%] h-[22%]" style={{ background: "radial-gradient(ellipse at 56% 100%, rgba(124,58,237,.34), transparent 62%)", filter: "blur(6px)" }} />
-      {/* purple speed streaks in the corners of the reference */}
-      <div className="pointer-events-none absolute -left-16 -top-20 h-[46%] w-[26%] rotate-[24deg]" style={{ background: "linear-gradient(180deg, rgba(124,58,237,.55), rgba(124,58,237,0))", filter: "blur(10px)" }} />
-      <div className="pointer-events-none absolute -right-10 -top-16 h-[38%] w-[18%] -rotate-[18deg]" style={{ background: "linear-gradient(180deg, rgba(88,28,235,.45), rgba(88,28,235,0))", filter: "blur(10px)" }} />
-      <div className="pointer-events-none absolute -left-10 bottom-0 h-[30%] w-[22%] rotate-[18deg]" style={{ background: "linear-gradient(0deg, rgba(96,32,200,.45), rgba(96,32,200,0))", filter: "blur(12px)" }} />
 
-      <div className="safe-pad absolute inset-0 flex flex-col gap-[clamp(3px,1vh,8px)]">
+      {/* light grade so the panels sit on top of the scene */}
+      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 42%, rgba(120,90,255,.04) 10%, rgba(6,10,26,.12) 58%, rgba(3,7,18,.45) 100%)" }} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[12%]" style={{ background: "linear-gradient(180deg, rgba(3,8,20,.55), transparent)" }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%]" style={{ background: "linear-gradient(0deg, rgba(4,9,22,.62) 4%, transparent 70%)" }} />
+
+      <div className="safe-pad absolute inset-0 flex flex-col gap-[clamp(3px,.9vh,8px)]">
         {/* ---------------------------- top bar ---------------------------- */}
-        <div className="flex shrink-0 items-stretch gap-[clamp(3px,1vh,8px)]">
+        <div className="flex shrink-0 items-stretch gap-[clamp(4px,1vw,10px)]">
           {/* player card */}
           <button
             type="button"
@@ -1886,28 +1866,29 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               sfx.click();
               go("account");
             }}
-            className="pn pn-edge glass-press flex items-center gap-2 rounded-[13px] px-2 py-[3px] text-left"
-            style={{ borderColor: "rgba(126,164,255,.3)", touchAction: "manipulation" }}
+            className="hm-panel glass-press flex items-center gap-2 rounded-[13px] px-1.5 py-[3px] text-left"
+            style={{ width: "clamp(148px,20vw,245px)", touchAction: "manipulation" }}
           >
             <span className="shrink-0 overflow-hidden rounded-[9px]" style={{ boxShadow: `0 0 0 2px ${RARITY_COLOR[skin.rarity]}, 0 0 12px ${RARITY_COLOR[skin.rarity]}66` }}>
               <Avatar skinId={skin.id} size={36} />
             </span>
-            <span className="flex min-w-0 flex-col justify-center gap-[3px]">
+            <span className="flex min-w-0 flex-1 flex-col justify-center gap-[3px]">
               <span className="flex items-center gap-1">
-                <span className="max-w-[26vw] truncate text-[clamp(10px,3vh,15px)] font-black leading-none text-white">{save.name}</span>
+                <span className="max-w-[15vw] truncate text-[clamp(10px,3.1vh,16px)] font-black leading-none text-white">{save.name}</span>
                 {myCreator && <CreatorBadge compact />}
               </span>
               <span className="flex items-center gap-1">
                 <span className="font-display text-[clamp(8px,2.4vh,11px)] leading-none text-[#ffd34d]">Lv.{lv.level}</span>
-                <span className="relative h-[clamp(5px,1.5vh,9px)] w-[clamp(48px,11vw,132px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.9)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
+                <span className="relative h-[clamp(5px,1.5vh,9px)] w-[clamp(44px,10vw,120px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.92)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
                   <span
-                    className="bar-grow absolute inset-y-0 left-0 rounded-full shadow-[0_0_10px_rgba(253,224,71,.7)]"
-                    style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)" }}
+                    className="bar-grow absolute inset-y-0 left-0 rounded-full"
+                    style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)", boxShadow: "0 0 10px rgba(253,224,71,.8)" }}
                   />
                 </span>
               </span>
             </span>
           </button>
+
           {/* gear */}
           <button
             type="button"
@@ -1915,29 +1896,30 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               sfx.click();
               go("settings");
             }}
-            className="pn pn-edge glass-press grid shrink-0 place-items-center rounded-[11px]"
-            style={{ width: "clamp(30px,8.6vh,46px)", borderColor: "rgba(126,164,255,.3)", touchAction: "manipulation" }}
+            className="hm-panel glass-press grid shrink-0 place-items-center rounded-[12px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
           >
-            <Icon name="gear" size={20} color="#cfe0ff" />
+            <Icon name="gear" size={21} color="#e6efff" />
           </button>
 
           <div className="flex-1" />
 
           <Currency kind="coin" value={save.coins} />
           <Currency kind="gem" value={save.gems} />
+
           <button
             type="button"
             onClick={() => {
               sfx.click();
               setCreators(true);
             }}
-            className="pn pn-edge glass-press relative grid shrink-0 place-items-center rounded-[11px]"
-            style={{ width: "clamp(30px,8.6vh,46px)", borderColor: "rgba(245,197,66,.45)", touchAction: "manipulation" }}
+            className="hm-panel glass-press relative grid shrink-0 place-items-center rounded-[12px]"
+            style={{ width: "clamp(30px,8.6vh,46px)", touchAction: "manipulation" }}
           >
-            <Icon name="bell" size={19} color="#ffe9a8" />
+            <Icon name="bell" size={20} color="#e6efff" />
             <span
               className="absolute -end-1 -top-1 grid h-4 w-4 place-items-center rounded-full text-[10px] font-black text-white"
-              style={{ background: "linear-gradient(180deg,#ff5f5f,#c81e1e)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "0 0 8px rgba(255,60,60,.7)" }}
+              style={{ background: "linear-gradient(180deg,#ff5f5f,#c81e1e)", border: "1px solid rgba(255,255,255,.85)", boxShadow: "0 0 8px rgba(255,60,60,.8)" }}
             >
               1
             </span>
@@ -1945,9 +1927,9 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         </div>
 
         {/* ---------------------------- main row ---------------------------- */}
-        <div className="flex min-h-0 flex-1 items-stretch gap-[clamp(6px,1.7vh,13px)]">
+        <div className="flex min-h-0 flex-1 items-stretch gap-[clamp(4px,1vw,10px)]">
           {/* left rail */}
-          <div className="flex w-[clamp(56px,7.4vw,92px)] shrink-0 flex-col gap-[clamp(5px,1.5vh,11px)]">
+          <div className="flex w-[clamp(52px,7.6vw,96px)] shrink-0 flex-col gap-[clamp(4px,1.2vh,9px)]">
             <Rail icon="home" label={fa ? "خانه" : "Home"} active onClick={() => undefined} />
             <Rail icon="chart" label={fa ? "آمار" : "Stats"} onClick={() => go("profile")} />
             <Rail icon="trophy" label={fa ? "دستاوردها" : "Awards"} onClick={() => go("missions")} badge={achReady} />
@@ -1955,137 +1937,12 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             <Rail icon="users" label={fa ? "دوستان" : "Friends"} onClick={() => go("friends")} />
           </div>
 
-          {/* ------------------------- centre stage ------------------------- */}
-          <div className="relative min-h-0 min-w-0 flex-1">
-            {/* character + pedestal, standing to the right of the logo */}
-            <div className="absolute inset-y-[-2%] left-[45%] right-[-1%]">
-              {/* futuristic pedestal: violet disc, glowing rim, spinning rings, halo */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-[15%] h-[16%]">
-                <div className="disc-pulse absolute inset-x-[2%] bottom-[-30%] h-[190%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(168,85,247,.55), rgba(76,29,149,.16) 52%, transparent 76%)", filter: "blur(5px)" }} />
-                <div className="absolute inset-x-[20%] bottom-[-12%] h-[62%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#241238,#0b0514)", border: "1px solid rgba(196,181,253,.3)" }} />
-                <div className="absolute inset-x-[12%] bottom-[2%] h-[74%] rounded-[50%]" style={{ background: "linear-gradient(180deg,#3b1e63,#170a2b)", border: "1.5px solid rgba(196,181,253,.5)", boxShadow: "inset 0 6px 16px rgba(0,0,0,.85)" }} />
-                <div
-                  className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%]"
-                  style={{
-                    background: "radial-gradient(ellipse at 50% 34%, #6d4aa8 0%, #3a2160 48%, #140a22 80%)",
-                    border: "2.5px solid rgba(216,196,255,.95)",
-                    boxShadow: "0 0 30px rgba(139,92,246,.7), inset 0 10px 22px rgba(0,0,0,.75), inset 0 -6px 12px rgba(168,85,247,.25)",
-                  }}
-                />
-                <div className="absolute inset-x-[15%] bottom-[26%] h-[52%] rounded-[50%] ring-spin" style={{ border: "1.5px dashed rgba(233,213,255,.6)", opacity: 0.8 }} />
-                <div className="absolute inset-x-[8%] bottom-[16%] h-[64%] rounded-[50%] ring-spin-rev" style={{ border: "1px solid rgba(168,85,247,.45)" }} />
-                <div className="absolute inset-x-[26%] bottom-[38%] h-[30%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(233,213,255,.5), rgba(139,92,246,.06) 70%)", filter: "blur(2px)" }} />
-                {/* contact shadow so the boots read as pressed into the disc */}
-                <div className="absolute inset-x-[27%] bottom-[50%] h-[22%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(0,0,0,.62), rgba(20,8,34,.35) 58%, transparent 76%)", filter: "blur(4px)" }} />
-              </div>
-              <CharacterPreview skin={skin} accent="#a855f7" platform={false} paused={covered} drop={0.106} className="absolute inset-x-0 top-0 bottom-[13%]" />
-            </div>
-
-            {/* logo, tagline, play */}
-            <div className="absolute left-0 top-0 z-[2] flex w-[58%] flex-col items-center">
-              <div
-                className="relative select-none text-center leading-[0.82]"
-                onPointerDown={holdArm}
-                onPointerUp={holdDrop}
-                onPointerLeave={holdDrop}
-                onPointerCancel={holdDrop}
-                onContextMenu={(e) => e.preventDefault()}
-                style={{ touchAction: "manipulation", WebkitTouchCallout: "none" } as CSSProperties}
-              >
-                {/* purple splash behind the wordmark */}
-                <span className="pointer-events-none absolute -left-[6%] top-[6%] h-[80%] w-[46%] -rotate-[14deg]" style={{ background: "linear-gradient(120deg, rgba(138,63,252,.85), rgba(76,20,180,.1))", filter: "blur(9px)", clipPath: "polygon(6% 0,100% 22%,86% 100%,0 78%)" }} />
-                <span className="pointer-events-none absolute right-[-2%] top-[4%] h-[74%] w-[38%] rotate-[12deg]" style={{ background: "linear-gradient(240deg, rgba(124,58,237,.8), rgba(60,16,140,.05))", filter: "blur(10px)", clipPath: "polygon(0 18%,94% 0,100% 74%,8% 100%)" }} />
-                <span className="pointer-events-none absolute -inset-x-[8%] inset-y-[-6%] -z-10" style={{ background: "radial-gradient(ellipse at 50% 46%, rgba(168,85,247,.42), rgba(88,28,235,.12) 58%, transparent 76%)" }} />
-                <img
-                  src={ravenLogo}
-                  alt="RAVEN"
-                  draggable={false}
-                  className="relative h-auto max-w-full select-none"
-                  style={{ width: "min(100%, clamp(180px, 66vh, 470px))", filter: "drop-shadow(0 6px 18px rgba(0,0,0,.75)) drop-shadow(0 0 24px rgba(139,92,246,.38))" }}
-                />
-                <div className="mt-[clamp(1px,.5vh,4px)] flex w-[86%] items-center gap-2">
-                  <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(90deg, transparent, rgba(255,225,160,.85))" }} />
-                  <span className="font-display shrink-0 text-[clamp(8px,2.5vh,13px)] tracking-[0.22em] text-[#ffe9b8]" style={{ textShadow: "0 1px 2px rgba(0,0,0,.9)" }}>
-                    PLAY · FIGHT · WIN
-                  </span>
-                  <span className="h-[1.5px] flex-1" style={{ background: "linear-gradient(270deg, transparent, rgba(255,225,160,.85))" }} />
-                </div>
-              </div>
-
-
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.click();
-                  go("play");
-                }}
-                className="relative mt-[clamp(5px,1.8vh,14px)] flex w-[92%] items-center justify-center active:translate-y-[2px]"
-                style={{ touchAction: "manipulation" }}
-              >
-                {/* dark socket: the plate is a slanted shape, not a flat bar */}
-                <span
-                  aria-hidden
-                  className="absolute inset-x-[-1.2%] -bottom-[7px] top-[4px]"
-                  style={{
-                    background: "linear-gradient(180deg,#3d2100 0%,#1c0e00 55%,#080401 100%)",
-                    clipPath: "polygon(4.5% 0,100% 0,95.5% 100%,0 100%)",
-                    boxShadow: "0 14px 26px rgba(0,0,0,.7), 0 0 26px rgba(255,150,20,.35)",
-                  }}
-                />
-                <span
-                  className="cta-gold absolute inset-0"
-                  style={{ clipPath: "polygon(4.5% 0,100% 0,95.5% 100%,0 100%)", boxShadow: "none" }}
-                />
-                <span className="relative flex items-center gap-[clamp(5px,1.2vw,12px)] py-[clamp(5px,2.4vh,15px)]">
-                  <span
-                    className="grid place-items-center rounded-full"
-                    style={{
-                      width: "clamp(22px,6.6vh,38px)",
-                      height: "clamp(22px,6.6vh,38px)",
-                      background: "radial-gradient(circle at 35% 28%, #fff6cf, #ffb300 62%, #b35c00)",
-                      boxShadow: "0 2px 0 rgba(120,60,0,.75), inset 0 1px 0 rgba(255,255,255,.8)",
-                    }}
-                  >
-                    <IconPlay size={18} />
-                  </span>
-                  <span
-                    className="font-display"
-                    style={{ fontSize: "clamp(15px,5.2vh,34px)", color: "#4a2600", textShadow: "0 1px 0 rgba(255,248,214,.7), 0 -1px 0 rgba(96,48,0,.45)" }}
-                  >
-                    {fa ? "شروع بازی" : "START GAME"}
-                  </span>
-                  <Icon name="chevron" size={20} color="#5b2f00" stroke={3.2} />
-                </span>
-              </button>
-
-              {/* multiplayer + ranking, kept next to the primary action */}
-              <div className="mt-[clamp(4px,1.4vh,10px)] flex w-[90%] gap-[clamp(4px,1.2vh,9px)]">
-                {[
-                  { icon: "users", label: fa ? "چندنفره" : "Multiplayer", screen: "online" as Screen, c: "#67e8f9" },
-                  { icon: "trophy", label: fa ? "رتبه‌بندی" : "Ranking", screen: "board" as Screen, c: "#fbbf24" },
-                ].map((b) => (
-                  <button
-                    key={b.label}
-                    type="button"
-                    onClick={() => {
-                      sfx.click();
-                      go(b.screen);
-                    }}
-                    className="pn pn-edge glass-press flex flex-1 items-center justify-center gap-1 rounded-[11px] py-[clamp(2px,1.1vh,6px)]"
-                    style={{ borderColor: `${b.c}aa`, background: `linear-gradient(180deg, ${b.c}26, rgba(8,13,28,.94))`, touchAction: "manipulation" }}
-                  >
-                    <Icon name={b.icon} size={14} color={b.c} />
-                    <span className="text-[clamp(8px,2.4vh,12px)] font-black text-white">{b.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <div className="min-w-0 flex-1" />
 
           {/* ------------------------- right column ------------------------- */}
-          <div className="flex w-[clamp(180px,26vw,300px)] shrink-0 flex-col gap-[clamp(5px,1.5vh,11px)]">
+          <div className="flex w-[clamp(150px,26.4vw,300px)] shrink-0 flex-col gap-[clamp(4px,1.2vh,9px)]">
             {/* loadout */}
-            <div className="pn pn-edge relative rounded-[13px] p-[clamp(3px,1vh,7px)]" style={{ borderColor: "rgba(167,139,250,.4)" }}>
+            <div className="hm-panel shrink-0 p-[clamp(3px,1vh,7px)]">
               <button
                 type="button"
                 dir="rtl"
@@ -2096,27 +1953,15 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 className="mb-[clamp(2px,.8vh,6px)] flex w-full items-center gap-1 text-right"
                 style={{ touchAction: "manipulation" }}
               >
-                <span
-                  className="grid shrink-0 place-items-center rounded-[6px]"
-                  style={{
-                    width: "clamp(15px,4vh,20px)",
-                    height: "clamp(15px,4vh,20px)",
-                    background: "linear-gradient(180deg,#a78bfa,#6d28d9)",
-                    boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 0 10px rgba(139,92,246,.5)",
-                  }}
-                >
-                  <Icon name="user" size={11} color="#1a0b2e" />
-                </span>
-                <span className="text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "شخصیت و تجهیزات" : "Character & gear"}</span>
-                <span className="flex-1" />
-                <Icon name="chevron" size={13} color="#9fc0ff" stroke={2.6} />
+                <Icon name="chevron" size={13} color="#cfe0ff" stroke={2.8} />
+                <span className="flex-1 truncate text-[clamp(9px,2.7vh,14px)] font-black text-white">{fa ? "شخصیت و تجهیزات" : "Character & gear"}</span>
               </button>
               <div className="grid grid-cols-4 gap-[clamp(2px,.8vh,6px)]">
                 {[
-                  { node: <Avatar skinId={skin.id} size={44} />, screen: "characters" as Screen, border: RARITY_COLOR[skin.rarity] },
-                  { node: <WeaponArt id={getWeapon(save.weapon).id} className="h-[68%] w-[86%]" />, screen: "weapons" as Screen, border: "#f5c542" },
-                  { node: <Icon name="knife" size={24} color="#d6dee9" stroke={1.8} />, screen: "weapons" as Screen, border: "#94a3b8" },
-                  { node: <Icon name="shirt" size={24} color="#7dd3fc" stroke={1.8} />, screen: "characters" as Screen, border: "#38bdf8" },
+                  { node: <Avatar skinId={skin.id} size={44} />, screen: "characters" as Screen, gold: true },
+                  { node: <WeaponArt id={getWeapon(save.weapon).id} className="h-[70%] w-[88%]" />, screen: "weapons" as Screen, gold: false },
+                  { node: <Icon name="knife" size={24} color="#e2e8f0" stroke={1.8} />, screen: "weapons" as Screen, gold: false },
+                  { node: <Icon name="shirt" size={24} color="#7dd3fc" stroke={1.8} />, screen: "characters" as Screen, gold: false },
                 ].map((s, i) => (
                   <button
                     key={i}
@@ -2125,13 +1970,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                       sfx.click();
                       go(s.screen);
                     }}
-                    className="relative grid aspect-square place-items-center overflow-hidden rounded-[10px]"
-                    style={{
-                      background: "linear-gradient(155deg, rgba(30,48,86,.95), rgba(11,20,42,.95))",
-                      border: `1.5px solid ${s.border}88`,
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,.16)",
-                      touchAction: "manipulation",
-                    }}
+                    className={`hm-slot relative grid aspect-square place-items-center overflow-hidden ${s.gold ? "hm-slot--gold" : ""}`}
+                    style={{ touchAction: "manipulation" }}
                   >
                     {s.node}
                   </button>
@@ -2146,20 +1986,24 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 sfx.click();
                 go("wheel");
               }}
-              className="pn pn-edge glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[13px]"
-              style={{ borderColor: "rgba(248,113,113,.6)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.14), 0 0 20px rgba(248,113,113,.22)", touchAction: "manipulation" }}
+              className="glass-press relative flex min-h-0 flex-1 items-stretch overflow-hidden rounded-[14px]"
+              style={{
+                border: "1.5px solid rgba(248,113,113,.8)",
+                background: "linear-gradient(90deg,#2a0508,#16040a)",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,.16), 0 0 20px rgba(248,113,113,.32), 0 8px 18px rgba(2,6,20,.55)",
+                touchAction: "manipulation",
+              }}
             >
-              {/* the artwork fills the whole card; the shade keeps the text legible */}
               <img src={eventRed} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover object-[38%_center]" />
-              <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(28,4,6,.1) 0%, rgba(24,4,6,.5) 46%, rgba(22,3,5,.92) 100%)" }} />
-              <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 20% 100%, rgba(255,60,40,.22), transparent 62%)" }} />
+              <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(28,4,6,.05) 0%, rgba(24,4,6,.45) 44%, rgba(20,3,5,.94) 100%)" }} />
+              <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 18% 100%, rgba(255,60,40,.25), transparent 62%)" }} />
               <span dir="rtl" className="relative flex min-w-0 flex-1 flex-col justify-center gap-[2px] pe-1.5 text-right">
                 <span className="flex items-center justify-end gap-1">
                   <span className="truncate text-[clamp(10px,3vh,15px)] font-black text-white">{fa ? "رویداد ویژه" : "Special event"}</span>
-                  <Icon name="chevron" size={13} color="#fca5a5" stroke={2.6} />
+                  <Icon name="chevron" size={14} color="#fca5a5" stroke={2.8} />
                 </span>
                 <span className="flex items-center justify-end gap-1 text-[clamp(7px,2.2vh,10px)] font-bold text-[#fecaca]">
-                  <Icon name="clock" size={10} color="#fca5a5" /> {fa ? "تا پایان: ۳ روز دیگر" : "ends in 3 days"}
+                  <Icon name="clock" size={10} color="#fca5a5" /> {fa ? "تا پایان: ۷ روز دیگر" : "ends in 7 days"}
                 </span>
               </span>
             </button>
@@ -2172,35 +2016,34 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
                 sfx.click();
                 go("board");
               }}
-              className="pn pn-edge glass-press flex flex-col gap-[3px] rounded-[13px] p-[clamp(3px,1vh,7px)] text-right"
-              style={{ borderColor: "rgba(245,197,66,.45)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.14), 0 0 18px rgba(245,197,66,.16)", touchAction: "manipulation" }}
+              className="hm-panel glass-press flex shrink-0 flex-col gap-[3px] p-[clamp(3px,1vh,7px)] text-right"
+              style={{ touchAction: "manipulation" }}
             >
               <span className="flex items-center gap-1">
-                <span className="truncate text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "پیشرفت فصل" : "Season progress"}</span>
-                <Icon name="crown" size={13} fill color="#ffd34d" />
-                <span className="flex-1" />
-                <Icon name="chevron" size={13} color="#9fc0ff" stroke={2.6} />
+                <Icon name="chevron" size={12} color="#cfe0ff" stroke={2.8} />
+                <span className="flex-1 truncate text-[clamp(9px,2.7vh,13px)] font-black text-white">{fa ? "پیشرفت فصل" : "Season progress"}</span>
+                <Icon name="crown" size={14} fill color="#ffd34d" />
               </span>
               <span className="flex items-center gap-[clamp(3px,1vh,7px)]">
                 <span
                   className="font-display grid shrink-0 place-items-center text-[#3d2200]"
                   style={{
-                    width: "clamp(22px,6vh,32px)",
-                    height: "clamp(22px,6vh,32px)",
+                    width: "clamp(22px,6.2vh,32px)",
+                    height: "clamp(22px,6.2vh,32px)",
                     background: "linear-gradient(180deg,#ffe27a,#e8a90c)",
                     clipPath: "polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)",
-                    fontSize: "clamp(10px,2.9vh,14px)",
-                    textShadow: "0 1px 0 rgba(255,255,255,.5)",
+                    fontSize: "clamp(10px,3vh,15px)",
+                    textShadow: "0 1px 0 rgba(255,255,255,.55)",
                   }}
                 >
                   {lv.level}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                   <span className="text-[clamp(7px,2.1vh,10px)] font-extrabold leading-none text-[#ffe9a0]">
-                    {Math.round(lv.cur)} / {Math.round(lv.need)} XP
+                    XP {Math.round(lv.cur)} / {Math.round(lv.need)}
                   </span>
-                  <span className="relative h-[clamp(5px,1.6vh,9px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.9)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
-                    <span className="bar-grow absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)", boxShadow: "0 0 10px rgba(253,224,71,.7)" }} />
+                  <span className="relative h-[clamp(5px,1.6vh,9px)] overflow-hidden rounded-full" style={{ background: "rgba(3,8,20,.92)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.9)" }}>
+                    <span className="bar-grow absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round((lv.cur / lv.need) * 100)}%`, background: "linear-gradient(90deg,#f59e0b,#fde68a)", boxShadow: "0 0 10px rgba(253,224,71,.8)" }} />
                   </span>
                 </span>
               </span>
@@ -2209,31 +2052,27 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         </div>
 
         {/* ------------------------- four big tiles ------------------------- */}
-        <div className="grid shrink-0 grid-cols-4 gap-[clamp(6px,1.8vh,14px)]" style={{ height: "clamp(42px,13.4vh,78px)" }}>
-          <BigTile icon="gear" label={fa ? "تنظیمات" : "Settings"} from="#8b5cf6" to="#4c1d95" border="#a78bfa" screen="settings" />
-          <BigTile icon="cart" label={fa ? "فروشگاه" : "Shop"} from="#22d3ee" to="#0e7490" border="#67e8f9" screen="shop" />
-          <BigTile icon="trophy" label={fa ? "ماموریت‌ها" : "Missions"} from="#34d399" to="#15803d" border="#6ee7b7" screen="missions" />
-          <BigTile icon="target" label={fa ? "حالت‌های بازی" : "Game modes"} from="#fb923c" to="#b45309" border="#fdba74" screen="play" />
+        <div className="grid shrink-0 grid-cols-4 gap-[clamp(6px,1.8vh,14px)]" style={{ height: "clamp(44px,13.2vh,78px)" }}>
+          <BigTile icon="gear" label={fa ? "تنظیمات" : "Settings"} bg="linear-gradient(180deg,#b06bff 0%,#8b3ff0 42%,#56209c 100%)" edge="rgba(216,180,254,.95)" glow="rgba(168,85,247,.75)" screen="settings" />
+          <BigTile icon="cart" label={fa ? "فروشگاه" : "Shop"} bg="linear-gradient(180deg,#3ee8ff 0%,#0ea5c9 45%,#0a6277 100%)" edge="rgba(165,243,252,.95)" glow="rgba(34,211,238,.7)" screen="shop" />
+          <BigTile icon="trophy" label={fa ? "ماموریت‌ها" : "Missions"} bg="linear-gradient(180deg,#5cff9a 0%,#16c25c 45%,#0a6b3a 100%)" edge="rgba(187,247,208,.95)" glow="rgba(52,211,153,.7)" screen="missions" />
+          <BigTile icon="target" label={fa ? "حالت‌های بازی" : "Game modes"} bg="linear-gradient(180deg,#ffc46b 0%,#f97316 45%,#a34208 100%)" edge="rgba(254,215,170,.95)" glow="rgba(251,146,60,.7)" screen="play" />
         </div>
 
         {/* ------------------------- footer ------------------------- */}
-        <div className="pn flex shrink-0 items-center gap-2 rounded-[10px] px-2" style={{ height: "clamp(20px,5.8vh,32px)", borderColor: "rgba(126,164,255,.2)" }}>
-          <button
-            type="button"
-            onClick={() => {
-              sfx.click();
-              go("settings");
-            }}
+        <div className="hm-panel flex shrink-0 items-center gap-2 rounded-[11px] px-2" style={{ height: "clamp(20px,5.6vh,32px)" }}>
+          <span
             className="grid shrink-0 place-items-center rounded-full"
-            style={{ width: "clamp(16px,4.6vh,22px)", height: "clamp(16px,4.6vh,22px)", background: "rgba(122,158,255,.18)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)", touchAction: "manipulation" }}
+            style={{ width: "clamp(14px,4vh,20px)", height: "clamp(14px,4vh,20px)", background: "rgba(126,164,255,.22)", border: "1px solid rgba(146,178,255,.6)" }}
           >
-            <Icon name="sound" size={12} color="#cfe0ff" />
-          </button>
+            <Icon name="info" size={10} color="#dbeafe" />
+          </span>
           <span dir="rtl" className="min-w-0 flex-1 overflow-hidden">
             <span className="block truncate text-[clamp(8px,2.3vh,11px)] font-bold text-white/90">
               {fa ? "به دنیای Raven خوش آمدید!" : "Welcome to the world of Raven!"}
             </span>
           </span>
+          <span className="shrink-0 text-[clamp(8px,2.3vh,11px)] text-white/25">|</span>
           <button
             type="button"
             onClick={() => {
@@ -2241,17 +2080,118 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               go("friends");
             }}
             className="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-[1px]"
-            style={{ background: "rgba(74,222,128,.12)", border: "1px solid rgba(74,222,128,.35)", touchAction: "manipulation" }}
+            style={{ background: "rgba(74,222,128,.18)", border: "1px solid rgba(74,222,128,.55)", boxShadow: "0 0 12px rgba(74,222,128,.25)", touchAction: "manipulation" }}
           >
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: "#4ade80", boxShadow: "0 0 6px #4ade80" }} />
-            <span dir="rtl" className="text-[clamp(8px,2.3vh,11px)] font-black text-[#bbf7d0]">
-              {t("home.online", { n: onlineFriends ?? 1 })} {fa ? "دوستان" : "friends"}
-            </span>
-            <Icon name="users" size={12} color="#86efac" />
+            <span className="text-[clamp(8px,2.3vh,11px)] font-black text-[#bbf7d0]">{fa ? "آنلاین دوستان" : "friends online"}</span>
+            <span className="text-[clamp(8px,2.3vh,11px)] font-black text-[#86efac]" dir="ltr">{onlineFriends ?? 1}</span>
           </button>
           <span className="shrink-0 text-[clamp(6px,1.7vh,9px)] font-bold tracking-[0.18em] text-white/25" dir="ltr">{BUILD_TAG}</span>
         </div>
       </div>
+
+      {/* ------------------------------ hero stage ------------------------------ */}
+      <div className="pointer-events-none absolute inset-0">
+        {/* the hero stands on the pedestal that is painted into the artwork */}
+        <div className="absolute" style={{ left: "47.2%", width: "17.5%", top: "22%", bottom: "41%" }}>
+          <CharacterPreview skin={skin} accent="#a855f7" platform={false} paused={covered} drop={0.106} className="absolute inset-0" />
+        </div>
+
+        {/* long-press hotspot over the baked wordmark opens the developer panel */}
+        <div
+          className="pointer-events-auto absolute"
+          style={{ left: "13%", top: "15%", width: "35%", height: "19%", touchAction: "manipulation", WebkitTouchCallout: "none" } as CSSProperties}
+          onPointerDown={holdArm}
+          onPointerUp={holdDrop}
+          onPointerLeave={holdDrop}
+          onPointerCancel={holdDrop}
+          onContextMenu={(e) => e.preventDefault()}
+          aria-hidden
+        />
+
+        {/* the golden play plate under the wordmark */}
+        <button
+          type="button"
+          onClick={() => {
+            sfx.click();
+            go("play");
+          }}
+          className="pointer-events-auto absolute flex items-center justify-center active:translate-y-[2px]"
+          style={{ left: "15.4%", top: "32.5%", width: "30.2%", height: "13.4vh", touchAction: "manipulation" }}
+        >
+          <span
+            aria-hidden
+            className="absolute inset-x-[-1%] -bottom-[6px] top-[5px]"
+            style={{
+              background: "linear-gradient(180deg,#7a4300 0%,#3a1e00 55%,#150a00 100%)",
+              clipPath: "polygon(2.5% 0,100% 0,97% 100%,0 100%)",
+              boxShadow: "0 12px 24px rgba(0,0,0,.7), 0 0 26px rgba(255,150,20,.45)",
+            }}
+          />
+          <span className="cta-gold absolute inset-0" style={{ clipPath: "polygon(2.5% 0,100% 0,97% 100%,0 100%)", boxShadow: "none" }} />
+          <span className="relative flex w-full items-center justify-center gap-[clamp(6px,1.6vw,16px)]">
+            <span
+              className="grid shrink-0 place-items-center rounded-full"
+              style={{
+                width: "clamp(24px,7.4vh,42px)",
+                height: "clamp(24px,7.4vh,42px)",
+                background: "radial-gradient(circle at 35% 28%, #fffdf2, #ffe9a8 62%, #f0b429)",
+                boxShadow: "0 3px 0 rgba(120,60,0,.55), inset 0 1px 0 rgba(255,255,255,.95)",
+              }}
+            >
+              <IconPlay size={20} />
+            </span>
+            <span
+              className="font-display"
+              style={{ fontSize: "clamp(15px,5.4vh,36px)", color: "#4a2600", textShadow: "0 1px 0 rgba(255,248,214,.75), 0 -1px 0 rgba(96,48,0,.45)" }}
+            >
+              {fa ? "شروع بازی" : "START GAME"}
+            </span>
+            <Icon name="chevron" size={22} color="#5b2f00" stroke={3.4} />
+          </span>
+        </button>
+
+        {/* multiplayer + ranking, kept next to the primary action */}
+        <div className="absolute flex gap-[1.4%]" style={{ left: "15.6%", top: "47.2%", width: "30%", height: "5.6vh" }}>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click();
+              go("online");
+            }}
+            className="pointer-events-auto flex flex-1 items-center justify-center gap-1.5 rounded-full"
+            style={{
+              background: "linear-gradient(180deg,#22b8d8 0%,#0f7d99 55%,#0b4f63 100%)",
+              border: "1.5px solid rgba(165,243,252,.9)",
+              boxShadow: "inset 0 2px 0 rgba(255,255,255,.45), 0 0 18px rgba(34,211,238,.55), 0 6px 12px rgba(2,6,20,.5)",
+              touchAction: "manipulation",
+            }}
+          >
+            <Icon name="users" size={17} color="#ffffff" stroke={2.4} />
+            <span className="font-display text-outline text-[clamp(9px,2.9vh,15px)] text-white">{fa ? "چندنفره" : "Multiplayer"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click();
+              go("board");
+            }}
+            className="pointer-events-auto flex flex-1 items-center justify-center gap-1.5 rounded-full"
+            style={{
+              background: "linear-gradient(180deg,#ffd766 0%,#e5a41a 52%,#a2650a 100%)",
+              border: "1.5px solid rgba(255,236,170,.95)",
+              boxShadow: "inset 0 2px 0 rgba(255,255,255,.6), 0 0 18px rgba(245,197,66,.55), 0 6px 12px rgba(2,6,20,.5)",
+              touchAction: "manipulation",
+            }}
+          >
+            <Icon name="trophy" size={17} color="#4a2600" stroke={2.4} />
+            <span className="font-display text-[clamp(9px,2.9vh,15px)]" style={{ color: "#4a2600", textShadow: "0 1px 0 rgba(255,248,214,.6)" }}>
+              {fa ? "رتبه‌بندی" : "Ranking"}
+            </span>
+          </button>
+        </div>
+      </div>
+
       {askName && <NameModal onDone={() => setAskName(false)} />}
       {admin && <AdminPanel onClose={() => setAdmin(false)} />}
       {creators && <CreatorsModal onClose={() => setCreators(false)} />}

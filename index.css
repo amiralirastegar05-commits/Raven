@@ -33,19 +33,29 @@ body,
   letter-spacing: 0.03em;
 }
 
+/* these must win over .pn's `overflow: hidden` and the overflow-* utilities,
+   otherwise a panel that is supposed to scroll simply clips its content */
 .scroll-y {
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  min-height: 0;
 }
 .scroll-x {
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
   touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  min-width: 0;
+}
+/* a scrollable panel keeps its bevel but lets the content move */
+.pn.scroll-y,
+.pn.pn-edge.scroll-y {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
 }
 .scroll-y::-webkit-scrollbar,
 .scroll-x::-webkit-scrollbar {
@@ -564,6 +574,66 @@ html[dir="rtl"] .text-outline {
   background: linear-gradient(180deg, rgba(48, 66, 124, 0.92), rgba(13, 20, 42, 0.94));
   border-bottom: 1px solid rgba(126, 164, 255, 0.24);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* home screen glass — matched to the reference home art */
+.hm-panel {
+  position: relative;
+  border-radius: 14px;
+  border: 1.5px solid rgba(126, 164, 255, 0.5);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 22%),
+    linear-gradient(180deg, rgba(32, 47, 88, 0.9) 0%, rgba(14, 22, 46, 0.93) 55%, rgba(9, 15, 34, 0.95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -12px 24px rgba(3, 8, 24, 0.42),
+    0 0 16px rgba(56, 120, 255, 0.22),
+    0 8px 18px rgba(2, 6, 20, 0.55);
+}
+.hm-panel--gold {
+  border-color: rgba(245, 197, 66, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 200, 0.4),
+    inset 0 -12px 24px rgba(30, 16, 2, 0.45),
+    0 0 18px rgba(245, 197, 66, 0.28),
+    0 8px 18px rgba(2, 6, 20, 0.55);
+}
+.hm-slot {
+  border-radius: 12px;
+  border: 1.5px solid rgba(126, 164, 255, 0.55);
+  background: linear-gradient(180deg, rgba(20, 33, 68, 0.96), rgba(8, 14, 32, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -8px 14px rgba(3, 8, 24, 0.5);
+}
+.hm-slot--gold {
+  border-color: rgba(245, 197, 66, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 200, 0.45), 0 0 14px rgba(245, 197, 66, 0.4);
+}
+/* the four big dock cards: saturated glossy plates like the reference */
+.hm-tile {
+  position: relative;
+  border-radius: 14px;
+  border: 2px solid var(--tile-edge, rgba(255, 255, 255, 0.7));
+  background: var(--tile-bg, #333);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.35),
+    0 0 20px var(--tile-glow, rgba(120, 120, 255, 0.4)),
+    0 8px 16px rgba(2, 6, 20, 0.5);
+  overflow: hidden;
+}
+.hm-rail {
+  border-radius: 13px;
+  border: 1.5px solid rgba(126, 164, 255, 0.45);
+  background: linear-gradient(180deg, rgba(30, 44, 82, 0.88), rgba(10, 17, 38, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 14px rgba(2, 6, 20, 0.45);
+}
+.hm-rail--on {
+  border-color: rgba(255, 211, 100, 0.95);
+  background: linear-gradient(180deg, #ffcf3d 0%, #f0a71b 48%, #b96a04 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -12px 20px rgba(120, 60, 0, 0.4),
+    0 0 22px rgba(255, 186, 40, 0.7),
+    0 8px 16px rgba(2, 6, 20, 0.5);
 }
 /* dark plaque that carries a name / price */
 .plaque {

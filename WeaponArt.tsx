@@ -27,6 +27,18 @@ const LOOK: Record<WeaponId, Parts> = {
 };
 
 /** length of the barrel per silhouette, in viewBox units */
+/** hex helpers so the metal never crushes to pure black on dark cards */
+const toRgb = (c: string) => {
+  const h = c.replace("#", "");
+  const n = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+  return [parseInt(n.slice(0, 2), 16), parseInt(n.slice(2, 4), 16), parseInt(n.slice(4, 6), 16)] as const;
+};
+const mix = (a: string, b: string, t: number) => {
+  const A = toRgb(a);
+  const B = toRgb(b);
+  return `#${A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+};
+
 const REACH: Record<Parts["body"], number> = { bolt: 84, rail: 92, heavy: 86, bullpup: 78, rifle: 80, pump: 78, pistol: 62 };
 
 export default function WeaponArt({ id, className = "", level = 1 }: { id: WeaponId; className?: string; level?: number }) {
@@ -40,16 +52,16 @@ export default function WeaponArt({ id, className = "", level = 1 }: { id: Weapo
         <linearGradient id={`${u}-metal`} x1="0" y1="0" x2="0.15" y2="1">
           <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
           <stop offset="0.16" stopColor={L.metal} />
-          <stop offset="0.72" stopColor={L.dark} />
-          <stop offset="1" stopColor="#05070c" />
+          <stop offset="0.62" stopColor={mix(L.metal, L.dark, 0.5)} />
+          <stop offset="1" stopColor={mix(L.dark, "#8fa6c4", 0.38)} />
         </linearGradient>
         <linearGradient id={`${u}-dark`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={L.dark} />
-          <stop offset="1" stopColor="#05070c" />
+          <stop offset="0" stopColor={mix(L.dark, L.metal, 0.35)} />
+          <stop offset="1" stopColor={mix(L.dark, "#8fa6c4", 0.3)} />
         </linearGradient>
         <linearGradient id={`${u}-wood`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={L.wood ?? L.dark} />
-          <stop offset="1" stopColor="#241505" />
+          <stop offset="1" stopColor={mix(L.wood ?? L.dark, "#2a1a08", 0.55)} />
         </linearGradient>
         <radialGradient id={`${u}-lens`} cx="0.35" cy="0.3" r="0.8">
           <stop offset="0" stopColor="#ffffff" />
