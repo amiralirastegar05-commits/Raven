@@ -12,6 +12,7 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 import showcaseBg from "./assets/showcase-bg.webp";
+import { BUILD_TAG } from "./build";
 import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, IconPlay, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap, mapPreviewURL, type MapDef } from "./maps";
 import { LENSES } from "./lens";
@@ -343,6 +344,7 @@ export function SettingsScreen({ back }: { back: () => void }) {
       <div className="scroll-y h-full pe-1">
         <div className="mx-auto w-full max-w-[900px] pb-4">
           <SettingsPanel />
+          <div className="mt-2 text-center text-[9px] font-bold tracking-[0.24em] text-white/25" dir="ltr">RAVEN · BUILD {BUILD_TAG}</div>
         </div>
       </div>
     </ScreenFrame>
@@ -1581,20 +1583,42 @@ function NameModal({ onDone }: { onDone: () => void }) {
   const [v, setV] = useState(save.name);
   const ok = v.length >= 3;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 backdrop-blur-sm anim-fade">
-      <div className="anim-pop w-[min(420px,90vw)] rounded-2xl border-2 border-[#ffb12e] bg-[#12193a] p-4 text-center shadow-2xl">
-        <div className="font-display text-2xl text-[#ffb12e]">{t("welcome.title")}</div>
-        <div className="mb-2 text-sm text-white/70">{t("welcome.text")}</div>
-        <input
-          autoFocus
-          value={v}
-          maxLength={16}
-          onChange={(e) => setV(sanitizeName(e.target.value))}
-          className="w-full rounded-xl border-2 border-white/20 bg-black/50 px-3 py-2 text-center text-xl font-extrabold outline-none focus:border-[#ffb12e]"
-        />
-        <Btn variant="green" disabled={!ok} className="mt-3 w-full py-2 text-xl" onClick={() => { updateSave({ name: v, nameSet: true }); onDone(); }}>
-          {t("welcome.go")}
-        </Btn>
+    <div className="absolute inset-0 z-30 grid place-items-center p-4 anim-fade" style={{ background: "rgba(3,6,14,.8)" }}>
+      <div className="pn pn-edge anim-pop w-[min(440px,92vw)] overflow-hidden rounded-[16px]" style={{ borderColor: "rgba(245,197,66,.65)" }}>
+        <div className="relative h-[clamp(64px,17vh,116px)] w-full overflow-hidden">
+          <img src={showcaseBg} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "50% 40%" }} />
+          <span className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 55%, rgba(255,180,40,.28), rgba(6,10,22,.92) 72%)" }} />
+          <div className="absolute inset-0 grid place-items-center">
+            <img src={ravenLogo} alt="RAVEN" draggable={false} className="h-[clamp(32px,9vh,56px)] w-auto" style={{ filter: "drop-shadow(0 0 18px rgba(255,170,40,.65))" }} />
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-8" style={{ background: "linear-gradient(180deg, transparent, rgba(9,14,30,.95))" }} />
+        </div>
+
+        <div className="p-3 text-center">
+          <div className="font-display text-[clamp(15px,4.4vh,24px)] text-[#ffd34d]">{t("welcome.title")}</div>
+          <div className="mt-0.5 text-[11px] font-bold leading-snug text-white/60">{t("welcome.text")}</div>
+          <input
+            autoFocus
+            value={v}
+            maxLength={16}
+            onChange={(e) => setV(sanitizeName(e.target.value))}
+            className="mt-2 w-full rounded-[10px] px-3 py-2 text-center text-[clamp(14px,4vh,20px)] font-extrabold text-white outline-none"
+            style={{ background: "rgba(4,8,18,.75)", border: "1.5px solid rgba(245,197,66,.45)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.1)" }}
+          />
+          <button
+            type="button"
+            disabled={!ok}
+            onClick={() => {
+              updateSave({ name: v, nameSet: true });
+              onDone();
+            }}
+            className="cta-green mt-2 w-full rounded-[11px] py-2 font-display text-[clamp(14px,4vh,20px)] tracking-wide text-white"
+            style={{ touchAction: "manipulation", opacity: ok ? 1 : 0.5 }}
+          >
+            {t("welcome.go")}
+          </button>
+          <div className="mt-1.5 text-[9px] font-bold tracking-[0.24em] text-white/30" dir="ltr">RAVEN · {BUILD_TAG}</div>
+        </div>
       </div>
     </div>
   );

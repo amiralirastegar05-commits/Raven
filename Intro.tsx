@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "./i18n";
 import { sfx } from "./audio";
+import { BUILD_TAG } from "./build";
 
 /* ================================================================== */
 /* animated logo intro (shown once per session, tap to skip)           */
@@ -94,8 +95,8 @@ export function Splash({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <div className="font-display absolute bottom-6 text-[11px] tracking-[0.3em] text-white/35" style={{ animation: "logoFade 0.6s ease 1.4s both" }}>
-        {t("app.tagline")}
+      <div className="font-display absolute bottom-6 flex flex-col items-center gap-1 text-[11px] tracking-[0.3em] text-white/35" style={{ animation: "logoFade 0.6s ease 1.4s both" }} dir="ltr">
+        <span>RAVEN · {BUILD_TAG}</span>
       </div>
     </div>
   );
