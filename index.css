@@ -555,6 +555,49 @@ html[dir="rtl"] .text-outline {
   isolation: isolate;
   overflow: hidden;
 }
+/* the titled rail between a screen's key art and its body */
+.divider-band {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: clamp(20px, 5.4vh, 34px);
+}
+.db-well {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 0%;
+  padding: 0 14px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 12px 100%);
+  background:
+    linear-gradient(180deg, rgba(112, 84, 186, 0.62) 0%, rgba(30, 23, 58, 0.96) 46%, rgba(10, 9, 24, 0.985) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(232, 222, 255, 0.85), inset 0 -8px 14px rgba(3, 5, 16, 0.6);
+}
+.db-well--title {
+  flex: 1.5 1 0%;
+}
+.db-well--tail {
+  justify-content: flex-end;
+}
+.db-emblem {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: clamp(20px, 5.4vh, 34px);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: linear-gradient(180deg, #8b6ff0 0%, #3b2a72 62%, #1a1330 100%);
+  filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.65));
+}
+.db-dots {
+  width: 40%;
+  height: 3px;
+  border-radius: 99px;
+  background: repeating-linear-gradient(90deg, rgba(196, 181, 253, 0.75) 0 6px, transparent 6px 12px);
+  opacity: 0.8;
+}
 /* the bevelled rail that separates a screen's key art from its body */
 .divider-plate {
   position: relative;

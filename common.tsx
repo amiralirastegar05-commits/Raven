@@ -196,38 +196,43 @@ export function ScreenFrame({ title, onBack, children, right }: { title: string;
         <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(7,11,22,.15) 0%, rgba(8,13,26,.62) 58%, rgba(10,16,32,1) 100%)" }} />
       </div>
 
-      <div className="safe-pad relative flex shrink-0 items-center gap-2" style={{ paddingBottom: 6 }}>
+      {/* header row: back · wordmark · action chips */}
+      <div className="safe-pad relative flex shrink-0 items-center gap-2" style={{ paddingBottom: 4 }}>
         <button
           type="button"
           onClick={() => { sfx.back(); onBack(); }}
           className="pn pn-edge card-lift grid shrink-0 place-items-center rounded-[11px]"
-          style={{ width: "clamp(36px,10.4vh,48px)", height: "clamp(36px,10.4vh,48px)", touchAction: "manipulation" }}
+          style={{ width: "clamp(34px,9.8vh,46px)", height: "clamp(34px,9.8vh,46px)", touchAction: "manipulation" }}
         >
-          <IconBack size={20} />
+          <IconBack size={19} />
         </button>
-        <div className="pn pn-edge relative flex min-w-0 items-center rounded-[11px] px-2.5 py-[clamp(1px,.6vh,5px)]">
-          <h1 className="font-display text-outline truncate" style={{ fontSize: "clamp(17px,5.6vh,30px)" }}>{title}</h1>
-          <span className="pointer-events-none absolute inset-x-2 bottom-[2px] h-[1px]" style={{ background: "linear-gradient(90deg,transparent,rgba(255,226,160,.75),transparent)" }} />
-        </div>
         <span className="flex min-w-0 flex-1 justify-center px-1">
-          <img src={ravenLogo} alt="RAVEN" draggable={false} className="h-[clamp(12px,3.6vh,24px)] w-auto max-w-full object-contain opacity-70" style={{ filter: "drop-shadow(0 0 10px rgba(139,92,246,.6))" }} />
+          <img
+            src={ravenLogo}
+            alt="RAVEN"
+            draggable={false}
+            className="h-[clamp(15px,4.4vh,28px)] w-auto max-w-full object-contain"
+            style={{ filter: "drop-shadow(0 0 12px rgba(139,92,246,.7))" }}
+          />
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
           {right}
           <CoinChip />
         </div>
       </div>
-      {/* the bevelled rail that separates the key art from the screen body */}
-      <div className="safe-pad relative shrink-0" style={{ paddingTop: 3, paddingBottom: 4 }}>
-        <div className="divider-plate" style={{ height: "clamp(9px,2.8vh,17px)" }}>
-          <span
-            className="pointer-events-none absolute inset-y-0 start-0 w-[22%]"
-            style={{ background: "linear-gradient(90deg, rgba(168,85,247,.45), transparent)" }}
-          />
-          <span
-            className="pointer-events-none absolute inset-y-0 end-0 w-[22%]"
-            style={{ background: "linear-gradient(270deg, rgba(56,189,248,.35), transparent)" }}
-          />
+
+      {/* the titled rail that separates the key art from the screen body */}
+      <div className="safe-pad relative shrink-0" style={{ paddingTop: 1, paddingBottom: 4 }}>
+        <div className="divider-band">
+          <span className="db-well db-well--title">
+            <h1 className="font-display text-outline truncate" style={{ fontSize: "clamp(10px,3vh,16px)" }}>{title}</h1>
+          </span>
+          <span className="db-emblem">
+            <Icon name="swords" size={13} color="#e6dcff" stroke={2.4} />
+          </span>
+          <span className="db-well db-well--tail">
+            <span className="db-dots" />
+          </span>
         </div>
       </div>
       <div
