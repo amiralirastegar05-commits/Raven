@@ -6,6 +6,7 @@ import { World, rayAABB } from "./world";
 import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
+import type { Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
 import { addCoins, addXp, addStats, getSave, recordBest, type Settings, type Difficulty } from "./storage";
 import { submitRun } from "./cloud";
@@ -165,6 +166,8 @@ export interface EngineConfig {
   map: MapDef;
   duration: number;
   skin: SkinDef;
+  /** hat / mask / backpack worn over the skin */
+  cos?: Cosmetics;
   name: string;
   difficulty: Difficulty;
   botCount: number;
@@ -268,6 +271,8 @@ class Fighter {
   /** 0..100 — soaks body shots before health, headshots ignore it */
   armor = 0;
   alive = false;
+  /** training-range steel target: never moves, never shoots */
+  dummy = false;
   kills = 0;
   deaths = 0;
   streak = 0;
@@ -351,6 +356,12 @@ export class Engine {
   /** seconds left on the fuse once planted */
   bombFuse = 0;
   private plantT = 0;
+  private bombBeepAt = 0;
+  /** amber/green ground ring that shows plant or defuse progress */
+  private workRing: THREE.Mesh | null = null;
+  /** training range: hits and the biggest damage dealt */
+  rangeHits = 0;
+  rangeBest = 0;
   private defuseT = 0;
   /** rescue: how many downed people are back up, and the current one */
   rescued = 0;
@@ -365,6 +376,8 @@ export class Engine {
   coreHp = 100;
   core = { x: 0, z: 0 };
   private coreMesh: THREE.Mesh | null = null;
+  /** the planted bomb in bomb-defuse mode */
+  private bombMesh: THREE.Object3D | null = null;
   private coreBeam: THREE.Mesh | null = null;
   private repairT = 0;
   materials = 0;
@@ -438,6 +451,8 @@ export class Engine {
   private loot: { mesh: THREE.Object3D; x: number; z: number; kind: string; spin: number }[] = [];
   private blasts: { flash: THREE.Mesh; wave: THREE.Mesh; t: number; dur: number; x: number; y: number; z: number }[] = [];
   private blastLights: { light: THREE.PointLight; t: number }[] = [];
+  /** bots that jumped out of the plane and are still under a canopy */
+  private airBots = new Map<Fighter, { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; chute: THREE.Mesh }>();
 
   // grenades + armor pads
   nadeCount = NADE_START;
@@ -556,7 +571,7 @@ export class Engine {
     this.player.team = isTeamMode(this.mode) ? (cfg.team === 1 ? 1 : 0) : -1;
     // the local player owns a body too: it is hidden in first person and only
     // shown while the emote camera orbits around it
-    this.player.char = new Character(cfg.skin, cfg.name, q !== "low");
+    this.player.char = new Character(cfg.skin, cfg.name, q !== "low", cfg.cos);
     this.player.char.tag.visible = false;
     this.player.char.root.visible = false;
     this.scene.add(this.player.char.root);
@@ -781,84 +796,59 @@ export class Engine {
       this.modeObjs.push(m);
       this.lightBeam("#38bdf8", 4, 1.5);
 
-      // ---- the drop: a plane crosses the island, the player jumps out ----
+      // ---- the drop: a cargo plane crosses the island with the ramp open ----
       const b2 = this.world.bounds;
-      const plane = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: "#3d4756", metalness: 0.7, roughness: 0.42 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: "#8b98ab", metalness: 0.8, roughness: 0.3 });
-      const glassMat = new THREE.MeshStandardMaterial({ color: "#7dd3fc", metalness: 0.2, roughness: 0.05, emissive: "#38bdf8", emissiveIntensity: 0.4 });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.25, 13, 14), skinMat);
-      body.rotation.x = Math.PI / 2;
-      plane.add(body);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3.4, 14), trimMat);
-      nose.rotation.x = -Math.PI / 2;
-      nose.position.z = -7.6;
-      plane.add(nose);
-      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.35, 14, 10), glassMat);
-      cockpit.position.set(0, 0.55, -6.2);
-      cockpit.scale.set(1, 0.6, 1.5);
-      plane.add(cockpit);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 0.32, 3.1), trimMat);
-      wing.position.set(0, -0.1, 0.6);
-      plane.add(wing);
-      const wing2 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.26, 1.9), skinMat);
-      wing2.position.set(0, 0.5, 5.6);
-      plane.add(wing2);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 1.6), trimMat);
-      tail.position.set(0, 1.2, 5.6);
-      plane.add(tail);
-      for (const sx of [-1, 1]) {
-        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.6, 10), skinMat);
-        eng.rotation.x = Math.PI / 2;
-        eng.position.set(sx * 3.6, -0.5, 0.4);
-        plane.add(eng);
-        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), new THREE.MeshBasicMaterial({ color: "#dbeafe", transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
-        disc.position.set(sx * 3.6, -0.5, -1.0);
-        plane.add(disc);
-      }
-      plane.scale.setScalar(0.85);
-      plane.rotation.y = Math.PI / 2;
+      const plane = makePlane();
       plane.visible = false;
-      plane.traverse((o) => {
-        o.castShadow = false;
-        o.frustumCulled = false;
-      });
       this.scene.add(plane);
       this.planeObj = plane;
       this.modeObjs.push(plane);
-
-      // parachute canopy, shown once the chute opens
-      const chute = new THREE.Group();
-      const canopy = new THREE.Mesh(
-        new THREE.SphereGeometry(2.1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.4),
-        new THREE.MeshStandardMaterial({ color: "#38bdf8", metalness: 0.1, roughness: 0.7, side: THREE.DoubleSide, emissive: "#0369a1", emissiveIntensity: 0.25 })
-      );
-      canopy.rotation.x = Math.PI;
-      chute.add(canopy);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.1, 4), new THREE.MeshBasicMaterial({ color: "#e2e8f0" }));
-        line.position.set(Math.cos(a) * 1.1, -1.0, Math.sin(a) * 1.1);
-        line.rotation.z = Math.cos(a) * 0.35;
-        line.rotation.x = -Math.sin(a) * 0.35;
-        chute.add(line);
-      }
-      chute.visible = false;
-      chute.traverse((o) => {
-        o.frustumCulled = false;
-      });
-      this.scene.add(chute);
-      this.chuteObj = chute;
-      this.modeObjs.push(chute);
-
       this.plane.set((b2.x0 + b2.x1) / 2 - half * 0.9, 148, (b2.z0 + b2.z1) / 2 - half * 0.35);
       this.planeVel.set(half * 0.34, 0, half * 0.12);
+      plane.position.copy(this.plane);
       this.drop = "plane";
       this.dropT = 0;
       this.zonePhase = 0;
       this.zoneHold = 12;
       this.zoneTarget = this.zoneR;
       plane.visible = true;
+    } else if (this.mode === "range") {
+      // shooting gallery: bots are steel dummies standing at known distances
+      const lanes: [number, number][] = [
+        [-9, -14], [0, -20], [9, -14], [-16, -26], [16, -26], [0, -34], [-24, -40], [24, -40],
+      ];
+      this.bots.forEach((f, i) => {
+        const [x, z] = lanes[i % lanes.length];
+        f.ai!.goalX = x;
+        f.ai!.goalZ = z;
+        f.dummy = true;
+        f.yaw = Math.atan2(-(0 - x), -(6 - z));
+        const gy = this.world.standY(x, z, 0.4, 8);
+        f.pos.set(x, (Number.isNaN(gy) ? 0 : gy) + 0.02, z);
+        if (f.char) {
+          f.char.root.visible = true;
+          f.char.root.position.copy(f.pos);
+          f.char.root.rotation.y = f.yaw;
+        }
+      });
+      // a painted firing line so it reads as a range
+      for (const [x, z] of lanes) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.85, 1.05, 24),
+          new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, 0.05, z);
+        this.scene.add(ring);
+        this.modeObjs.push(ring);
+      }
+      const line = new THREE.Mesh(
+        new THREE.BoxGeometry(34, 0.04, 0.18),
+        new THREE.MeshBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.5 })
+      );
+      line.position.set(0, 0.05, 4);
+      this.scene.add(line);
+      this.modeObjs.push(line);
     } else if (this.mode === "zombie") {
       // everybody else is one of the undead: no guns, just claws
       for (const f of this.bots) {
@@ -1656,7 +1646,10 @@ export class Engine {
     }
     this.fire.cd = Math.max(0, this.fire.cd - dt);
     if (this.reloadT > 0) {
+      const before = 1 - this.reloadT / Math.max(0.001, this.reloadTotal);
       this.reloadT = Math.max(0, this.reloadT - dt);
+      const after = 1 - this.reloadT / Math.max(0.001, this.reloadTotal);
+      if (before < 0.55 && after >= 0.55) sfx.reload("in");
       if (this.reloadT === 0) this.finishReload();
     }
     this.shake = Math.max(0, this.shake - dt * 1.6);
@@ -1675,6 +1668,12 @@ export class Engine {
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
+    }
+
+    // the viewmodel is holstered while the hands are on the bomb
+    if (this.vm.gun) {
+      const busy = this.mode === "bomb" && this.player.alive && (this.plantT > 0.05 || (this.bombPlanted && this.defuseT > 0.05));
+      this.vm.gun.visible = !busy;
     }
 
     // --- look ---
@@ -1809,19 +1808,20 @@ export class Engine {
       cam.position.set(p.pos.x + Math.sin(ang) * dist, p.pos.y + 1.85 + Math.sin(this.danceT * 2) * 0.1, p.pos.z + Math.cos(ang) * dist);
       cam.lookAt(p.pos.x, p.pos.y + 1.02, p.pos.z);
     } else if (this.thirdPerson && this.scopeT < 0.4 && p.alive) {
-      // behind the shoulder: the body is drawn, the rifle rides on the hip
-      const dist = 3.05 + (1 - this.scopeT) * 0.25;
+      // third person: the rig hangs behind the shoulder but keeps the *same*
+      // yaw and pitch as first person, so dragging never flips the view
+      const dist = 3.35;
+      const side = 0.6;
       const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
-      const fwx = -Math.sin(p.yaw) * cp, fwy = sp, fwz = -Math.cos(p.yaw) * cp;
-      const rgx = Math.cos(p.yaw), rgz = -Math.sin(p.yaw);
-      let cx = p.pos.x - fwx * dist + rgx * 0.72;
-      const cz = p.pos.z - fwz * dist + rgz * 0.72;
-      let cy = eyeY + 0.42 - fwy * dist;
-      const gy = this.world.standY(cx, cz, 0.35, cy + 0.8);
-      if (!Number.isNaN(gy) && cy < gy + 0.4) cy = gy + 0.4;
+      const fx = -Math.sin(p.yaw) * cp, fy = sp, fz = -Math.cos(p.yaw) * cp;
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      const cx = p.pos.x - fx * dist + rx * side;
+      const cz = p.pos.z - fz * dist + rz * side;
+      let cy = eyeY + 0.3 - fy * dist;
+      const gy = this.world.standY(cx, cz, 0.3, cy + 0.7);
+      if (!Number.isNaN(gy) && cy < gy + 0.35) cy = gy + 0.35;
       cam.position.set(cx, cy, cz);
-      cam.lookAt(p.pos.x + fwx * 12, eyeY + fwy * 12 + 0.1, p.pos.z + fwz * 12);
-      cam.rotation.z = roll;
+      cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
     } else {
       cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
       cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
@@ -1838,8 +1838,12 @@ export class Engine {
     const vm = this.vm;
     vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0 && !(this.thirdPerson && this.scopeT < 0.35);
     vm.group.position.set(this.swayX + bobX * 1.5, this.swayY + bobY * 1.2 - ease * 0.14, 0);
-    vm.gun.position.z = -0.3 + this.vmRecoil * 0.09;
-    vm.gun.rotation.x = this.vmRecoil * 0.1;
+    // magazine work: the rifle dips out of frame and comes back
+    const rk = this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0;
+    const dip = this.reloadT > 0 ? Math.sin(Math.min(1, rk) * Math.PI) : 0;
+    vm.gun.position.set(0.17 - dip * 0.085, -0.19 - dip * 0.3, -0.3 + dip * 0.07 + this.vmRecoil * 0.09);
+    vm.gun.rotation.x = this.vmRecoil * 0.1 - dip * 0.5;
+    vm.gun.rotation.z = dip * 0.42;
     if (this.vmFlashT > 0) {
       this.vmFlashT -= dt;
       if (this.vmFlashT <= 0) vm.flash.visible = false;
@@ -1857,6 +1861,34 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* per-mode rules                                                   */
   /* ---------------------------------------------------------------- */
+  /** ring under the player: fills up while the bomb is being planted or cut */
+  private updateWorkRing() {
+    const p = this.player;
+    const plant = !this.bombPlanted ? this.plantT / 3 : 0;
+    const cut = this.bombPlanted ? this.defuseT / 2.6 : 0;
+    const prog = Math.max(plant, cut);
+    const active = p.alive && prog > 0.02 && this.phase === "playing";
+    if (!this.workRing) {
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.92, 40),
+        new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      m.rotation.x = -Math.PI / 2;
+      this.workRing = m;
+      this.scene.add(m);
+      this.modeObjs.push(m);
+    }
+    const r = this.workRing;
+    r.visible = active;
+    if (!active) return;
+    const col = cut > 0 ? "#22c55e" : "#f59e0b";
+    r.position.set(this.site.x, p.pos.y + 0.07, this.site.z);
+    (r.material as THREE.MeshBasicMaterial).color.set(col);
+    (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.55 * prog;
+    r.scale.setScalar(1.5 - 0.55 * Math.min(1, prog));
+    r.rotation.z = this.time * (cut > 0 ? -1.4 : 1.9);
+  }
+
   private modeTick(dt: number) {
     const p = this.player;
     if (this.mode === "br") {
@@ -1888,6 +1920,9 @@ export class Engine {
         }
       }
       if (p.alive && this.bots.every((f) => !f.alive)) this.finish();
+    } else if (this.mode === "range") {
+      const clip = this.ensureAmmo(this.weapon.id);
+      if (clip.reserve < 30) clip.reserve = 30;
     } else if (this.mode === "point") {
       this.zoneT += dt;
       let mine = 0;
@@ -1914,19 +1949,62 @@ export class Engine {
     } else if (this.mode === "bounty") {
       if (!this.bounty || !this.bounty.alive) this.pickBounty();
     } else if (this.mode === "bomb") {
+      this.updateWorkRing();
       if (!this.bombPlanted) {
         const inside = p.alive && Math.hypot(p.pos.x - this.site.x, p.pos.z - this.site.z) < this.site.r;
         this.plantT = clamp(this.plantT + (inside ? dt : -dt * 1.6), 0, 3);
+        if (inside && this.plantT > 0 && this.time - (this.bombBeepAt || 0) > 0.5) {
+          this.bombBeepAt = this.time;
+          sfx.bombPlant();
+        }
         if (this.plantT >= 3) {
           this.bombPlanted = true;
           this.bombFuse = 45;
           this.defuseT = 0;
           this.cb.onPopup("BOMB PLANTED!", "streak");
           this.cb.onCountdown("GET BACK!");
-          sfx.coin();
+          sfx.bombPlant();
+          this.shake = 0.25;
+          if (!this.bombMesh) {
+            const bomb = new THREE.Group();
+            const case_ = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.5), new THREE.MeshStandardMaterial({ color: "#1f2937", metalness: 0.6, roughness: 0.4 }));
+            bomb.add(case_);
+            const tape = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.52), new THREE.MeshStandardMaterial({ color: "#f59e0b", metalness: 0.3, roughness: 0.5, emissive: "#b45309", emissiveIntensity: 0.4 }));
+            tape.position.y = 0.1;
+            bomb.add(tape);
+            const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: "#ef4444" }));
+            led.name = "bombLed";
+            led.position.set(0, 0.26, 0.12);
+            bomb.add(led);
+            const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#94a3b8", metalness: 0.9, roughness: 0.2 }));
+            antenna.position.set(0.22, 0.4, 0);
+            bomb.add(antenna);
+            const glow = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.55, 0.55, 6, 12, 1, true),
+              new THREE.MeshBasicMaterial({ color: "#ef4444", transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
+            );
+            glow.position.y = 3;
+            bomb.add(glow);
+            bomb.position.set(this.site.x, 0.25, this.site.z);
+            bomb.traverse((o) => {
+              o.frustumCulled = false;
+            });
+            this.scene.add(bomb);
+            this.bombMesh = bomb;
+          }
         }
       } else {
         this.bombFuse = Math.max(0, this.bombFuse - dt);
+        if (this.bombPlanted && this.bombMesh) {
+          const led = this.bombMesh.getObjectByName("bombLed");
+          const urgency = 1 - clamp(this.bombFuse / 45, 0, 1);
+          if (led) led.visible = Math.sin(this.time * (6 + urgency * 26)) > 0;
+          const period = this.bombFuse > 15 ? 1 : this.bombFuse > 6 ? 0.5 : 0.22;
+          if (this.time - (this.bombBeepAt || 0) > period) {
+            this.bombBeepAt = this.time;
+            sfx.bombBeep(urgency);
+          }
+        }
         const near = this.bots.filter((f) => f.alive && f.team === 1 && Math.hypot(f.pos.x - this.site.x, f.pos.z - this.site.z) < 3.4).length;
         if (near > 0) {
           this.defuseT += dt;
@@ -1939,6 +2017,9 @@ export class Engine {
         } else this.defuseT = Math.max(0, this.defuseT - dt);
         if (this.bombFuse <= 0) {
           this.objDone = true;
+          this.boomFx(this.site.x, 0.6, this.site.z);
+          this.shake = 1;
+          if (this.bombMesh) this.bombMesh.visible = false;
           this.cb.onPopup("TARGET DOWN!", "streak");
           this.finish();
           return;
@@ -2192,7 +2273,7 @@ export class Engine {
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
     this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil * getScope(this.attach.scope).steady;
-    sfx.shot(0, 0, true);
+    sfx.shot(0, 0, true, w.id === "heavy" || w.id === "titan" ? 1 : w.id === "breacher" ? 0.6 : 0);
     if (clip.mag === 0 && clip.reserve > 0) this.reload();
 
     for (let i = 0; i < pellets; i++) {
@@ -2262,6 +2343,13 @@ export class Engine {
     }
     victim.health -= dmg;
     victim.lastHurt = this.time;
+    if (this.mode === "range" && victim.dummy && attacker.isPlayer) {
+      this.rangeHits += 1;
+      this.rangeBest = Math.max(this.rangeBest, dmg);
+      this.cb.onPopup(`${dmg}${head ? " · HEAD" : ""}`, head ? "streak" : "info");
+      sfx.targetHit(head ? 2 : 1);
+      this.fx.burst(victim.pos.x, victim.pos.y + 1.1, victim.pos.z, ["#fef08a", "#fbbf24", "#ffffff"], 10, 5, 0.13, 0.5, 0, 0.3, 0, 1);
+    }
     if (victim.isPlayer) {
       sfx.hurt();
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
@@ -2440,7 +2528,7 @@ export class Engine {
     this.fire.held = false;
     this.fire.zoomed = false;
     this.cb.onPopup(`${this.weapon.name} · RELOAD`, "info");
-    sfx.clank();
+    sfx.reload("out");
   }
   private finishReload() {
     const spec = ammoSpec(this.weapon);
@@ -2449,7 +2537,7 @@ export class Engine {
     const take = Math.min(need, a.reserve);
     a.mag += take;
     a.reserve -= take;
-    sfx.click();
+    sfx.reload("bolt");
   }
   /** pick up loose rounds (battle royale loot, kill rewards) */
   giveAmmo(rounds: number, weaponId = this.weapon.id) {
@@ -2581,8 +2669,9 @@ export class Engine {
     if (this.drop !== "plane") return;
     this.drop = "fall";
     this.dropT = 0;
+    this.launchBotDrops();
     const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
-    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 7.4, this.plane.y + 0.9, this.plane.z - (this.planeVel.z / l) * 7.4);
+    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 10.2, this.plane.y + 0.8, this.plane.z - (this.planeVel.z / l) * 10.2);
     this.player.vel.set(this.planeVel.x * 0.5, -2, this.planeVel.z * 0.5);
     if (this.chuteObj) this.chuteObj.visible = false;
     this.cb.onPopup("FREEFALL", "info");
@@ -2693,6 +2782,77 @@ export class Engine {
       // the model is built nose-first along -z, so face it down the flight path
       this.planeObj.rotation.y = Math.atan2(-this.planeVel.x, -this.planeVel.z);
       this.planeObj.rotation.z = Math.sin(this.time * 0.7) * 0.035;
+      const props = (this.planeObj.userData.props || []) as THREE.Object3D[];
+      for (const pr of props) pr.rotation.z += dt * 46;
+      const tail = this.planeObj.getObjectByName("tailLight");
+      if (tail) tail.visible = Math.sin(this.time * 4) > -0.35;
+    }
+  }
+
+  /** the whole lobby jumps with you: each bot gets its own canopy and landing spot */
+  private launchBotDrops() {
+    if (this.airBots.size > 0) return;
+    const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
+    const fx = this.planeVel.x / l, fz = this.planeVel.z / l;
+    for (const f of this.bots) {
+      if (!f.alive) continue;
+      const spot = this.pickSpawn(f);
+      const from = new THREE.Vector3(
+        this.plane.x - fx * (10 + Math.random() * 6) + (Math.random() - 0.5) * 5,
+        this.plane.y - Math.random() * 6,
+        this.plane.z - fz * (10 + Math.random() * 6) + (Math.random() - 0.5) * 5,
+      );
+      const canopy = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.1),
+        new THREE.MeshStandardMaterial({
+          color: f.skin.accent || "#a78bfa",
+          metalness: 0.05,
+          roughness: 0.85,
+          side: THREE.FrontSide,
+          emissive: f.skin.accent || "#a78bfa",
+          emissiveIntensity: 0.12,
+        })
+      );
+      canopy.position.set(from.x, from.y + 1.6, from.z);
+      canopy.traverse((o) => {
+        o.frustumCulled = false;
+      });
+      this.scene.add(canopy);
+      this.airBots.set(f, { from, to: new THREE.Vector3(spot.x, spot.y + 0.05, spot.z), t: 0, dur: 5 + Math.random() * 3.5, chute: canopy });
+      f.vel.set(0, 0, 0);
+    }
+  }
+  private tickBotDrops(dt: number) {
+    if (this.airBots.size === 0) return;
+    for (const [f, d] of this.airBots) {
+      d.t += dt;
+      const k = Math.min(1, d.t / d.dur);
+      // fast free fall, then the canopy slows the last stretch
+      const v = k < 0.45 ? (k / 0.45) * 0.78 : 0.78 + ((k - 0.45) / 0.55) * 0.22;
+      f.pos.set(
+        d.from.x + (d.to.x - d.from.x) * k,
+        d.from.y + (d.to.y - d.from.y) * v,
+        d.from.z + (d.to.z - d.from.z) * k,
+      );
+      f.vel.set(0, 0, 0);
+      f.onGround = false;
+      f.protectUntil = this.time + 0.4;
+      const open = v > 0.78;
+      d.chute.visible = open;
+      if (open) d.chute.position.set(f.pos.x, f.pos.y + 2.15, f.pos.z);
+      if (f.char) {
+        f.char.root.visible = true;
+        f.char.root.position.copy(f.pos);
+      }
+      if (k >= 1) {
+        this.scene.remove(d.chute);
+        d.chute.geometry.dispose();
+        (d.chute.material as THREE.Material).dispose();
+        this.airBots.delete(f);
+        f.pos.y = d.to.y;
+        f.onGround = true;
+        f.protectUntil = this.time + 0.8;
+      }
     }
   }
 
@@ -2706,20 +2866,26 @@ export class Engine {
       const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
       const fx = this.planeVel.x / l;
       const fz = this.planeVel.z / l;
-      p.pos.set(this.plane.x - fx * 7.4, this.plane.y + 1.35, this.plane.z - fz * 7.4);
+      p.pos.set(this.plane.x - fx * 10.2, this.plane.y + 1.15, this.plane.z - fz * 10.2);
       p.vel.set(0, 0, 0);
       // look down the flight path on the first frames, after that the player looks around
-      if (this.dropT < 0.12) p.yaw = Math.atan2(-fx, -fz);
+      if (this.dropT < 0.12) {
+        p.yaw = Math.atan2(-fx, -fz);
+        sfx.planeBed();
+      }
+      this.tickBotDrops(dt);
       if (this.dropT > 7) this.jumpFromPlane();
       return;
     }
     if (this.planeObj && this.drop === "fall" && this.dropT < 6) this.advancePlane(dt);
+    this.tickBotDrops(dt);
     const gy = this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y + 0.4);
     const ground = Number.isNaN(gy) ? 0 : gy;
     if (this.drop === "fall" && p.pos.y - ground < 42) {
       this.drop = "chute";
       if (this.chuteObj) this.chuteObj.visible = true;
       this.cb.onPopup("PARACHUTE", "info");
+      sfx.chute();
     }
     const sx = clamp(this.joy.x, -1, 1);
     const sy = clamp(this.joy.y, -1, 1);
@@ -2734,7 +2900,7 @@ export class Engine {
       p.vel.y = -6.2;
     }
     if (this.chuteObj) {
-      this.chuteObj.position.set(p.pos.x, p.pos.y + 1.9, p.pos.z);
+      this.chuteObj.position.set(p.pos.x, p.pos.y + 2.75, p.pos.z);
       this.chuteObj.rotation.y = p.yaw;
     }
     if (p.onGround && this.dropT > 0.2) {
@@ -2743,6 +2909,8 @@ export class Engine {
       if (this.planeObj) this.planeObj.visible = false;
       this.player.protectUntil = this.time + 0.6;
       this.cb.onPopup("LANDED", "info");
+      sfx.land(true);
+      sfx.startAmbient(this.cfg.map.ambient);
       this.spawnLoot();
     }
   }
@@ -3015,6 +3183,33 @@ export class Engine {
 
   private updateBot(f: Fighter, dt: number) {
     const ai = f.ai!;
+    if (this.airBots.has(f)) return;
+    if (f.dummy) {
+      // a steel target: never moves, never shoots, stands back up a second after a hit
+      if (!f.alive) {
+        if (this.phase === "playing" && this.time >= f.respawnAt) {
+          f.alive = true;
+          f.health = 100;
+          f.armor = 0;
+          f.protectUntil = 0;
+          f.pos.set(ai.goalX, f.pos.y, ai.goalZ);
+          if (f.char) {
+            f.char.root.visible = true;
+            f.char.root.position.copy(f.pos);
+            f.char.deadT = 0;
+          }
+        }
+        return;
+      }
+      f.vel.set(0, 0, 0);
+      f.yaw = Math.atan2(-(this.player.pos.x - f.pos.x), -(this.player.pos.z - f.pos.z));
+      if (f.char) {
+        f.char.root.visible = true;
+        f.char.root.position.copy(f.pos);
+        f.char.root.rotation.y = f.yaw;
+      }
+      return;
+    }
     const sk = this.skill;
     if (!f.alive) {
       // horde modes keep the dead down until the whole wave is cleared
@@ -3190,6 +3385,16 @@ export class Engine {
     f.char?.fire();
     const d = f.pos.distanceTo(this.camera.position);
     sfx.shot(d, this.panOf(f.pos.x, f.pos.z), false);
+    // a near miss cracks past your ear
+    if (t.isPlayer && res.target !== t) {
+      const cx0 = t.pos.x - ex, cy0 = t.pos.y + 1.15 - ey, cz0 = t.pos.z - ez;
+      const proj = cx0 * dx + cy0 * dy + cz0 * dz;
+      if (proj > 1 && proj < dist * 1.8) {
+        const px = ex + dx * proj, py = ey + dy * proj, pz = ez + dz * proj;
+        const miss = Math.hypot(px - t.pos.x, py - (t.pos.y + 1.15), pz - t.pos.z);
+        if (miss < 2.8) sfx.whiz(this.panOf(px, pz));
+      }
+    }
     if (res.target) {
       this.impactBody(res.target, ex + dx * res.t, ey + dy * res.t, ez + dz * res.t);
       this.damage(res.target, f, res.head ? sk.dmg * 1.6 : sk.dmg, res.head);
@@ -3210,16 +3415,21 @@ export class Engine {
       c.root.rotation.y = f.yaw;
       const hs = Math.hypot(f.vel.x, f.vel.z);
       const fwd = -Math.sin(f.yaw) * f.vel.x - Math.cos(f.yaw) * f.vel.z;
+      const posing = f.isPlayer && f.alive && !this.bombPlanted ? this.plantT > 0.05 : false;
+      const defusing = f.isPlayer && f.alive && this.bombPlanted && this.defuseT > 0.05;
       c.update(dt, {
         speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
         dance: f.isPlayer ? this.danceT : -1,
         danceKind: f.isPlayer ? this.danceKind : undefined,
+        pose: posing ? "plant" : defusing ? "defuse" : "none",
+        poseMix: posing ? Math.min(1, this.plantT / 0.5) : defusing ? Math.min(1, this.defuseT / 0.4) : 0,
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
       if (f.isPlayer) {
-        // first person camera: the own body only exists for the emote shot
-        c.root.visible = this.danceT >= 0;
+        // first person camera: the own body only exists for the emote or the
+        // over-the-shoulder camera
+        c.root.visible = this.danceT >= 0 || (this.thirdPerson && this.scopeT < 0.4 && f.alive);
       } else if (f.alive) {
         c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
       }
@@ -3263,6 +3473,9 @@ export class Engine {
     } else if (this.mode === "duel") {
       obj = `${p.kills}/5`;
       pct = p.kills / 5;
+    } else if (this.mode === "range") {
+      obj = `${this.rangeHits} HITS · ${this.rangeBest} BEST`;
+      pct = clamp(this.rangeBest / 160, 0, 1);
     } else if (this.mode === "story") {
       obj = `${this.storyStep + 1}/3`;
       pct = this.storyStep === 0 ? clamp(this.storyKills / 6, 0, 1) : this.storyStep === 2 ? clamp(this.storyT / 40, 0, 1) : 0;
@@ -3471,4 +3684,145 @@ export class Engine {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* battle royale cargo plane: open ramp at the back, props turning      */
+/* ------------------------------------------------------------------ */
+function makePlane(): THREE.Group {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: "#48566b", metalness: 0.75, roughness: 0.4 });
+  const belly = new THREE.MeshStandardMaterial({ color: "#2b3442", metalness: 0.7, roughness: 0.5 });
+  const trim = new THREE.MeshStandardMaterial({ color: "#9fb0c6", metalness: 0.85, roughness: 0.28 });
+  const violet = new THREE.MeshStandardMaterial({ color: "#6d28d9", metalness: 0.5, roughness: 0.35, emissive: "#4c1d95", emissiveIntensity: 0.35 });
+  const cyan = new THREE.MeshStandardMaterial({ color: "#22d3ee", metalness: 0.5, roughness: 0.3, emissive: "#0e7490", emissiveIntensity: 0.5 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#7dd3fc", metalness: 0.2, roughness: 0.05, emissive: "#38bdf8", emissiveIntensity: 0.35 });
+  const cabin = new THREE.MeshStandardMaterial({ color: "#151a22", metalness: 0.3, roughness: 0.8, side: THREE.DoubleSide });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0d1117", metalness: 0.5, roughness: 0.6 });
+
+  // fuselage (open tube so you can see the cargo bay)
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.35, 13.4, 18, 1, true), skin);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.27, 13.2, 18, 1, true), cabin);
+  inner.rotation.x = Math.PI / 2;
+  inner.position.y = -0.02;
+  g.add(inner);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 10.4), belly);
+  floor.position.set(0, -0.95, 0.9);
+  g.add(floor);
+  // nose + cockpit
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.8, 18), trim);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.set(0, 0.06, -7.6);
+  g.add(nose);
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.28, 18, 12), glass);
+  cockpit.scale.set(1, 0.62, 1.45);
+  cockpit.position.set(0, 0.62, -5.9);
+  g.add(cockpit);
+  // livery stripes
+  for (const sx of [-1, 1]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 11.6), violet);
+    stripe.position.set(sx * 1.5, 0.34, 0.2);
+    g.add(stripe);
+    const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 11.6), cyan);
+    stripe2.position.set(sx * 1.5, 0.12, 0.2);
+    g.add(stripe2);
+  }
+  // main wing
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(19, 0.36, 3.8), trim);
+  wing.position.set(0, 0.42, 0.15);
+  g.add(wing);
+  for (const sx of [-1, 1]) {
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.25, 2.6), skin);
+    winglet.position.set(sx * 9.3, 0.95, 0.3);
+    winglet.rotation.z = sx * -0.12;
+    g.add(winglet);
+    const tipLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 8, 8),
+      new THREE.MeshBasicMaterial({ color: sx < 0 ? "#ff3b30" : "#4ade80" })
+    );
+    tipLight.position.set(sx * 9.45, 0.9, 0.2);
+    g.add(tipLight);
+  }
+  // four engines with spinning props
+  const props: THREE.Object3D[] = [];
+  for (const sx of [-1, 1]) {
+    for (const ox of [3.6, 6.9]) {
+      const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.44, 2.9, 12), skin);
+      nacelle.rotation.x = Math.PI / 2;
+      nacelle.position.set(sx * ox, -0.1, -0.1);
+      g.add(nacelle);
+      const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.5, 10), trim);
+      spinner.rotation.x = -Math.PI / 2;
+      spinner.position.set(sx * ox, -0.1, -1.7);
+      g.add(spinner);
+      const prop = new THREE.Group();
+      prop.position.set(sx * ox, -0.1, -1.5);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.06), dark);
+        blade.rotation.z = (b / 3) * Math.PI * 2;
+        prop.add(blade);
+      }
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 18), new THREE.MeshBasicMaterial({ color: "#dbeafe", transparent: true, opacity: 0.14, side: THREE.DoubleSide }));
+      prop.add(disc);
+      g.add(prop);
+      props.push(prop);
+    }
+  }
+  // tail section
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.0, 2.1), trim);
+  fin.position.set(0, 1.7, 5.3);
+  g.add(fin);
+  const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 2.1), violet);
+  finTip.position.set(0, 3.0, 5.3);
+  g.add(finTip);
+  const stab = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.24, 1.5), trim);
+  stab.position.set(0, 0.5, 5.5);
+  g.add(stab);
+  const tailLight = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
+  tailLight.name = "tailLight";
+  tailLight.position.set(0, 3.3, 5.2);
+  g.add(tailLight);
+
+  // ---- the open ramp at the back (this is the door you jump from) ----
+  const doorFrameMat = new THREE.MeshStandardMaterial({ color: "#7c3aed", metalness: 0.6, roughness: 0.3, emissive: "#4c1d95", emissiveIntensity: 0.7 });
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.7, 0.22), doorFrameMat);
+    post.position.set(sx * 1.32, 0.25, 6.55);
+    g.add(post);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 0.24), doorFrameMat);
+  lintel.position.set(0, 1.55, 6.55);
+  g.add(lintel);
+  const rampPivot = new THREE.Group();
+  rampPivot.position.set(0, -0.95, 6.5);
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 3.6), belly);
+  ramp.position.set(0, 0, 1.8);
+  rampPivot.add(ramp);
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.07, 0.09), trim);
+    rib.position.set(0, 0.09, 0.45 + i * 0.7);
+    rampPivot.add(rib);
+  }
+  const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.03, 0.3), cyan);
+  hazard.position.set(0, 0.1, 3.4);
+  rampPivot.add(hazard);
+  rampPivot.rotation.x = 0.36;
+  g.add(rampPivot);
+  // ramp straps hanging open
+  for (const sx of [-1, 1]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 0.05), doorFrameMat);
+    strap.position.set(sx * 1.2, 0.6, 6.5);
+    strap.rotation.z = sx * 0.16;
+    g.add(strap);
+  }
+
+  g.userData.props = props;
+  g.scale.setScalar(0.9);
+  g.traverse((o) => {
+    o.castShadow = false;
+    o.frustumCulled = false;
+  });
+  return g;
 }

@@ -131,110 +131,199 @@ class Sfx {
   }
 
   /* ---------- game sounds ---------- */
-  shot(dist = 0, pan = 0, own = false) {
+  /** a rifle shot: crack, body, sub thump and a long tail in the space around you */
+  shot(dist = 0, pan = 0, own = false, heavy = 0) {
     if (!this.ctx) return;
-    const v = own ? 1 : Math.max(0.05, 1 - dist / 70) * 0.75;
-    this.noise(0.35, "lowpass", 5200, 260, 0.9 * v, 0, pan, 0.9);
-    this.noise(0.08, "highpass", 3000, 1800, 0.7 * v, 0, pan, 0.4);
-    this.tone(170, 38, 0.32, "sine", 0.95 * v, 0, pan, 0.7);
-    this.tone(900, 120, 0.1, "sawtooth", 0.25 * v, 0, pan);
+    const v = own ? 1 : Math.max(0.04, 1 - dist / 90) * 0.8;
+    const p = pan;
+    // 1. the crack that hurts the ears up close
+    this.noise(0.045, "highpass", 7200, 3200, 0.55 * v, 0, p, 0.15, 0.8);
+    // 2. the body of the report
+    this.noise(0.16 + heavy * 0.1, "lowpass", 4200, 280, 0.95 * v, 0, p, 0.3, 0.9);
+    // 3. chest thump
+    this.tone(150 + heavy * 20, 38, 0.3 + heavy * 0.15, "sine", 0.85 * v, 0, p, 0.15);
+    // 4. mechanical action (bolt / slide) — only for your own rifle
     if (own) {
-      // bolt action
-      this.noise(0.05, "bandpass", 2400, 2000, 0.35, 0.38, 0, 0, 4);
-      this.noise(0.06, "bandpass", 1500, 1200, 0.4, 0.52, 0, 0, 4);
+      this.noise(0.035, "bandpass", 2600, 2200, 0.22, 0.16 + heavy * 0.06, p, 0, 6);
+      this.noise(0.045, "bandpass", 1500, 1100, 0.26, 0.3 + heavy * 0.08, p, 0, 5);
+      this.noise(0.03, "highpass", 4200, 3600, 0.12, 0.5 + heavy * 0.08, p, 0, 1);
     }
+    // 5. the room answers back
+    this.noise(0.85, "lowpass", 1400, 90, 0.22 * v, 0.05, p, 1.4, 0.7);
+  }
+  /** little supersonic snap when a round passes near your head */
+  whiz(pan = 0) {
+    this.noise(0.09, "bandpass", 3200, 900, 0.3, 0, pan, 0.2, 2.2);
+    this.tone(1800, 500, 0.07, "sine", 0.07, 0, pan);
   }
   scopeIn() {
-    this.noise(0.22, "bandpass", 500, 2600, 0.22, 0, 0, 0.2, 1.5);
-    this.tone(1400, 1800, 0.05, "square", 0.05);
+    this.noise(0.2, "bandpass", 700, 2900, 0.16, 0, 0, 0.15, 2.2);
+    this.tone(700, 950, 0.05, "sine", 0.06);
   }
   scopeOut() {
-    this.noise(0.18, "bandpass", 2400, 500, 0.16, 0, 0, 0.1, 1.5);
+    this.noise(0.16, "bandpass", 2600, 600, 0.13, 0, 0, 0.1, 2.2);
+  }
+  /** magazine work: out, in, bolt */
+  reload(kind: "out" | "in" | "bolt" = "in") {
+    if (kind === "out") {
+      this.noise(0.05, "bandpass", 2200, 1500, 0.3, 0, 0, 0, 5);
+      this.tone(320, 190, 0.08, "sine", 0.16);
+      this.noise(0.09, "lowpass", 900, 300, 0.18, 0.03, 0, 0.2, 1);
+    } else if (kind === "in") {
+      this.noise(0.035, "bandpass", 1800, 1200, 0.34, 0, 0, 0, 5);
+      this.noise(0.12, "lowpass", 700, 200, 0.3, 0.02, 0, 0.25, 1);
+      this.tone(180, 90, 0.14, "sine", 0.24, 0.01);
+    } else {
+      this.noise(0.04, "bandpass", 2800, 2000, 0.26, 0, 0, 0, 7);
+      this.noise(0.05, "bandpass", 1600, 1200, 0.22, 0.08, 0, 0, 6);
+    }
   }
   hitMarker(head = false) {
-    this.tone(head ? 1900 : 1300, head ? 2400 : 1000, 0.09, "square", 0.22);
-    if (head) this.tone(2600, 2900, 0.1, "square", 0.18, 0.05);
+    this.noise(0.03, "bandpass", head ? 3600 : 2400, head ? 2600 : 1700, 0.3, 0, 0, 0.1, 3);
+    this.tone(head ? 2100 : 1400, head ? 1900 : 1250, 0.07, "sine", 0.14);
+    if (head) this.tone(2900, 2600, 0.1, "sine", 0.08, 0.04);
   }
   kill() {
-    this.tone(660, 660, 0.12, "triangle", 0.4);
-    this.tone(990, 990, 0.18, "triangle", 0.4, 0.09);
-    this.tone(1320, 1320, 0.3, "triangle", 0.35, 0.18, 0, 0.3);
+    this.tone(880, 860, 0.14, "sine", 0.26, 0, 0, 0.4);
+    this.tone(1320, 1310, 0.2, "sine", 0.22, 0.07, 0, 0.4);
+    this.noise(0.25, "lowpass", 1200, 200, 0.16, 0, 0, 0.5, 1);
   }
   coin() {
-    this.tone(1568, 1568, 0.08, "square", 0.12, 0.2);
-    this.tone(2093, 2093, 0.22, "square", 0.12, 0.28);
+    this.tone(1568, 1560, 0.09, "sine", 0.14, 0.02, 0, 0.3);
+    this.tone(2093, 2080, 0.22, "sine", 0.11, 0.09, 0, 0.4);
   }
-  /** grenade blast */
+  /** grenade blast: sub drop, wall of noise, debris rain */
   boom() {
-    this.noise(0.9, "lowpass", 1800, 60, 0.9, 0, 0, 0.4);
-    this.tone(120, 30, 0.7, "sawtooth", 0.6, 0, 0, 0.3);
-    this.tone(70, 24, 1.1, "sine", 0.5, 0.02);
+    if (!this.ctx) return;
+    this.tone(95, 22, 1.3, "sine", 0.9, 0, 0, 0.2);
+    this.tone(160, 45, 0.5, "triangle", 0.4, 0, 0, 0.1);
+    this.noise(1.0, "lowpass", 3000, 55, 0.95, 0, 0, 0.5, 0.8);
+    this.noise(0.3, "highpass", 3000, 900, 0.35, 0, 0, 0.6, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const d = 0.12 + Math.random() * 0.65;
+      this.noise(0.05, "bandpass", 1800 + Math.random() * 2200, 900, 0.12 + Math.random() * 0.12, d, (Math.random() - 0.5) * 0.9, 0.5, 3);
+    }
   }
   /** armor plate soaks a bullet */
   clank() {
-    this.tone(2200, 900, 0.12, "square", 0.22);
-    this.noise(0.06, "highpass", 3200, 1800, 0.18);
+    this.noise(0.05, "bandpass", 2600, 1500, 0.24, 0, 0, 0.2, 6);
+    this.tone(1400, 700, 0.1, "sine", 0.1);
   }
   /** armor pickup */
   armor() {
-    this.tone(520, 1040, 0.16, "triangle", 0.25);
-    this.tone(780, 1560, 0.22, "sine", 0.16, 0.06);
+    this.noise(0.08, "bandpass", 900, 400, 0.2, 0, 0, 0.1, 2);
+    this.tone(420, 700, 0.18, "sine", 0.18, 0.02, 0, 0.3);
   }
   hurt() {
-    this.tone(120, 50, 0.22, "sawtooth", 0.5);
-    this.noise(0.15, "lowpass", 900, 200, 0.5);
+    this.noise(0.25, "lowpass", 1100, 160, 0.5, 0, 0, 0.2, 0.9);
+    this.tone(110, 55, 0.28, "sine", 0.4);
+    this.tone(70, 40, 0.4, "triangle", 0.22, 0.02);
   }
   die() {
-    this.tone(400, 40, 1.1, "sawtooth", 0.4, 0, 0, 0.5);
-    this.noise(0.8, "lowpass", 1500, 80, 0.5, 0, 0, 0.5);
+    this.tone(220, 38, 1.2, "sine", 0.34, 0, 0, 0.6);
+    this.noise(0.9, "lowpass", 1600, 70, 0.4, 0, 0, 0.7, 0.7);
   }
   respawn() {
-    this.tone(300, 900, 0.35, "sine", 0.3, 0, 0, 0.3);
-    this.tone(600, 1800, 0.35, "triangle", 0.15, 0.05);
+    this.tone(220, 620, 0.3, "sine", 0.22, 0, 0, 0.3);
+    this.noise(0.2, "bandpass", 600, 2000, 0.1, 0, 0, 0.2, 1.5);
   }
   jump() {
-    this.tone(260, 520, 0.14, "triangle", 0.18);
+    this.noise(0.09, "lowpass", 900, 300, 0.16, 0, 0, 0, 1);
+    this.tone(180, 260, 0.1, "sine", 0.09);
   }
-  land() {
-    this.noise(0.1, "lowpass", 700, 150, 0.25);
+  land(heavy = false) {
+    this.noise(heavy ? 0.18 : 0.1, "lowpass", heavy ? 900 : 700, 120, heavy ? 0.4 : 0.22, 0, 0, 0.1, 1);
+    if (heavy) this.tone(90, 50, 0.2, "sine", 0.3);
   }
   step(run: boolean) {
     const now = performance.now();
-    if (now - this.lastStep < 60) return;
+    if (now - this.lastStep < 55) return;
     this.lastStep = now;
-    this.noise(0.06, "lowpass", run ? 1100 : 800, 250, run ? 0.16 : 0.1, 0, (Math.random() - 0.5) * 0.3);
+    const pan = (Math.random() - 0.5) * 0.3;
+    this.noise(0.055, "lowpass", run ? 1300 : 900, 220, run ? 0.15 : 0.1, 0, pan, 0.08, 1.1);
+    this.tone(70 + Math.random() * 25, 55, 0.06, "sine", run ? 0.1 : 0.06, 0, pan);
   }
   botStep(dist: number, pan: number) {
-    if (dist > 30) return;
-    this.noise(0.05, "lowpass", 800, 250, 0.08 * (1 - dist / 30), 0, pan);
+    if (dist > 34) return;
+    this.noise(0.05, "lowpass", 700, 200, 0.07 * (1 - dist / 34), 0, pan, 0.06, 1);
+  }
+  /** parachute snaps open */
+  chute() {
+    this.noise(0.5, "lowpass", 1600, 200, 0.45, 0, 0, 0.4, 0.7);
+    this.noise(0.14, "highpass", 2400, 1200, 0.2, 0.02, 0, 0.3, 1);
+  }
+  /** the plane door / engine bed while you ride */
+  planeBed() {
+    if (!this.ctx || !this.noiseBuf) return;
+    this.stopAmbient();
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    g.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.6);
+    g.connect(this.master!);
+    this.ambientGain = g;
+    this.ambientNodes.push(g);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 420;
+    lp.Q.value = 0.7;
+    src.connect(lp);
+    lp.connect(g);
+    src.start();
+    const hum = ctx.createOscillator();
+    hum.type = "sawtooth";
+    hum.frequency.value = 62;
+    const hg = ctx.createGain();
+    hg.gain.value = 0.06;
+    hum.connect(hg);
+    hg.connect(lp);
+    hum.start();
+    this.ambientNodes.push(src, lp, hum, hg);
   }
   click() {
-    this.tone(880, 660, 0.06, "square", 0.1);
+    this.tone(760, 620, 0.05, "sine", 0.09);
+    this.noise(0.02, "highpass", 3200, 2400, 0.05, 0, 0, 0, 1);
   }
   back() {
-    this.tone(500, 330, 0.08, "square", 0.1);
+    this.tone(420, 300, 0.07, "sine", 0.09);
   }
   buy() {
-    this.tone(523, 523, 0.1, "triangle", 0.3);
-    this.tone(659, 659, 0.1, "triangle", 0.3, 0.08);
-    this.tone(784, 784, 0.1, "triangle", 0.3, 0.16);
-    this.tone(1046, 1046, 0.3, "triangle", 0.3, 0.24, 0, 0.3);
+    this.tone(523, 523, 0.12, "sine", 0.24);
+    this.tone(659, 659, 0.12, "sine", 0.24, 0.08);
+    this.tone(784, 784, 0.12, "sine", 0.24, 0.16);
+    this.tone(1046, 1046, 0.32, "sine", 0.22, 0.24, 0, 0.4);
   }
   error() {
-    this.tone(200, 150, 0.2, "sawtooth", 0.2);
+    this.tone(180, 120, 0.18, "sawtooth", 0.12);
+    this.noise(0.1, "lowpass", 500, 120, 0.1);
   }
   beep(final = false) {
-    this.tone(final ? 1100 : 700, final ? 1100 : 700, final ? 0.5 : 0.15, "square", 0.2);
+    this.tone(final ? 1100 : 760, final ? 1080 : 740, final ? 0.45 : 0.13, "sine", 0.16, 0, 0, 0.2);
   }
   tick() {
-    this.tone(1000, 1000, 0.05, "square", 0.1);
+    this.tone(980, 940, 0.05, "sine", 0.09);
+  }
+  /** bomb plant / countdown / explosion */
+  bombPlant() {
+    this.noise(0.08, "bandpass", 1400, 900, 0.22, 0, 0, 0.2, 4);
+    this.tone(200, 140, 0.12, "sine", 0.14, 0.04);
+  }
+  bombBeep(urgency = 0) {
+    this.tone(1200 + urgency * 500, 1150 + urgency * 450, 0.08, "sine", 0.16, 0, 0, 0.35);
+  }
+  targetHit(score = 1) {
+    this.noise(0.04, "bandpass", 2600, 1800, 0.3, 0, 0, 0.1, 4);
+    this.tone(900 + score * 260, 860 + score * 240, 0.09, "sine", 0.14, 0.02, 0, 0.3);
   }
   win() {
-    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.25, "triangle", 0.3, i * 0.12, 0, 0.3));
-    this.tone(1318, 1318, 0.7, "triangle", 0.3, 0.5, 0, 0.5);
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.3, "sine", 0.26, i * 0.12, 0, 0.4));
+    this.tone(1318, 1318, 0.7, "sine", 0.24, 0.5, 0, 0.6);
   }
   lose() {
-    [392, 330, 262].forEach((f, i) => this.tone(f, f * 0.98, 0.35, "triangle", 0.3, i * 0.2, 0, 0.3));
+    [392, 330, 262].forEach((f, i) => this.tone(f, f * 0.99, 0.38, "sine", 0.24, i * 0.2, 0, 0.4));
   }
 
   /* ---------- ambience ---------- */

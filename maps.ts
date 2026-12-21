@@ -1306,7 +1306,64 @@ function buildMilad(b: MapBuilder) {
   }
 }
 
+function buildRange(b: MapBuilder) {
+  b.size(30, 34);
+  b.mat("concrete", { color: "#8b8f96", tex: "tile", tile: 4, rough: 0.9 });
+  b.mat("pad", { color: "#5b6069", tex: "tile", tile: 3, rough: 0.95 });
+  b.mat("sand", { color: "#c9b184", tex: "sand", tile: 4, rough: 1 });
+  b.mat("berm", { color: "#7a6446", tex: "tile", rough: 1 });
+  b.mat("steel", { color: "#6b7280", metal: 0.8, rough: 0.35, tex: "none" });
+  b.mat("hi", { color: "#f59e0b", tex: "none", emissive: "#b45309", emissiveIntensity: 0.4 });
+  b.mat("cy", { color: "#22d3ee", tex: "none", emissive: "#0e7490", emissiveIntensity: 0.5 });
+  b.mat("wood", { color: "#7b5230", tex: "plain" });
+  b.mat("dark", { color: "#3a3f46", tex: "tile", rough: 0.9 });
+  b.floor("concrete");
+  b.perimeter(3, 4, 9, ["berm", "dark", "berm", "dark"], 5);
+
+  // firing line + covered booths
+  b.box(0, 0.05, 6, 34, 0.1, 3.2, "pad");
+  b.box(0, 0.12, 4.4, 34, 0.06, 0.25, "hi");
+  for (let i = -2; i <= 2; i++) {
+    b.pillar(i * 8, 9.5, 0.35, 3.2, "steel");
+    b.box(i * 8, 3.25, 8.2, 7.4, 0.22, 3.4, "dark");
+    b.box(i * 8, 0.55, 6.8, 3.2, 1.1, 0.5, "wood");
+  }
+
+  // distance markers down the lanes
+  for (const z of [-4, -19, -34]) {
+    b.box(-29, 0.6, z, 0.5, 1.2, 0.5, "cy");
+    b.box(29, 0.6, z, 0.5, 1.2, 0.5, "cy");
+    b.box(0, 0.05, z, 34, 0.05, 0.16, "cy");
+  }
+
+  // berms behind the targets so misses read clearly
+  for (let i = -3; i <= 3; i++) b.box(i * 8, 0.8, -30, 7.4, 1.6, 2.4, "berm");
+  b.box(0, 0.4, -34, 34, 0.8, 4, "sand");
+
+  // side cover to practice angles
+  for (const sx of [-1, 1]) {
+    b.box(sx * 20, 0.8, -8, 2.2, 1.6, 2.2, "steel");
+    b.box(sx * 20, 0.35, 0.5, 3.4, 0.7, 1.2, "wood");
+    b.box(sx * 24, 1.1, -20, 2.0, 2.2, 2.0, "dark");
+  }
+  // ammo crates you can shoot to feel the impact
+  for (const [x, z] of [[-12, -6], [12, -6], [-6, -14], [6, -14]] as [number, number][]) {
+    b.box(x, 0.3, z, 1.1, 0.6, 1.1, "wood");
+    b.box(x, 0.9, z, 0.9, 0.6, 0.9, "wood");
+  }
+  b.light("#cfe8ff", 0.8, 0, 12, 2, 60);
+}
+
 export const MAPS: MapDef[] = [
+  {
+    id: "range", name: "Training Range", tagline: "Test every rifle", icon: "target", accent: "#22d3ee", difficulty: "Practice",
+    desc: "A clean outdoor range: steel lanes at 10, 25 and 50 metres, covered firing booths and crates to shoot. Nothing fires back.",
+    seed: 91, sky: ["#0e2a3d", "#2e6f8e", "#a9d6e5"], fog: "#9dc3d4", fogNear: 70, fogFar: 240,
+    sun: { color: "#ffe3b0", intensity: 2.2, dir: [0.42, 0.5, -0.35] },
+    hemi: { sky: "#bfe6f5", ground: "#4c5157", intensity: 1.0 }, envIntensity: 0.55, exposure: 1.05,
+    weather: { kind: "motes", color: "#dff4ff", count: 120, size: 0.06, speed: 0.1, wind: 0.2 },
+    ambient: "desert", clouds: true, sunDisc: "#ffe9c0", build: buildRange,
+  },
   {
     id: "milad", name: "Milad Tower", tagline: "Dusk over the capital", icon: "tower", accent: "#a78bfa", difficulty: "Vertical",
     desc: "Tehran's Milad Tower at dusk: the pod lit above a paved ring, planters, benches and a service block for cover.",
