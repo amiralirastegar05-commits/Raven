@@ -6,6 +6,8 @@ import {
 import { Btn } from "./common";
 import { sfx } from "./audio";
 import { useLang, useT } from "./i18n";
+import SceneBackdrop from "./SceneBackdrop";
+import { getMap, mapPreviewURL } from "./maps";
 
 /* ------------------------------------------------------------------ */
 /* a hands-on mock of the in-game buttons: drag to move, corner to size */
@@ -13,6 +15,15 @@ import { useLang, useT } from "./i18n";
 
 const ICON: Record<ControlId, string> = { fire: "fire", aim: "scope", jump: "jump", nade: "grenade", slide: "slide", prone: "prone", dance: "dance" };
 const COLOR: Record<ControlId, string> = { fire: "#f87171", aim: "#7dd3fc", jump: "#e5e7eb", nade: "#fbbf24", slide: "#a3e635", prone: "#c4b5fd", dance: "#f472b6" };
+const METAL: Record<string, string> = {
+  fire: "linear-gradient(180deg,#ff8b8b 0%,#ef4444 46%,#991b1b 100%)",
+  aim: "linear-gradient(180deg,#a5e8ff 0%,#38bdf8 46%,#075985 100%)",
+  jump: "linear-gradient(180deg,#f8fafc 0%,#cbd5e1 46%,#64748b 100%)",
+  nade: "linear-gradient(180deg,#fde68a 0%,#f59e0b 46%,#92400e 100%)",
+  slide: "linear-gradient(180deg,#d9f99d 0%,#84cc16 46%,#3f6212 100%)",
+  prone: "linear-gradient(180deg,#ddd6fe 0%,#a78bfa 46%,#5b21b6 100%)",
+  dance: "linear-gradient(180deg,#fbcfe8 0%,#ec4899 46%,#9d174d 100%)",
+};
 
 type Drag =
   | { kind: "move"; id: ControlId; dx: number; dy: number }
@@ -26,6 +37,11 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
   const scale = s.controlScale || 1;
 
   const stage = useRef<HTMLDivElement>(null);
+  /** which map the frozen backdrop shows */
+  const stageMap = useMemo(() => {
+    const want = save.map;
+    return want && want !== "random" && want !== "sky" ? want : "city";
+  }, [save.map]);
   const [draft, setDraft] = useState<Record<ControlId, BtnBox>>(() => controlLayout(s));
   const [sel, setSel] = useState<ControlId>("fire");
   const drag = useRef<Drag | null>(null);
@@ -122,7 +138,7 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
       </div>
       <div className="safe-pad shrink-0 pb-1 text-center text-[11px] font-bold text-white/55">{hint}</div>
 
-      {/* stage: looks like a match, nothing here shoots */}
+      {/* stage: a real frozen gameplay frame, nothing here shoots */}
       <div
         ref={stage}
         className="relative mx-2 mb-1 min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/10"
@@ -132,11 +148,38 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
         onPointerCancel={end}
         onLostPointerCapture={end}
       >
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[1px] w-8 -translate-x-1/2 -translate-y-1/2 bg-white/20" />
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-8 w-[1px] -translate-x-1/2 -translate-y-1/2 bg-white/20" />
-        <div className="pointer-events-none absolute bottom-[8%] left-1/2 -translate-x-1/2 text-[10px] font-bold uppercase tracking-widest text-white/25">
-          {fa ? "پیش‌نمایش صفحهٔ بازی" : "match preview"}
+        {/* the frozen match itself */}
+        <SceneBackdrop mapId={stageMap} skinId={save.skin} className="absolute inset-0 h-full w-full" />
+        <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(4,8,18,.34) 0%, rgba(4,8,18,0) 26%, rgba(4,8,18,0) 62%, rgba(4,8,18,.62) 100%)" }} />
+
+        {/* hud chrome so it reads as the real game */}
+        <div className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5">
+          <span className="grid h-6 w-6 place-items-center rounded-[6px] text-[10px] font-black" style={{ background: "#0f172aCC", border: "1px solid #ffffff22", color: "#7dd3fc" }}>YOU</span>
+          <span className="h-1.5 w-24 overflow-hidden rounded-full" style={{ background: "#0b1220CC", border: "1px solid #ffffff22" }}>
+            <span className="block h-full w-full" style={{ background: "linear-gradient(90deg,#22c55e,#84cc16)" }} />
+          </span>
+          <span className="text-[10px] font-black text-white/80">100</span>
+        </div>
+        <div className="pointer-events-none absolute right-2 top-2 flex flex-col items-end gap-1">
+          <span className="rounded-[6px] px-1.5 py-[2px] text-[9px] font-black text-white/85" style={{ background: "#0b1220CC", border: "1px solid #ffffff22" }}>
+            {fa ? "کلاغ ۲۴ · حریف ۱۹" : "RAVENS 24 · FOES 19"}
+          </span>
+          <img src={mapPreviewURL(getMap(stageMap))} alt="" className="h-14 w-14 rounded-[8px] object-cover opacity-80" style={{ border: "1px solid #ffffff33" }} />
+        </div>
+        <div className="pointer-events-none absolute bottom-2 right-2 text-right leading-none">
+          <div className="font-display text-lg text-white/90" style={{ textShadow: "0 2px 6px #000" }}>5 <span className="text-white/45">/ 25</span></div>
+          <div className="text-[9px] font-black uppercase tracking-widest text-cyan-300/80">AWM</div>
+        </div>
+        <div className="pointer-events-none absolute left-2 top-1/2 flex flex-col gap-1">
+          {[{ n: "BOT K1LLER", w: true }, { n: "nova", w: false }].map((k) => (
+            <span key={k.n} className="rounded-[4px] px-1.5 py-[2px] text-[9px] font-extrabold" style={{ background: k.w ? "#16a34aCC" : "#dc2626CC", color: "#fff" }}>
+              {k.n}
+            </span>
+          ))}
+        </div>
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          <span className="absolute left-1/2 top-1/2 h-[2px] w-2 -translate-x-1/2 -translate-y-1/2 bg-white/70" />
+          <span className="absolute left-1/2 top-1/2 h-2 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-white/70" />
         </div>
 
         {CONTROL_IDS.map((id) => {
@@ -158,14 +201,18 @@ export default function LayoutEditor({ onClose }: { onClose: () => void }) {
               onPointerDown={(e) => startMove(e, id)}
             >
               <div
-                className="absolute inset-0 flex items-center justify-center rounded-full border-[3px] backdrop-blur-[1px]"
+                className="absolute inset-0 flex items-center justify-center rounded-full"
                 style={{
-                  borderColor: on ? "#ffffff" : `${COLOR[id]}cc`,
-                  background: `radial-gradient(circle at 35% 30%, ${COLOR[id]}66, #000000cc)`,
-                  boxShadow: on ? `0 0 18px ${COLOR[id]}` : "0 4px 10px rgba(0,0,0,0.5)",
+                  border: on ? "3px solid #ffffff" : `2px solid ${COLOR[id]}d0`,
+                  background: METAL[id],
+                  boxShadow: on
+                    ? `0 0 20px ${COLOR[id]}, inset 0 -6px 12px rgba(0,0,0,.45), inset 0 3px 0 rgba(255,255,255,.55)`
+                    : `0 5px 12px rgba(0,0,0,.55), inset 0 -6px 12px rgba(0,0,0,.45), inset 0 3px 0 rgba(255,255,255,.4)`,
                 }}
               >
-                <span style={{ fontSize: Math.max(14, px * 0.34) }}>{ICON[id]}</span>
+                <span className="grid place-items-center rounded-full" style={{ width: px * 0.62, height: px * 0.62, background: "rgba(6,10,20,.35)", boxShadow: "inset 0 1px 4px rgba(0,0,0,.5)" }}>
+                  <Icon name={ICON[id]} size={Math.max(13, px * 0.3)} color="#ffffff" stroke={2.4} />
+                </span>
                 <span className="pointer-events-none absolute inset-x-0 -bottom-4 text-center text-[9px] font-extrabold uppercase tracking-wide text-white/70">
                   {CONTROL_LABEL[id][fa ? "fa" : "en"]}
                 </span>

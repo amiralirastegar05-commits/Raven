@@ -3,10 +3,11 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "./character";
 import type { SkinDef } from "./skins";
+import type { Cosmetics } from "./cosmetics";
 import { LOW_END } from "./perf";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0 }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number }) {
+export default function CharacterPreview({ skin, cos, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0 }: { skin: SkinDef; cos?: Cosmetics; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number }) {
   const host = useRef<HTMLDivElement>(null);
   /** stops the draw loop while something covers the preview (no stale frame lost) */
   const pausedRef = useRef(paused);
@@ -14,6 +15,8 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
   const api = useRef<{ setSkin: (s: SkinDef) => void } | null>(null);
   const skinRef = useRef(skin);
   skinRef.current = skin;
+  const cosRef = useRef(cos);
+  cosRef.current = cos;
   /** when set, the rig plays this emote from the moment the value arrives */
   const danceRef = useRef<{ kind: string; start: number } | null>(null);
   useEffect(() => {
@@ -69,7 +72,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     scene.add(holder);
     const setSkin = (s: SkinDef) => {
       if (char) char.dispose();
-      char = new Character(s, "", false);
+      char = new Character(s, "", false, cosRef.current);
       char.tag.visible = false;
       holder.add(char.root);
     };
@@ -185,7 +188,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
 
   useEffect(() => {
     api.current?.setSkin(skin);
-  }, [skin]);
+  }, [skin, cos]);
 
   const pos = /\babsolute\b/.test(className) ? "" : "relative";
   return <div ref={host} className={`${pos} ${className}`} style={{ touchAction: "none" }} />;

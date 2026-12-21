@@ -917,6 +917,7 @@ export default function GameScreen({
           map: getMap(mapIdRef.current),
           duration: match?.duration ?? s.duration,
           skin: getSkin(s.skin),
+          cos: s.cos,
           name: s.name,
           difficulty: s.difficulty,
           botCount: s.botCount,

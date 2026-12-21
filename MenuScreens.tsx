@@ -43,6 +43,7 @@ function backdropFor(id: string) {
   return BACKDROPS.city;
 }
 import WeaponArt from "./WeaponArt";
+import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import CreatorsModal, { CHANNEL_REWARD, CREATOR_CHANNELS } from "./Creators";
 import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
@@ -1397,6 +1398,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
                 className="relative min-h-0 flex-1"
                 dance={dancePreview}
+                cos={save.cos}
               />
               <div className="relative px-2 pb-2 text-center">
                 <div className="mx-auto mb-1.5 h-[1px] w-[70%]" style={{ background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[skin.rarity]}cc, transparent)` }} />
@@ -1431,6 +1433,38 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                       <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {skin.price.toLocaleString()}
                     </Btn>
                   )}
+                </div>
+                <div className="mt-1.5 flex flex-col gap-1">
+                  {([
+                    { k: "hat" as const, label: faName ? "کلاه" : "HAT", list: HATS, cur: save.cos.hat },
+                    { k: "mask" as const, label: faName ? "ماسک" : "MASK", list: MASKS, cur: save.cos.mask },
+                    { k: "pack" as const, label: faName ? "کوله" : "PACK", list: PACKS, cur: save.cos.pack },
+                  ]).map((row) => (
+                    <div key={row.k} className="flex items-center gap-1">
+                      <span className="w-[30px] shrink-0 text-[8px] font-black tracking-wider text-white/40">{row.label}</span>
+                      <div style={{ display: "flex", gap: 3, overflowX: "auto", flex: 1, paddingBottom: 1 }}>
+                        {row.list.map((o) => {
+                          const on = row.cur === o.id;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              onClick={() => { sfx.click(); updateSave({ cos: { ...save.cos, [row.k]: o.id } as Cosmetics }); }}
+                              className="shrink-0 rounded-[6px] px-1.5 py-[3px] text-[8px] font-black leading-none"
+                              style={{
+                                touchAction: "manipulation",
+                                background: on ? "linear-gradient(180deg,#22d3ee,#0891b2)" : "rgba(255,255,255,.08)",
+                                color: on ? "#04202a" : "rgba(255,255,255,.6)",
+                                border: on ? "1px solid #67e8f9" : "1px solid rgba(255,255,255,.12)",
+                              }}
+                            >
+                              {faName ? o.fa : o.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <div className="mt-1 h-7 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
               </div>

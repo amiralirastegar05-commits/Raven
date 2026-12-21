@@ -1,4 +1,5 @@
 import { sanitizeAttachments } from "./attachments";
+import { DEFAULT_COS, sanitizeCosmetics, type Cosmetics } from "./cosmetics";
 import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS } from "./weapons";
 import { asMode, type MatchMode } from "./modes";
@@ -162,6 +163,8 @@ export interface SaveData {
   records: Record<string, number>;
   /** camera: play the match from behind the shoulder */
   thirdPerson: boolean;
+  /** hat / mask / backpack worn over the skin */
+  cos: Cosmetics;
   /** stamp of the last senior-console override applied to the wallet */
   rootApplied?: number;
 }
@@ -187,6 +190,7 @@ function defaults(): SaveData {
     finishes: {},
     attachments: {},
     thirdPerson: false,
+    cos: DEFAULT_COS,
     weapon: "awm",
     secondary: "sidearm",
     weapons: [...FREE_WEAPONS],
@@ -256,6 +260,7 @@ function load(): SaveData {
       mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
       attachments: sanitizeAttachments(p.attachments),
+      cos: sanitizeCosmetics(p.cos),
       custom: { ...d.custom, ...(p.custom && typeof p.custom === "object" ? p.custom : {}) },
       dances: Array.isArray(p.dances) ? Array.from(new Set(["classic", ...p.dances.filter((d: unknown) => typeof d === "string")])) : d.dances,
       dance: typeof p.dance === "string" ? p.dance : d.dance,

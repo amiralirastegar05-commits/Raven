@@ -1,6 +1,6 @@
 /** every match type the game knows about */
 
-export type MatchMode = "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story" | "duel";
+export type MatchMode = "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story" | "duel" | "range";
 
 export interface ModeDef {
   id: MatchMode | string;
@@ -20,6 +20,12 @@ export interface ModeDef {
 }
 
 export const MODES: ModeDef[] = [
+  {
+    id: "range", live: true, map: "range", name: "Training Range", fa: "میدان تمرین", icon: "target", color: "#22d3ee",
+    desc: "Steel targets at known distances. Test every rifle, optic and grenade with unlimited ammo — nothing shoots back.",
+    faDesc: "هدف‌های فولادی در فاصله‌های مشخص. هر تفنگ، اسکوپ و نارنجک را با مهمات بی‌نهایت تست کن؛ کسی به تو شلیک نمی‌کند.",
+    rule: "practice · free ammo", faRule: "تمرین · مهمات آزاد",
+  },
   {
     id: "ffa", live: true, map: "city", name: "Free For All", fa: "همه با همه", icon: "swords", color: "#fb923c",
     desc: "Everyone against everyone. Most kills when the clock runs out wins.",
