@@ -24,6 +24,7 @@ export const FINISHES: FinishDef[] = [
   { id: "desert", name: "Desert", fa: "شنی", color: "#c9a464", blend: 0.74, rough: 0.8, swatch: ["#e0c38c", "#a8813f"] },
   { id: "carbon", name: "Carbon", fa: "کربن", color: "#1b1f26", blend: 0.82, metal: 0.55, rough: 0.38, swatch: ["#3a4048", "#12151a"] },
   { id: "chrome", name: "Chrome", fa: "کروم", color: "#dfe8f2", blend: 0.62, metal: 1, rough: 0.14, swatch: ["#eef4fa", "#9fb0c0"] },
+  {id:"diamond",name:"Diamond",fa:"الماسی",color:"#9fefff",blend:.83,metal:.75,rough:.12,emissive:"#174b78",swatch:["#a8feff","#5e5bb6"]},
   { id: "gold", name: "Gold", fa: "طلایی", color: "#e6b64a", blend: 0.66, metal: 1, rough: 0.26, swatch: ["#ffe08a", "#b8862a"] },
   { id: "neon", name: "Neon", fa: "نئون", color: "#2fd4e8", blend: 0.6, emissive: "#0ea5e9", swatch: ["#5ff0ff", "#0b6ea8"] },
   { id: "crimson", name: "Crimson", fa: "سرخابی", color: "#b3263a", blend: 0.7, emissive: "#7f1020", swatch: ["#e04a5c", "#6d1020"] },

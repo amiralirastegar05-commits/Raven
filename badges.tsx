@@ -1,72 +1,9 @@
-/* ------------------------------------------------------------------ */
-/* the "game creator" badge                                             */
-/* ------------------------------------------------------------------ */
-/**
- * Which names carry the creator badge is decided on the server (the
- * `is_creator` column); the list is tiny and cached for the session, so the
- * leaderboard, the friend list, chat and the profile all agree without
- * touching each row's payload.
- */
-import { useSyncExternalStore } from "react";
-import { fetchCreators } from "./cloud";
 import { useLang } from "./i18n";
 import { Icon } from "./icons";
-
-let names = new Set<string>();
-let rev = 0;
-let started = false;
-const subs = new Set<() => void>();
-
-const emit = () => {
-  rev++;
-  for (const cb of subs) cb();
-};
-
-function ensure() {
-  if (started) return;
-  started = true;
-  void fetchCreators()
-    .then((list) => {
-      if (!list.length) return;
-      names = new Set(list.map((n) => n.trim().toLowerCase()));
-      emit();
-    })
-    .catch(() => {
-      // a failed lookup retries on the next screen instead of dying forever
-      started = false;
-    });
-}
-
-function subscribe(cb: () => void) {
-  subs.add(cb);
-  ensure();
-  return () => {
-    subs.delete(cb);
-  };
-}
-
-const snapshot = () => rev;
-
-/** true when that player name is flagged as a creator in the database */
-export function isCreator(name?: string | null): boolean {
-  if (!name) return false;
-  return names.has(name.trim().toLowerCase());
-}
-
-export function useIsCreator(name?: string | null): boolean {
-  // subscribing is what kicks the lookup off, so rendering stays side-effect free
-  useSyncExternalStore(subscribe, snapshot, snapshot);
-  if (!name) return false;
-  return names.has(name.trim().toLowerCase());
-}
-
-/** lowercase set of creator names — safe to call once per screen and use in maps */
-export function useCreatorSet(): Set<string> {
-  useSyncExternalStore(subscribe, snapshot, snapshot);
-  return names;
-}
-
-/** gold chip that sits next to a creator's name */
+const names = new Set<string>();
+export function isCreator(_name?:string|null){return false}
+export const useIsCreator = isCreator;
+export const useCreatorSet = ()=>names;
 export function CreatorBadge({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const lang = useLang();
   return (

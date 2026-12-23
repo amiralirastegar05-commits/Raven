@@ -1,11 +1,14 @@
-import { sanitizeAttachments } from "./attachments";
 import { DEFAULT_COS, sanitizeCosmetics, type Cosmetics } from "./cosmetics";
+import {isRoyale} from "./modes";
+import {isMelee} from "./weapons";
+import {LOW_END} from "./perf";
+import { sanitizeAttachments } from "./attachments";
 import { useSyncExternalStore } from "react";
-import { FREE_WEAPONS } from "./weapons";
+import { FREE_WEAPONS,WEAPONS } from "./weapons";
 import { asMode, type MatchMode } from "./modes";
 import { CUSTOM_DEFAULT, CUSTOM_ID, setCustomSkin, type CustomSkinCfg } from "./skins";
 
-export type Quality = "low" | "medium" | "high";
+export type Quality = "low" | "medium" | "high" | "ultra";
 
 /* ------------------------------------------------------------------ */
 /* on-screen control layout                                            */
@@ -72,7 +75,7 @@ export function controlLayout(s: Settings): Record<ControlId, BtnBox> {
 export function controlSize(s: Settings, id: ControlId): number {
   return CONTROL_BASE[id] * controlLayout(s)[id].size * (s.controlScale || 1);
 }
-export type Difficulty = "easy" | "normal" | "hard";
+export type Difficulty = "easy" | "normal" | "hard" | "nightmare";
 export type Lang = "fa" | "en";
 
 export interface Settings {
@@ -110,7 +113,13 @@ export interface Stats {
   headshots: number;
 }
 
+export interface StormData {
+ size?:1|2|4; drop?:{x:number,z:number}|null; checkin?:string;days?:number;prestige?:number;clan?:string;accessory?:number;mastery?:Record<string,number>;evolution?:Record<string,number>; lobby?:number; frame?:number; spin?:string;
+ week?:string; claims?:number[]; wins?:number; kills?:number; runs?:number; blackout?:number;
+ scale?:number; shadows?:boolean; shake?:boolean; grip?:boolean; barrel?:boolean; magazine?:boolean;
+}
 export interface SaveData {
+ storm: StormData;
   name: string;
   nameSet: boolean;
   coins: number;
@@ -143,16 +152,13 @@ export interface SaveData {
   lang: Lang;
   /** true once the player picked a language manually */
   langSet: boolean;
-  /** private relay base url (Cloudflare Worker); empty = public MQTT brokers */
-  relayUrl: string;
   botCount: number;
   lastDaily: number;
-  /** creator-channel rewards already claimed: id -> timestamp */
-  channels: Record<string, number>;
   settings: Settings;
   stats: Stats;
   /** battle-pass card expiry (0 = not owned) */
   pass: number;
+  night?: { tiers:number[]; crates:number; opened:number; music?:boolean; rating:number; lastPoints:number };
   /** daily missions: the local day they belong to, progress and claimed ids */
   daily: { day: string; progress: Record<string, number>; claimed: string[] };
   /** ids of achievement rewards already claimed */
@@ -165,7 +171,7 @@ export interface SaveData {
   thirdPerson: boolean;
   /** hat / mask / backpack worn over the skin */
   cos: Cosmetics;
-  /** stamp of the last senior-console override applied to the wallet */
+  /** stamp of the last forced wallet pushed by the senior console */
   rootApplied?: number;
 }
 
@@ -173,17 +179,17 @@ const KEY = "blockstrike.save.v1";
 
 function defaults(): SaveData {
   return {
-    name: "Player" + Math.floor(1000 + Math.random() * 9000),
+    storm:{}, name: "Player" + Math.floor(1000 + Math.random() * 9000),
     nameSet: false,
     coins: 250,
     gems: 120,
     xp: 0,
-    unlocked: ["rookie"],
-    skin: "rookie",
-    map: "city",
+    unlocked: ["arvand","rookie","glacier","novaops"],
+    skin: "novaops",
+    map: "neocity",
     duration: 120,
     difficulty: "normal",
-    mode: "ffa",
+    mode: "blackout",
     custom: { ...CUSTOM_DEFAULT },
     dances: ["classic"],
     dance: "classic",
@@ -191,20 +197,18 @@ function defaults(): SaveData {
     attachments: {},
     thirdPerson: false,
     cos: DEFAULT_COS,
-    weapon: "awm",
-    secondary: "sidearm",
+    weapon: "atlas",
+    secondary: "knife",
     weapons: [...FREE_WEAPONS],
     weaponLevels: {},
-    lang: "en",
+    lang: "fa",
     langSet: false,
-    relayUrl: "",
     botCount: 7,
     lastDaily: 0,
-    channels: {},
     settings: {
       sensitivity: 1,
       volume: 0.8,
-      quality: "medium",
+      quality: LOW_END?"low":"medium",
       invertY: false,
       controlScale: 1,
       aimAssist: true,
@@ -234,12 +238,19 @@ function load(): SaveData {
     const raw = localStorage.getItem(KEY);
     if (!raw) return d;
     const p = JSON.parse(raw);
+    if(!WEAPONS.some(w=>w.id===p.weapon)||isMelee(p.weapon))p.weapon="atlas";
+    if(!isMelee(p.secondary)||!p.weapons?.includes(p.secondary))p.secondary="knife";
+    if(p.storm)delete p.storm.pet;
+    if(Array.isArray(p.unlocked))p.unlocked.push("arvand");
+    if(Array.isArray(p.weapons))p.weapons=p.weapons.filter((id:string)=>WEAPONS.some(w=>w.id===id));
+    const known=Object.fromEntries(Object.keys(d).filter(key=>Object.prototype.hasOwnProperty.call(p,key)).map(key=>[key,p[key]]));
     return {
       ...d,
-      ...p,
+      ...known,
+      storm:p.storm||{},
+      night:p.night&&Array.isArray(p.night.tiers)?p.night:undefined,
       settings: { ...d.settings, ...(p.settings || {}) },
       stats: { ...d.stats, ...(p.stats || {}) },
-      channels: { ...d.channels, ...(p.channels || {}) },
       records: { ...d.records, ...(p.records || {}) },
       gems: Number.isFinite(p.gems) ? Math.max(0, Math.round(p.gems)) : d.gems,
       pass: Number.isFinite(p.pass) ? p.pass : 0,
@@ -247,20 +258,19 @@ function load(): SaveData {
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
       thirdPerson: p.thirdPerson === true,
-      rootApplied: Number.isFinite(p.rootApplied) ? p.rootApplied : 0,
-      unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", ...p.unlocked])) : d.unlocked,
+      cos: sanitizeCosmetics(p.cos),
+      unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", "glacier", "novaops", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
-      map: typeof p.map === "string" && p.map !== "sky" && p.map !== "random" ? p.map : d.map,
+      map: isRoyale(p.mode)?"island":typeof p.map === "string" && p.map !== "island" && p.map !== "sky" ? p.map : d.map,
       weapons: Array.from(new Set<string>([...FREE_WEAPONS, ...(Array.isArray(p.weapons) ? p.weapons.filter((w: unknown) => typeof w === "string") : [])])),
       weapon: (Array.isArray(p.weapons) ? p.weapons : FREE_WEAPONS).includes(p.weapon) || FREE_WEAPONS.includes(p.weapon) ? p.weapon : d.weapon,
       secondary: typeof p.secondary === "string" && p.secondary ? p.secondary : d.secondary,
-      // fresh installs / never-chosen profiles start in English
-      lang: p.langSet && p.lang === "fa" ? "fa" : "en",
+      // Use Persian for new profiles and keep the saved language on update
+      lang: p.langSet && p.lang === "en" ? "en" : "fa",
       langSet: !!p.langSet,
       mode: asMode(p.mode),
       finishes: p.finishes && typeof p.finishes === "object" ? p.finishes : {},
       attachments: sanitizeAttachments(p.attachments),
-      cos: sanitizeCosmetics(p.cos),
       custom: { ...d.custom, ...(p.custom && typeof p.custom === "object" ? p.custom : {}) },
       dances: Array.isArray(p.dances) ? Array.from(new Set(["classic", ...p.dances.filter((d: unknown) => typeof d === "string")])) : d.dances,
       dance: typeof p.dance === "string" ? p.dance : d.dance,

@@ -4,7 +4,7 @@ export type FaceType =
   | "spider" | "skull" | "grin" | "beard" | "whiskers" | "hockey" | "iron";
 export type HairStyle = "none" | "short" | "long" | "spiky" | "hood";
 export type Gear = "helmet" | "antenna" | "tricorn" | "astro" | "kabuto" | "crown" | "headband" | "cape" | "cap" | "backpack";
-export type Rarity = "Common" | "Rare" | "Epic" | "Legendary";
+export type Rarity = "Uncommon" | "Mythic" | "Common" | "Rare" | "Epic" | "Legendary";
 
 /** what a character can actually do in a match */
 export type Ability = "slide" | "steady";
@@ -53,13 +53,44 @@ export const SKINS: SkinDef[] = [
     skin: "#f1c9a0", hair: "#5a3a1e", hairStyle: "short", shirt: "#3b82f6", accent: "#93c5fd", pants: "#1e3a8a", shoes: "#1f2937",
     face: "smile", faceColor: "#3b82f6", gear: [], gearColor: "#3b82f6",
   },
+  {"id":"arvand","fa":"اروند","name":"Arvand","faTag":"پاسدارِ دروازهٔ پارس","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#523121","gearColor":"#e9a244","faceColor":"#2de8de","accent":"#2de8de","pants":"#233040","shoes":"#1a2028","face":"visor","gear":["helmet","cape"],"rarity":"Mythic","build":"male","price":0,"featured":true,"theme":["#2de8de","#523121"]},
+  {"id":"lilac","fa":"یاس","name":"Lilac","faTag":"متخصص نفوذ","skin":"#dda477","hair":"#4c2161","hairStyle":"long","shirt":"#372450","gearColor":"#4b286d","faceColor":"#f777ff","accent":"#f777ff","pants":"#233040","shoes":"#1a2028","face":"cool","gear":["backpack"],"rarity":"Epic","build":"female","price":1900,"featured":true,"theme":["#f777ff","#372450"]},
+  {"id":"thicket","fa":"بیشه","name":"Thicket","faTag":"کمین در برگ ها","skin":"#dda477","hair":"#261a34","hairStyle":"hood","shirt":"#34412c","gearColor":"#7b8839","faceColor":"#cbdf60","accent":"#cbdf60","pants":"#233040","shoes":"#1a2028","face":"mask","gear":["helmet","backpack"],"rarity":"Legendary","build":"male","price":7700,"featured":true,"theme":["#cbdf60","#34412c"]},
+  {"id":"mono","fa":"تک‌چشم","name":"Mono","faTag":"دیده بان خودکار","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#202739","gearColor":"#394356","faceColor":"#ff3834","accent":"#ff3834","pants":"#233040","shoes":"#1a2028","face":"robot","gear":["helmet","antenna"],"rarity":"Epic","build":"male","price":2700,"featured":true,"theme":["#ff3834","#202739"]},
+  {"id":"alpine","fa":"کوهیار","name":"Alpine","faTag":"امداد در ارتفاع","skin":"#dda477","hair":"#261a34","hairStyle":"hood","shirt":"#c94720","gearColor":"#eae1d2","faceColor":"#ff981a","accent":"#ff981a","pants":"#233040","shoes":"#1a2028","face":"visor","gear":["helmet","backpack"],"rarity":"Rare","build":"male","price":3400,"featured":true,"theme":["#ff981a","#c94720"]},
+  {"id":"nautilus","fa":"غواص","name":"Nautilus","faTag":"اعماق خلیج","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#174659","gearColor":"#c68e49","faceColor":"#ffe67c","accent":"#ffe67c","pants":"#233040","shoes":"#1a2028","face":"robot","gear":["astro","backpack"],"rarity":"Legendary","build":"male","price":7800,"featured":true,"theme":["#ffe67c","#174659"]},
+  {"id":"salve","fa":"مرهم","name":"Salve","faTag":"پزشک میدان","skin":"#dda477","hair":"#261a34","hairStyle":"long","shirt":"#e3ebfc","gearColor":"#f7f5e6","faceColor":"#2edccc","accent":"#2edccc","pants":"#233040","shoes":"#1a2028","face":"smile","gear":["cap"],"rarity":"Rare","build":"female","price":1850,"featured":true,"theme":["#2edccc","#e3ebfc"]},
+  {"id":"maral","fa":"سردار","name":"Maral","faTag":"فرمانده گردان","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#67513c","gearColor":"#40322b","faceColor":"#ffab43","accent":"#ffab43","pants":"#233040","shoes":"#1a2028","face":"beard","gear":["headband","backpack"],"rarity":"Epic","build":"male","price":2600,"featured":true,"theme":["#ffab43","#67513c"]},
+  {"id":"yew","fa":"سروناز","name":"Yew","faTag":"کماندار جنگل","skin":"#dda477","hair":"#261a34","hairStyle":"hood","shirt":"#184738","gearColor":"#19574a","faceColor":"#e1b752","accent":"#e1b752","pants":"#233040","shoes":"#1a2028","face":"mask","gear":["cape"],"rarity":"Rare","build":"female","price":1700,"featured":true,"theme":["#e1b752","#184738"]},
+  {"id":"plume","fa":"شهاب","name":"Plume","faTag":"نیزه سرخ","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#54293a","gearColor":"#b43329","faceColor":"#ffb55d","accent":"#ffb55d","pants":"#233040","shoes":"#1a2028","face":"robot","gear":["helmet"],"rarity":"Legendary","build":"male","price":6900,"featured":true,"theme":["#ffb55d","#54293a"]},
+  {"id":"darya","fa":"دریا","name":"Darya","faTag":"ملکهٔ آب","skin":"#dda477","hair":"#261a34","hairStyle":"long","shirt":"#173669","gearColor":"#e4b260","faceColor":"#5dcfff","accent":"#5dcfff","pants":"#233040","shoes":"#1a2028","face":"cool","gear":["crown","cape"],"rarity":"Legendary","build":"female","price":8250,"featured":true,"theme":["#5dcfff","#173669"]},
+  {"id":"dune","fa":"شن‌باد","name":"Dune","faTag":"تک تیرانداز صحرا","skin":"#dda477","hair":"#261a34","hairStyle":"hood","shirt":"#967052","gearColor":"#e3bc8c","faceColor":"#f0d79f","accent":"#f0d79f","pants":"#233040","shoes":"#1a2028","face":"mask","gear":["headband"],"rarity":"Epic","build":"male","price":2700,"featured":true,"theme":["#f0d79f","#967052"]},
+  {"id":"toxin","fa":"پادزهر","name":"Toxin","faTag":"یگان پاکسازی","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#4d4a36","gearColor":"#f8ad21","faceColor":"#fde645","accent":"#fde645","pants":"#233040","shoes":"#1a2028","face":"visor","gear":["helmet","backpack"],"rarity":"Rare","build":"male","price":3600,"featured":true,"theme":["#fde645","#4d4a36"]},
+  {"id":"agate","fa":"عقیق","name":"Agate","faTag":"شوالیه شکاف","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#3d235e","gearColor":"#8243ba","faceColor":"#ea74ff","accent":"#ea74ff","pants":"#233040","shoes":"#1a2028","face":"robot","gear":["helmet","cape"],"rarity":"Mythic","build":"male","price":14500,"featured":true,"theme":["#ea74ff","#3d235e"]},
+  {"id":"serac","fa":"یخچال","name":"Serac","faTag":"پادشاه قطب","skin":"#dda477","hair":"#261a34","hairStyle":"none","shirt":"#abcae6","gearColor":"#e4f3fc","faceColor":"#32caff","accent":"#32caff","pants":"#233040","shoes":"#1a2028","face":"visor","gear":["helmet","cape"],"rarity":"Mythic","build":"male","price":17000,"featured":true,"theme":["#32caff","#abcae6"]},
+  { id:"glacier",name:"Glacier",fa:"یخ‌بان",faTag:"دیده‌بان ارتفاعات کاسپین",price:0,rarity:"Rare",featured:true,
+    theme:["#70e7ff","#0e284c"],skin:"#c29070",hair:"#182533",hairStyle:"none",shirt:"#cee4f2",accent:"#35caee",pants:"#344b65",shoes:"#172844",face:"visor",faceColor:"#143959",gear:["helmet","antenna","backpack"],gearColor:"#85b5d1"},
+  { id:"flamewing",name:"Ember",fa:"شعله‌بال",faTag:"نگهبان آتش",price:2200,rarity:"Epic",featured:true,
+    theme:["#ff9837","#5e1813"],skin:"#c2977a",hair:"#283645",hairStyle:"none",shirt:"#353d4b",accent:"#ff7917",pants:"#241e25",shoes:"#342c2b",face:"robot",faceColor:"#ec5a12",gear:["helmet","cape","antenna"],gearColor:"#d8531f"},
+  {"id":"novaops","name":"Volt","fa":"آذرخش","faTag":"نگهبان رعد","theme":["#40cbff","#192b4d"],"skin":"#d6a180","hair":"#326496","hairStyle":"none","shirt":"#192b4d","accent":"#40cbff","pants":"#19253a","shoes":"#0c1420","face":"visor","faceColor":"#40cbff","gear":["helmet","backpack"],"gearColor":"#326496","rarity":"Mythic","price":0,"featured":true,"build":"male"},
+  {"id":"onyx","name":"Obsidian","fa":"ابسیدین","faTag":"سایهٔ آتشفشان","theme":["#ff5326","#25202b"],"skin":"#96634a","hair":"#401d28","hairStyle":"none","shirt":"#25202b","accent":"#ff5326","pants":"#19253a","shoes":"#0c1420","face":"mask","faceColor":"#ff5326","gear":["kabuto","cape"],"gearColor":"#401d28","rarity":"Mythic","price":14000,"featured":true,"build":"male"},
+  {"id":"mako","name":"Mako","fa":"غواص","faTag":"تکاور دریا","theme":["#aafd52","#16324a"],"skin":"#f2c69d","hair":"#20434f","hairStyle":"none","shirt":"#16324a","accent":"#aafd52","pants":"#19253a","shoes":"#0c1420","face":"visor","faceColor":"#aafd52","gear":["astro","antenna"],"gearColor":"#20434f","rarity":"Rare","price":950,"featured":true,"build":"male"},
+  {"id":"solaris","name":"Solaris","fa":"خورشیدبان","faTag":"وارث آفتاب","theme":["#ffb635","#f4e6cd"],"skin":"#d6a180","hair":"#c99440","hairStyle":"long","shirt":"#f4e6cd","accent":"#ffb635","pants":"#19253a","shoes":"#0c1420","face":"iron","faceColor":"#ffb635","gear":["crown","backpack"],"gearColor":"#c99440","rarity":"Mythic","price":12500,"featured":true,"build":"female"},
+  {"id":"lotus","name":"Lotus","fa":"نیلوفر","faTag":"تیغهٔ صورتی","theme":["#ff76aa","#722d52"],"skin":"#96634a","hair":"#df467a","hairStyle":"long","shirt":"#722d52","accent":"#ff76aa","pants":"#19253a","shoes":"#0c1420","face":"mask","faceColor":"#ff76aa","gear":["headband","cape"],"gearColor":"#df467a","rarity":"Epic","price":4900,"featured":true,"build":"female"},
+  {"id":"forge","name":"Forge","fa":"آهنگر","faTag":"حافظ کوره","theme":["#ff8532","#393545"],"skin":"#f2c69d","hair":"#bf4e19","hairStyle":"none","shirt":"#393545","accent":"#ff8532","pants":"#19253a","shoes":"#0c1420","face":"robot","faceColor":"#ff8532","gear":["helmet","antenna"],"gearColor":"#bf4e19","rarity":"Epic","price":3800,"featured":true,"build":"male"},
+  {"id":"striker","name":"Striker","fa":"شتاب","faTag":"قهرمان پیست","theme":["#ff4642","#ced6e5"],"skin":"#d6a180","hair":"#883342","hairStyle":"none","shirt":"#ced6e5","accent":"#ff4642","pants":"#19253a","shoes":"#0c1420","face":"visor","faceColor":"#ff4642","gear":["helmet","backpack"],"gearColor":"#883342","rarity":"Uncommon","price":450,"featured":true,"build":"male"},
+  {"id":"pulse","name":"Pulse","fa":"پالس","faTag":"ردیاب دیجیتال","theme":["#52ffef","#0b4e5a"],"skin":"#96634a","hair":"#0c9dbe","hairStyle":"long","shirt":"#0b4e5a","accent":"#52ffef","pants":"#19253a","shoes":"#0c1420","face":"cool","faceColor":"#52ffef","gear":["antenna","antenna"],"gearColor":"#0c9dbe","rarity":"Legendary","price":8500,"featured":true,"build":"female"},
+  {"id":"shale","name":"Shale","fa":"کوهستان","faTag":"تیرانداز کوهستان","theme":["#bec184","#485b41"],"skin":"#f2c69d","hair":"#2c3e29","hairStyle":"none","shirt":"#485b41","accent":"#bec184","pants":"#19253a","shoes":"#0c1420","face":"angry","faceColor":"#bec184","gear":["helmet","antenna"],"gearColor":"#2c3e29","rarity":"Uncommon","price":650,"featured":true,"build":"male"},
+  {"id":"aurora","name":"Aurora","fa":"شفق قطبی","faTag":"نور قطبی","theme":["#6befff","#5960a7"],"skin":"#d6a180","hair":"#9d89fd","hairStyle":"long","shirt":"#5960a7","accent":"#6befff","pants":"#19253a","shoes":"#0c1420","face":"visor","faceColor":"#6befff","gear":["cape","backpack"],"gearColor":"#9d89fd","rarity":"Legendary","price":7900,"featured":true,"build":"female"},
+  { id:"dusk",name:"Dusk",fa:"شفق",faTag:"سایه‌های اسکله",price:3400,rarity:"Legendary",featured:true,
+    theme:["#ca8bfa","#291e4f"],skin:"#a9785e",hair:"#251d38",hairStyle:"hood",shirt:"#443762",accent:"#b096ff",pants:"#282742",shoes:"#171326",face:"mask",faceColor:"#452d81",gear:["headband","backpack"],gearColor:"#9858ff", build:"female"},
   {
-    id: "ninja", name: "Shadow Ninja", price: 900, rarity: "Common",
+    id: "ninja", name: "Shadow Ninja", price: 900, rarity: "Uncommon",
     skin: "#e8bf95", hair: "#111827", hairStyle: "hood", shirt: "#1f2937", accent: "#ef4444", pants: "#111827", shoes: "#0b0f19",
     face: "mask", faceColor: "#151a26", gear: ["headband"], gearColor: "#dc2626",
   },
   {
-    id: "soldier", name: "Commando", price: 1600, rarity: "Common",
+    id: "soldier", name: "Commando", price: 1600, rarity: "Uncommon",
     skin: "#d9a679", hair: "#3b2a1a", hairStyle: "none", shirt: "#566d3a", accent: "#3f4f2a", pants: "#4a5a30", shoes: "#2b2a22",
     face: "angry", faceColor: "#4d6b3a", gear: ["helmet", "backpack"], gearColor: "#4d6b3a",
   },
@@ -114,7 +145,7 @@ export const SKINS: SkinDef[] = [
     // Lucía — redesigned: warm brown skin, long dark hair with a copper streak,
     // crimson jacket over a black top, ability = steadier aim
     id: "lucia",
-    gun: "sidearm", name: "Lucía", fa: "لوسیا", faTag: "قهرمان اصلی · نشانه‌گیری آرام", price: 3500, rarity: "Rare",
+    name: "Lucía", fa: "لوسیا", faTag: "قهرمان اصلی · نشانه‌گیری آرام", price: 3500, rarity: "Rare",
     theme: ["#f43f5e", "#4c0519"], ability: "steady",
     skin: "#d9a273", hair: "#1e1a26", hairStyle: "long", shirt: "#c81e3a", accent: "#fde68a", pants: "#2a2233", shoes: "#141019",
     face: "smile", faceColor: "#c81e3a", gear: ["headband"], gearColor: "#e11d48",
@@ -164,14 +195,14 @@ export const SKINS: SkinDef[] = [
   },
   {
     id: "kratos",
-    gun: "breacher", name: "Kratos", fa: "کریتوس", faTag: "خشم اسپارتان", price: 320000, rarity: "Legendary", featured: true,
+    gun: "heavy", name: "Kratos", fa: "کریتوس", faTag: "خشم اسپارتان", price: 320000, rarity: "Legendary", featured: true,
     theme: ["#dc2626", "#450a0a"],
     skin: "#e8ddd2", hair: "#f1f5f9", hairStyle: "short", shirt: "#6b7280", accent: "#dc2626", pants: "#3f3f46", shoes: "#27272a",
     face: "beard", faceColor: "#e11d48", gear: [], gearColor: "#dc2626",
   },
   {
     id: "joker",
-    gun: "sidearm", name: "Joker", fa: "جوکر", faTag: "لبخند همیشگی", price: 290000, rarity: "Legendary", featured: true,
+    name: "Joker", fa: "جوکر", faTag: "لبخند همیشگی", price: 290000, rarity: "Legendary", featured: true,
     theme: ["#a855f7", "#2e1065"],
     skin: "#f5f0ea", hair: "#22c55e", hairStyle: "spiky", shirt: "#7c3aed", accent: "#22c55e", pants: "#4c1d95", shoes: "#1e1b4b",
     face: "grin", faceColor: "#a855f7", gear: [], gearColor: "#22c55e",
@@ -206,7 +237,7 @@ export const SKINS: SkinDef[] = [
   },
   {
     id: "jason",
-    gun: "breacher", name: "Jason", fa: "جیسون", faTag: "ماسک هاکی", price: 210000, rarity: "Epic", featured: true,
+    gun: "heavy", name: "Jason", fa: "جیسون", faTag: "ماسک هاکی", price: 210000, rarity: "Epic", featured: true,
     theme: ["#64748b", "#0b1220"],
     skin: "#c9c6bf", hair: "#2b2b2b", hairStyle: "none", shirt: "#3f4a3a", accent: "#8f8b82", pants: "#2f3a2c", shoes: "#1b1f1a",
     face: "hockey", faceColor: "#14161b", gear: [], gearColor: "#3f4a3a",
@@ -311,7 +342,7 @@ export const SKINS: SkinDef[] = [
   },
   {
     id: "franklin",
-    gun: "havoc", name: "Franklin", fa: "فرانکلین", faTag: "راننده‌ی خیابان",
+    gun: "rail", name: "Franklin", fa: "فرانکلین", faTag: "راننده‌ی خیابان",
     price: 330000, rarity: "Legendary", featured: true, ability: "steady",
     theme: ["#1e40af", "#0b1220"],
     skin: "#6f4a34", hair: "#141210", hairStyle: "short", shirt: "#1e3a8a", accent: "#f8fafc",
@@ -320,7 +351,7 @@ export const SKINS: SkinDef[] = [
   },
   {
     id: "trevor",
-    gun: "breacher", name: "Trevor", fa: "تروور", faTag: "بی‌رحم و بی‌پروا",
+    gun: "heavy", name: "Trevor", fa: "تروور", faTag: "بی‌رحم و بی‌پروا",
     price: 320000, rarity: "Legendary", featured: true, ability: "slide",
     theme: ["#e8dcc0", "#3f2a14"],
     skin: "#e2b98f", hair: "#7c5a33", hairStyle: "short", shirt: "#f1ead7", accent: "#a3a3a3",
@@ -329,7 +360,7 @@ export const SKINS: SkinDef[] = [
   },
   {
     id: "claude",
-    gun: "sidearm", name: "Claude", fa: "کلود", faTag: "سکوت خیابان‌های لیبرتی",
+    name: "Claude", fa: "کلود", faTag: "سکوت خیابان‌های لیبرتی",
     price: 300000, rarity: "Legendary", featured: true, ability: "steady",
     theme: ["#334155", "#0b1220"],
     skin: "#e9c6a3", hair: "#1b1b1f", hairStyle: "short", shirt: "#1f2329", accent: "#475569",
@@ -389,10 +420,10 @@ export const SKIN_MAP: Record<string, SkinDef> = Object.fromEntries(SKINS.map((s
 export const getSkin = (id: string) => SKIN_MAP[id] || SKINS[0];
 
 export const RARITY_COLOR: Record<Rarity, string> = {
-  Common: "#9ca3af",
+  Common: "#b9c8d2", Uncommon:"#69e1a2",Mythic:"#ff5168",
   Rare: "#38bdf8",
   Epic: "#c084fc",
-  Legendary: "#fbbf24",
+  Legendary: "#ffa232",
 };
 
 /* ---------- country patch ---------- */
@@ -467,6 +498,13 @@ export function drawFace(ctx: CanvasRenderingContext2D, S: number, s: SkinDef, w
     ctx.fillStyle = c;
     ctx.fillRect(Math.round(x * p), Math.round(y * p), Math.max(1, Math.round(w * p)), Math.max(1, Math.round(h * p)));
   };
+  if(["glacier","flamewing"].includes(s.id)){
+    const gold=s.id==="flamewing",base=gold?"#4b2821":"#688baa",e=gold?"#ba4a1a":"#bfddf9";
+    R(0,0,16,16,"#111b2a");R(0,0,16,4,base);R(2,0,12,3,e);R(6,0,4,4,base);R(7,1,2,1,s.accent);
+    R(1,6,14,4,gold?"#c73f09":"#06547b");R(2,6,12,2,gold?"#ffad22":"#00caff");R(3,6,4,1,"#ddfbff");
+    R(7,9,2,1,"#111b2a");R(3,11,10,4,base);R(6,12,4,2,"#111b2a");R(7,12,2,.75,s.accent);
+    R(0,10,2,4,base);R(14,10,2,4,base);return;
+  }
   R(0, 0, 16, 16, s.skin);
   R(0, 14, 16, 2, shade(s.skin, -0.1));
 

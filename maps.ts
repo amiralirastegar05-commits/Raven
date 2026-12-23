@@ -1,3 +1,5 @@
+import {stormMaps} from "./StormMaps";
+import { buildIsland } from "./Island";
 import * as THREE from "three";
 import { MapBuilder } from "./mapBuilder";
 
@@ -1306,63 +1308,14 @@ function buildMilad(b: MapBuilder) {
   }
 }
 
-function buildRange(b: MapBuilder) {
-  b.size(30, 34);
-  b.mat("concrete", { color: "#8b8f96", tex: "tile", tile: 4, rough: 0.9 });
-  b.mat("pad", { color: "#5b6069", tex: "tile", tile: 3, rough: 0.95 });
-  b.mat("sand", { color: "#c9b184", tex: "sand", tile: 4, rough: 1 });
-  b.mat("berm", { color: "#7a6446", tex: "tile", rough: 1 });
-  b.mat("steel", { color: "#6b7280", metal: 0.8, rough: 0.35, tex: "none" });
-  b.mat("hi", { color: "#f59e0b", tex: "none", emissive: "#b45309", emissiveIntensity: 0.4 });
-  b.mat("cy", { color: "#22d3ee", tex: "none", emissive: "#0e7490", emissiveIntensity: 0.5 });
-  b.mat("wood", { color: "#7b5230", tex: "plain" });
-  b.mat("dark", { color: "#3a3f46", tex: "tile", rough: 0.9 });
-  b.floor("concrete");
-  b.perimeter(3, 4, 9, ["berm", "dark", "berm", "dark"], 5);
-
-  // firing line + covered booths
-  b.box(0, 0.05, 6, 34, 0.1, 3.2, "pad");
-  b.box(0, 0.12, 4.4, 34, 0.06, 0.25, "hi");
-  for (let i = -2; i <= 2; i++) {
-    b.pillar(i * 8, 9.5, 0.35, 3.2, "steel");
-    b.box(i * 8, 3.25, 8.2, 7.4, 0.22, 3.4, "dark");
-    b.box(i * 8, 0.55, 6.8, 3.2, 1.1, 0.5, "wood");
-  }
-
-  // distance markers down the lanes
-  for (const z of [-4, -19, -34]) {
-    b.box(-29, 0.6, z, 0.5, 1.2, 0.5, "cy");
-    b.box(29, 0.6, z, 0.5, 1.2, 0.5, "cy");
-    b.box(0, 0.05, z, 34, 0.05, 0.16, "cy");
-  }
-
-  // berms behind the targets so misses read clearly
-  for (let i = -3; i <= 3; i++) b.box(i * 8, 0.8, -30, 7.4, 1.6, 2.4, "berm");
-  b.box(0, 0.4, -34, 34, 0.8, 4, "sand");
-
-  // side cover to practice angles
-  for (const sx of [-1, 1]) {
-    b.box(sx * 20, 0.8, -8, 2.2, 1.6, 2.2, "steel");
-    b.box(sx * 20, 0.35, 0.5, 3.4, 0.7, 1.2, "wood");
-    b.box(sx * 24, 1.1, -20, 2.0, 2.2, 2.0, "dark");
-  }
-  // ammo crates you can shoot to feel the impact
-  for (const [x, z] of [[-12, -6], [12, -6], [-6, -14], [6, -14]] as [number, number][]) {
-    b.box(x, 0.3, z, 1.1, 0.6, 1.1, "wood");
-    b.box(x, 0.9, z, 0.9, 0.6, 0.9, "wood");
-  }
-  b.light("#cfe8ff", 0.8, 0, 12, 2, 60);
-}
-
 export const MAPS: MapDef[] = [
   {
-    id: "range", name: "Training Range", tagline: "Test every rifle", icon: "target", accent: "#22d3ee", difficulty: "Practice",
-    desc: "A clean outdoor range: steel lanes at 10, 25 and 50 metres, covered firing booths and crates to shoot. Nothing fires back.",
-    seed: 91, sky: ["#0e2a3d", "#2e6f8e", "#a9d6e5"], fog: "#9dc3d4", fogNear: 70, fogFar: 240,
-    sun: { color: "#ffe3b0", intensity: 2.2, dir: [0.42, 0.5, -0.35] },
-    hemi: { sky: "#bfe6f5", ground: "#4c5157", intensity: 1.0 }, envIntensity: 0.55, exposure: 1.05,
-    weather: { kind: "motes", color: "#dff4ff", count: 120, size: 0.06, speed: 0.1, wind: 0.2 },
-    ambient: "desert", clouds: true, sunDisc: "#ffe9c0", build: buildRange,
+    id:"island", name:"Caspian Island", tagline:"From the port to the airfield", icon:"map",
+    accent:"#41dfde", difficulty:"Wide", desc:"Jump from the plane, collect loot and stay inside the ring.",
+    seed:8023,sky:["#4075aa","#f6b57c","#cee8fa"],fog:"#bdd6df",fogNear:87,fogFar:345,
+    sun:{color:"#ffe3ad",intensity:3.05,dir:[-.56,.81,.31]},hemi:{sky:"#dfedff",ground:"#bab59e",intensity:1.18},
+    envIntensity:.48,exposure:.93,weather:{kind:"motes",color:"#ffdda8",count:65,size:.055,speed:.33,wind:1.2},
+    ambient:"wind",clouds:true,sunDisc:"#ffecbb",build:buildIsland
   },
   {
     id: "milad", name: "Milad Tower", tagline: "Dusk over the capital", icon: "tower", accent: "#a78bfa", difficulty: "Vertical",
@@ -1482,18 +1435,19 @@ export const MAPS: MapDef[] = [
     weather: { kind: "dust", color: "#e8f2ff", count: 200, size: 0.05, speed: 2, wind: 0.7 },
     ambient: "wind", clouds: true, sunDisc: "#f2f8ff", build: buildCircuit,
   },
+  ...stormMaps,
 ];
 
 export const MAP_MAP: Record<string, MapDef> = Object.fromEntries(MAPS.map((m) => [m.id, m]));
-export const getMap = (id: string) => MAP_MAP[id] || MAPS[0];
+export const getMap = (id: string) => MAP_MAP[id] || MAPS[1];
 
 export const RANDOM_MAP_ID = "random";
 export const isRandomMap = (id: string) => id === RANDOM_MAP_ID;
 
 /** resolve "random" (or an unknown id) into a concrete map id */
 export function pickMapId(id: string): string {
-  if (isRandomMap(id)) return MAPS[Math.floor(Math.random() * MAPS.length)].id;
-  return MAP_MAP[id] ? id : MAPS[0].id;
+  if (isRandomMap(id)) return MAPS[1+Math.floor(Math.random()*(MAPS.length-1))].id;
+  return MAP_MAP[id] && id!=="island" ? id : MAPS[1].id;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1521,6 +1475,13 @@ export function mapPreviewURL(def: MapDef): string {
   c.fillRect(0, 0, W, H);
   c.fillStyle = "rgba(0,0,0,0.25)";
   c.fillRect(0, 0, W, H);
+  if(def.id==="island"){
+    c.fillStyle="#327e65";c.fillRect(0,0,W,H);c.fillStyle="#207493";c.fillRect(pad+238*sx,pad+415*sz,66*sx,50*sz);
+    c.fillRect(pad+55*sx,pad+608*sz,690*sx,42*sz);
+    c.fillRect(pad+34*sx,pad+190*sz,732*sx,5*sz);
+    for(const a of [162,318,400,482,638]){c.fillStyle="#193f45";c.fillRect(pad+(a-4)*sx,0,sx*8,H);c.fillRect(0,pad+(a-4)*sz,W,8*sz);}
+    for(let i=1;i<16;i++){c.fillStyle="#98dac940";c.fillRect(pad+i*sx*50,0,1,H);c.fillRect(0,pad+i*sz*50,W,1);}
+  }
   const list = b.boxes.filter((x) => x.preview && x.y < 5 && x.h > 0.1 && x !== b.boxes[0]).sort((a, d) => a.y + a.h - (d.y + d.h));
   for (const bx of list) {
     const spec = b.mats[bx.mat];

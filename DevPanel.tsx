@@ -8,19 +8,33 @@ import { addCoins, addGems, addXp, getSave, levelInfo, updateSave, updateSetting
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
 import { BUILD_TAG } from "./build";
-import RootConsole from "./RootConsole";
+import RootConsole, { ROOT_PASSWORD } from "./RootConsole";
+import { adminGrant, adminPlayers, chatWipe, fetchCloudStats, authUser, type AdminPlayerRow, type CloudStats } from "./cloud";
 
 /** secret developer password — the senior console has a different one */
 export const ADMIN_PASSWORD = "14051405";
 
-type Tab = "economy" | "unlocks" | "stats" | "system";
+const row = "flex items-center justify-between rounded-[8px] border border-white/10 bg-white/5 px-2 py-[5px] text-[11px]";
+
+type Tab = "cloud" | "economy" | "unlocks" | "stats" | "system";
 
 export default function DevPanel({ onClose }: { onClose: () => void }) {
   const fa = useLang() === "fa";
   const save = useSave();
-  const [tab, setTab] = useState<Tab>("economy");
+  const [tab, setTab] = useState<Tab>("cloud");
   const [msg, setMsg] = useState("");
   const [root, setRoot] = useState(false);
+  const [cloud, setCloud] = useState<CloudStats | null>(null);
+  const [players, setPlayers] = useState<AdminPlayerRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const signedIn = !!authUser();
+
+  const loadCloud = async () => {
+    setBusy(true);
+    setCloud(await fetchCloudStats());
+    setPlayers(await adminPlayers(ADMIN_PASSWORD, 40));
+    setBusy(false);
+  };
   const lv = levelInfo(save.xp || 0);
 
   const give = (c: number, g: number) => {
@@ -60,6 +74,31 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
             ]}
           />
           <div className="scroll-y mt-2 min-h-0 flex-1 space-y-2 text-[12px] text-white/80">
+            {tab === "cloud" && (
+              <>
+                <div className={row}>
+                  <span>{fa ? "وضعیت سرور" : "server"}</span>
+                  <b className={cloud ? "text-emerald-300" : "text-white/60"}>{busy ? "…" : cloud ? `${cloud.players ?? 0} ${fa ? "بازیکن" : "players"} · ${(cloud.scores ?? 0).toLocaleString()} ${fa ? "رکورد" : "scores"}` : (fa ? "نامشخص" : "unknown")}</b>
+                </div>
+                <Btn variant="dark" silent onClick={() => void loadCloud()} className="w-full py-1.5 text-[12px]">{fa ? "بارگذاری از ابر" : "load from cloud"}</Btn>
+                {!signedIn && <div className="text-[11px] text-amber-200/80">{fa ? "برای گرنت، اول از صفحهٔ حساب وارد شو." : "sign in from the account screen to grant."}</div>}
+                <div className="max-h-40 space-y-1 overflow-y-auto">
+                  {players.map((pl) => (
+                    <div key={pl.email} className="flex items-center justify-between gap-1 rounded-[8px] border border-white/10 bg-white/5 px-2 py-[4px] text-[11px]">
+                      <span className="min-w-0 flex-1 truncate" dir="ltr">{pl.name} <span className="text-white/40">{pl.email}</span></span>
+                      <span className="shrink-0 text-white/60">{pl.coins.toLocaleString()} · {pl.gems.toLocaleString()}◆</span>
+                      <button type="button" className="shrink-0 rounded-[6px] border border-emerald-400/40 px-1.5 text-[10px] text-emerald-200"
+                        onClick={async () => { const r = await adminGrant(ADMIN_PASSWORD, pl.email, 10000, 500); setMsg(r.ok ? (fa ? "گرنت شد" : "granted") : (r.reason || "error")); await loadCloud(); }}>
+                        +10k
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <Btn variant="orange" silent onClick={async () => { await chatWipe(); setMsg(fa ? "چت پاک شد" : "chat wiped"); }} className="w-full py-1.5 text-[12px]">
+                  {fa ? "پاک کردن چت جهانی" : "wipe global chat"}
+                </Btn>
+              </>
+            )}
             {tab === "economy" && (
               <>
                 <div className="flex items-center justify-between rounded-[10px] border border-white/10 bg-white/5 px-2 py-1.5">
@@ -123,7 +162,11 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                   value={JSON.stringify(getSave()).slice(0, 100000)}
                   readOnly
                 />
-                <Btn variant="orange" silent onClick={() => { setRoot(true); sfx.click(); }} className="w-full py-1.5 text-[12px]">
+                <Btn variant="orange" silent onClick={() => {
+                  const k = window.prompt("senior key");
+                  if (k === ROOT_PASSWORD) { sfx.buy(); setRoot(true); }
+                  else if (k !== null) sfx.error();
+                }} className="w-full py-1.5 text-[12px]">
                   <Icon name="lock" size={12} color="#fff" /> {fa ? "کنسول ارشد" : "senior console"}
                 </Btn>
               </>

@@ -1,20 +1,20 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "raven-aftershock",
   "private": true,
-  "version": "0.0.0",
+  "version": "4.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --open /app.html",
-    "build": "vite build && node scripts/deploy.mjs",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build:new": "cd aftershock && npm run build && cd .. && node scripts/publish-new.mjs"
+    "build": "vite build && node scripts/pack.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@fontsource-variable/vazirmatn": "5.3.1",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/three": "^0.187.0",
     "clsx": "2.1.1",
-    "mqtt": "^5.18.0",
+    "lucide-react": "1.94.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0",

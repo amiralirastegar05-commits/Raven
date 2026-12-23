@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import showcaseBg from "./assets/showcase-bg.webp";
-import ravenLogo from "./assets/raven-logo.webp";
+import { ArrowLeft } from "lucide-react";
+import { useLang } from "./i18n";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { faceURL, getSkin, RARITY_COLOR, type Rarity } from "./skins";
@@ -129,6 +129,7 @@ export function Btn({
     <button
       type="button"
       title={title}
+      data-variant={variant}
       disabled={disabled}
       onClick={() => {
         if (disabled) return;
@@ -179,76 +180,25 @@ export function GemChip({ className = "" }: { className?: string }) {
 export function RarityTag({ rarity }: { rarity: Rarity }) {
   return (
     <span className="rounded px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wider" style={{ background: RARITY_COLOR[rarity] + "33", color: RARITY_COLOR[rarity], border: `1px solid ${RARITY_COLOR[rarity]}` }}>
-      {rarity}
+      {useLang()==="fa"?({Common:"معمولی",Uncommon:"غیرمعمول",Rare:"کمیاب",Epic:"اپیک",Legendary:"لجندری",Mythic:"متیک"})[rarity]:rarity}
     </span>
   );
 }
 
 export function ScreenFrame({ title, onBack, children, right }: { title: string; onBack: () => void; children: ReactNode; right?: ReactNode }) {
+  const fa = useLang() === "fa";
   return (
-    <div
-      className="absolute inset-0 flex flex-col overflow-hidden anim-fade"
-      style={{ background: "radial-gradient(ellipse at 32% 0%, #1b2750 0%, #0a1020 58%, #070b16 100%)" }}
-    >
-      {/* the painted city sits behind the header of every screen */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden" style={{ height: "clamp(58px,17vh,104px)" }}>
-        <img src={showcaseBg} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "50% 46%", opacity: 0.55 }} />
-        <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(7,11,22,.15) 0%, rgba(8,13,26,.62) 58%, rgba(10,16,32,1) 100%)" }} />
-      </div>
-
-      {/* header row: back · wordmark · action chips */}
-      <div className="safe-pad relative flex shrink-0 items-center gap-2" style={{ paddingBottom: 4 }}>
-        <button
-          type="button"
-          onClick={() => { sfx.back(); onBack(); }}
-          className="pn pn-edge card-lift grid shrink-0 place-items-center rounded-[11px]"
-          style={{ width: "clamp(34px,9.8vh,46px)", height: "clamp(34px,9.8vh,46px)", touchAction: "manipulation" }}
-        >
-          <IconBack size={19} />
-        </button>
-        <span className="flex min-w-0 flex-1 justify-center px-1">
-          <img
-            src={ravenLogo}
-            alt="RAVEN"
-            draggable={false}
-            className="h-[clamp(15px,4.4vh,28px)] w-auto max-w-full object-contain"
-            style={{ filter: "drop-shadow(0 0 12px rgba(139,92,246,.7))" }}
-          />
-        </span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {right}
-          <CoinChip />
-        </div>
-      </div>
-
-      {/* the titled rail that separates the key art from the screen body */}
-      <div className="safe-pad relative shrink-0" style={{ paddingTop: 1, paddingBottom: 4 }}>
-        <div className="divider-band">
-          <span className="db-well db-well--title">
-            <h1 className="font-display text-outline truncate" style={{ fontSize: "clamp(10px,3vh,16px)" }}>{title}</h1>
-          </span>
-          <span className="db-emblem">
-            <Icon name="swords" size={13} color="#e6dcff" stroke={2.4} />
-          </span>
-          <span className="db-well db-well--tail">
-            <span className="db-dots" />
-          </span>
-        </div>
-      </div>
-      <div
-        className="flex-1 min-h-0 relative safe-pad scroll-y"
-        style={{ paddingTop: 2, paddingBottom: "clamp(12px, 3.4vh, 30px)", WebkitOverflowScrolling: "touch" }}
-      >
-        {children}
-      </div>
+    <div className="rv-frame absolute inset-0 flex flex-col overflow-hidden">
+      <header className="rv-head">
+        <button type="button" className="rv-back" onClick={()=>{sfx.back();onBack();}} aria-label={fa?"بازگشت":"Back"}><ArrowLeft/></button>
+        <h1>{title}</h1><i/>
+        <div className="rv-extras">{right}<CoinChip/></div>
+      </header>
+      <div className="rv-body relative flex-1 min-h-0 scroll-y">{children}</div>
     </div>
   );
 }
 
-
-/* ------------------------------------------------------------------ */
-/* premium building blocks shared by every screen                      */
-/* ------------------------------------------------------------------ */
 export function Panel({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
     <div className={`pn pn-edge relative overflow-hidden rounded-[13px] ${className}`} style={style}>
@@ -278,12 +228,13 @@ export function TabStrip<T extends string>({
   value, options, onChange,
 }: { value: T; options: { v: T; label: string; icon?: string; color?: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0,1fr))` }}>
+    <div className="rv-tabs grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0,1fr))` }}>
       {options.map((o) => {
         const on = o.v === value;
         return (
           <button
             key={o.v}
+            aria-pressed={on}
             type="button"
             onClick={() => { sfx.click(); onChange(o.v); }}
             className={`card-lift flex items-center justify-center gap-1 rounded-[9px] border px-2 py-[5px] text-[11px] font-black ${on ? "pill-on border-transparent" : "border-white/15"}`}

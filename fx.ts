@@ -280,7 +280,10 @@ export class Sky {
       },
       vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;
-        void main(){ float h = vP.y; vec3 c = h>0.0 ? mix(mid, top, pow(clamp(h,0.0,1.0), 0.5)) : mix(mid, bot, pow(clamp(-h,0.0,1.0), 0.45)); gl_FragColor = vec4(c,1.0); }`,
+        void main(){ float h = vP.y; vec3 c = h>0.0 ? mix(mid, top, pow(clamp(h,0.0,1.0), 0.5)) : mix(mid, bot, pow(clamp(-h,0.0,1.0), 0.45)); gl_FragColor = vec4(c,1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
     });
     const geo = new THREE.SphereGeometry(600, 28, 18);
     const dome = new THREE.Mesh(geo, mat);
@@ -357,7 +360,7 @@ export class Sky {
           g.add(m);
         }
         const base = Math.random() * 700 - 350;
-        g.position.set(base, 95 + Math.random() * 35, Math.random() * 700 - 350);
+        g.position.set(base, (def.id==="island"?176:95) + Math.random() * 35, Math.random() * 700 - 350);
         this.clouds.add(g);
         this.cloudList.push({ m: g, speed: 1.5 + Math.random() * 2, base });
       }
@@ -367,7 +370,7 @@ export class Sky {
 
   update(dt: number, cam: THREE.Vector3) {
     this.t += dt;
-    this.group.position.copy(cam);
+    this.group.position.copy(cam);this.clouds.visible=this.group.visible;
     if (this.cloudList.length) {
       this.clouds.position.set(cam.x, 0, cam.z);
       for (const c of this.cloudList) {

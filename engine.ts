@@ -1,3 +1,10 @@
+import {AfterField} from "./AfterField";
+import {evolve,evolveRifle,uniform} from "./Forge";
+import {isRoyale} from "./modes";
+import {isMelee,REACH,MARKSMEN} from "./weapons";
+import {StormField} from "./StormField";
+import { Crowd, canopy, type Landing } from "./Royale";
+import { completeRound } from "./NightProgress";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { MapBuilder, type BuiltMap } from "./mapBuilder";
@@ -6,15 +13,14 @@ import { World, rayAABB } from "./world";
 import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
-import type { Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
-import { addCoins, addXp, addStats, getSave, recordBest, type Settings, type Difficulty } from "./storage";
-import { submitRun } from "./cloud";
+import type { Cosmetics } from "./cosmetics";
+import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
+
 import { trackDaily } from "./progress";
-import { addGems } from "./storage";
-import type { GameMsg, NetPlayerInfo } from "./net";
-import { ammoSpec, getWeapon, type WeaponDef } from "./weapons";
-import { DEFAULT_ATTACH, getCharm, getScope, getSticker, type AttachmentSet } from "./attachments";
+import { addGems,getSave } from "./storage";
+import { AUTO,LADDER,ammoSpec as baseAmmo, getWeapon, type WeaponDef } from "./weapons";
+import { attachmentsOf, DEFAULT_ATTACH, getCharm, getScope, getSticker, type AttachmentSet } from "./attachments";
 import { blastDamage, soakArmor } from "./combat";
 import { applyFinish } from "./finishes";
 import { TEAM_SCORE_LIMIT, teamOf } from "./teams";
@@ -61,8 +67,7 @@ export interface HudState {
   /** per-mode extras (waves, zones, bounty, zone radius) */
   meta: ModeMeta;
   fps: number;
-  /** round-trip time of the worst online peer, 0 when offline */
-  ping: number;
+  weaponId:string;
   /** rounds in the magazine right now */
   mag: number;
   /** magazine size of the equipped rifle */
@@ -116,11 +121,13 @@ export interface ModeMeta {
   zone: number;
   /** battle royale: plane → freefall → parachute → ground */
   drop: "plane" | "fall" | "chute" | "ground";
+  radar?: {x:number;z:number;heading:number;circle:number;countdown:number};
   /** metres above the ground while dropping */
   alt: number;
 }
 
 export interface MatchResult {
+  replay?:import("./AfterField").Replay;
   rows: ScoreRow[];
   rank: number;
   kills: number;
@@ -151,14 +158,6 @@ export interface EngineCallbacks {
   onRespawn: () => void;
 }
 
-export interface NetHooks {
-  selfId: string;
-  others: NetPlayerInfo[];
-  send: (msg: GameMsg) => void;
-  /** current round-trip time in ms (online only) */
-  ping?: () => number;
-}
-
 export interface EngineConfig {
   container: HTMLElement;
   /** selected sniper rifle id */
@@ -166,15 +165,11 @@ export interface EngineConfig {
   map: MapDef;
   duration: number;
   skin: SkinDef;
-  /** hat / mask / backpack worn over the skin */
-  cos?: Cosmetics;
   name: string;
   difficulty: Difficulty;
   botCount: number;
   settings: Settings;
   cb: EngineCallbacks;
-  /** set for networked duels: no bots, remote players instead */
-  net?: NetHooks;
   mode?: MatchMode;
   /** my team in team deathmatch (0 blue, 1 red) */
   team?: number;
@@ -186,6 +181,8 @@ export interface EngineConfig {
   attachments?: AttachmentSet;
   /** start the match behind the shoulder */
   thirdPerson?: boolean;
+  /** hat / mask / backpack worn over the skin */
+  cos?: Cosmetics;
 }
 
 /* ------------------------------------------------------------------ */
@@ -200,6 +197,7 @@ const RUN = 7.0;
 const SKILL = {
   easy: { aimErr: 0.062, interval: 2.2, turn: 3.4, react: 0.9, dmg: 13, speed: 4.6, range: 48 },
   normal: { aimErr: 0.028, interval: 1.28, turn: 6.2, react: 0.45, dmg: 24, speed: 5.7, range: 60 },
+  nightmare: {aimErr:.005,interval:.52,turn:14,react:.12,dmg:47,speed:7.3,range:119},
   hard: { aimErr: 0.01, interval: 0.6, turn: 12, react: 0.15, dmg: 36, speed: 7, range: 92 },
 };
 
@@ -259,7 +257,16 @@ interface BotAI {
   claw?: number;
 }
 
-class Fighter {
+function ammoSpec(w:WeaponDef){
+ const a=baseAmmo(w);
+ return getSave().storm.magazine&&!isMelee(w.id)?{...a,mag:Math.ceil(a.mag*1.25),reload:a.reload*1.09}:a;
+}
+export class Fighter {
+ squad=-1;down=0;revive=0;blind=0;downBy?:Fighter;boss=false;
+ marker?:THREE.Mesh;
+ car:StormField["ride"]=null;cover?:{x:number;z:number;t:number};
+  landing:Landing|null=null;
+  place=0;spent=false;
   pos = new THREE.Vector3();
   vel = new THREE.Vector3();
   onGround = false;
@@ -271,8 +278,6 @@ class Fighter {
   /** 0..100 — soaks body shots before health, headshots ignore it */
   armor = 0;
   alive = false;
-  /** training-range steel target: never moves, never shoots */
-  dummy = false;
   kills = 0;
   deaths = 0;
   streak = 0;
@@ -282,8 +287,6 @@ class Fighter {
   lastHurt = -99;
   char: Character | null = null;
   ai: BotAI | null = null;
-  /** set for fighters driven by the network instead of local AI */
-  remoteId: string | null = null;
   /** 0 = blue, 1 = red, -1 = free for all */
   team = -1;
   /** coloured ring under the feet in team deathmatch */
@@ -297,6 +300,7 @@ class Fighter {
 /* engine                                                              */
 /* ------------------------------------------------------------------ */
 export class Engine {
+  field:StormField;after:AfterField;
   cfg: EngineConfig;
   cb: EngineCallbacks;
   renderer: THREE.WebGLRenderer;
@@ -314,10 +318,6 @@ export class Engine {
   envTex: THREE.Texture | null = null;
 
   fighters: Fighter[] = [];
-  netPlayers = new Map<string, Fighter>();
-  /** recent state samples per remote player, used to smooth out latency */
-  private remoteTrail = new Map<string, { t: number; x: number; y: number; z: number; yaw: number; pitch: number }[]>();
-  private netT = 0;
   player: Fighter;
   skill = SKILL.normal;
   mode: MatchMode = "ffa";
@@ -356,17 +356,15 @@ export class Engine {
   /** seconds left on the fuse once planted */
   bombFuse = 0;
   private plantT = 0;
+  /** planted bomb fuse beep stamp */
   private bombBeepAt = 0;
   /** amber/green ground ring that shows plant or defuse progress */
   private workRing: THREE.Mesh | null = null;
-  /** training range: hits and the biggest damage dealt */
-  rangeHits = 0;
-  rangeBest = 0;
   private defuseT = 0;
   /** rescue: how many downed people are back up, and the current one */
   rescued = 0;
-  private rescueSpot: { x: number; z: number; objs: THREE.Object3D[] } = { x: 0, z: 0, objs: [] };
-  private rescueT = 0;
+  rescueSpot: { x: number; z: number; objs: THREE.Object3D[] } = { x: 0, z: 0, objs: [] };
+  rescueT = 0;
   /** speed run: checkpoint index + clock */
   cpIdx = 0;
   cpTotal = 5;
@@ -376,8 +374,6 @@ export class Engine {
   coreHp = 100;
   core = { x: 0, z: 0 };
   private coreMesh: THREE.Mesh | null = null;
-  /** the planted bomb in bomb-defuse mode */
-  private bombMesh: THREE.Object3D | null = null;
   private coreBeam: THREE.Mesh | null = null;
   private repairT = 0;
   materials = 0;
@@ -438,6 +434,9 @@ export class Engine {
   thirdPerson = false;
   /** explosion / landing camera shake, decays every frame */
   private shake = 0;
+  crowd:Crowd|null=null;
+  private flightTime=0;
+  private warningAt=0;
   // battle royale drop
   private drop: "plane" | "fall" | "chute" | "ground" = "ground";
   private dropT = 0;
@@ -451,8 +450,6 @@ export class Engine {
   private loot: { mesh: THREE.Object3D; x: number; z: number; kind: string; spin: number }[] = [];
   private blasts: { flash: THREE.Mesh; wave: THREE.Mesh; t: number; dur: number; x: number; y: number; z: number }[] = [];
   private blastLights: { light: THREE.PointLight; t: number }[] = [];
-  /** bots that jumped out of the plane and are still under a canopy */
-  private airBots = new Map<Fighter, { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; chute: THREE.Mesh }>();
 
   // grenades + armor pads
   nadeCount = NADE_START;
@@ -479,6 +476,7 @@ export class Engine {
   hipEl: HTMLElement | null = null;
   killer: Fighter | null = null;
 
+  private frameClock=0;
   private raf = 0;
   private last = 0;
   private ro: ResizeObserver | null = null;
@@ -491,7 +489,7 @@ export class Engine {
     this.skill = SKILL[cfg.difficulty] || SKILL.normal;
     this.mode = asMode(cfg.mode);
     this.weaponLevel = Math.max(1, Math.min(5, Math.round(cfg.weaponLevel ?? 1)));
-    this.weapon = getWeapon(cfg.weapon);
+    this.weapon = getWeapon(this.mode==="gungame"?LADDER[0]:cfg.weapon);
     this.attach = { ...DEFAULT_ATTACH, ...(cfg.attachments || {}) };
     this.thirdPerson = cfg.thirdPerson === true;
     const q = cfg.settings.quality;
@@ -499,12 +497,12 @@ export class Engine {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: q !== "low", powerPreference: "high-performance" });
     const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(q === "low" ? Math.min(dpr, 1) : q === "medium" ? Math.min(dpr, 1.5) : Math.min(dpr, 2));
+    this.renderer.setPixelRatio((getSave().storm.scale||1)*Math.min(dpr,q==="low"?1:isRoyale(this.mode)?1.25:q==="medium"?1.5:2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = def.exposure;
     const vivid = cfg.settings.vivid !== false;
-    this.renderer.shadowMap.enabled = q !== "low";
+    this.renderer.shadowMap.enabled = q !== "low"&&getSave().storm.shadows!==false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const cv = this.renderer.domElement;
     cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;";
@@ -525,8 +523,8 @@ export class Engine {
     this.scene.add(new THREE.HemisphereLight(def.hemi.sky, def.hemi.ground, def.hemi.intensity * (vivid ? 1.12 : 1)));
     this.sunDir = new THREE.Vector3(...def.sun.dir).normalize();
     this.sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity * (vivid ? 1.08 : 1));
-    this.sun.castShadow = q !== "low";
-    const ms = q === "high" ? 2048 : 1024;
+    this.sun.castShadow = this.renderer.shadowMap.enabled;
+    const ms = q==="ultra"?3072:q === "high" ? 2048 : 1024;
     this.sun.shadow.mapSize.set(ms, ms);
     const sc = this.sun.shadow.camera;
     sc.left = -34;
@@ -558,7 +556,7 @@ export class Engine {
 
     // viewmodel
     this.vm = createViewmodel(cfg.skin, this.weapon.id);
-    applyFinish(this.vm.gun, cfg.finish);
+    applyFinish(this.vm.gun, cfg.finish);evolveRifle(this.vm.gun,this.weapon.id,this.weaponLevel);
     this.dressViewmodel();
     this.resetAmmo();
     this.camera.add(this.vm.group);
@@ -571,7 +569,8 @@ export class Engine {
     this.player.team = isTeamMode(this.mode) ? (cfg.team === 1 ? 1 : 0) : -1;
     // the local player owns a body too: it is hidden in first person and only
     // shown while the emote camera orbits around it
-    this.player.char = new Character(cfg.skin, cfg.name, q !== "low", cfg.cos);
+    this.player.char = new Character(cfg.skin, cfg.name, q !== "low",this.weapon.id, cfg.cos);
+    applyFinish(this.player.char.gunPivot.children[0],cfg.finish);
     this.player.char.tag.visible = false;
     this.player.char.root.visible = false;
     this.scene.add(this.player.char.root);
@@ -579,33 +578,20 @@ export class Engine {
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
     // a duel is exactly one rival; every other solo mode fills the lobby
-    const nBots = cfg.net ? 0 : this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
-    let netIndex = 0;
-    const remoteSkins: Fighter[] = [];
+    const nBots = this.mode==="range"?0:this.mode==="tournament"?15:this.mode==="prop"?5:isRoyale(this.mode)?99:this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
     const shuffled = [...skins].sort(() => Math.random() - 0.5);
-    if (cfg.net) {
-      for (const other of cfg.net.others) {
-        const skin = SKINS.find((sk) => sk.id === other.skin) || shuffled[netIndex++ % shuffled.length];
-        const f = new Fighter(other.id, other.name, skin, false);
-        f.remoteId = other.id;
-        f.team = isTeamMode(this.mode) ? (other.team === 1 ? 1 : 0) : -1;
-        f.char = new Character(skin, other.name, q !== "low");
-        f.char.root.visible = false;
-        this.scene.add(f.char.root);
-        this.netPlayers.set(other.id, f);
-        this.fighters.push(f);
-        remoteSkins.push(f);
-      }
-    }
+    if(isRoyale(this.mode))this.crowd=new Crowd(this.scene);
     for (let i = 0; i < nBots; i++) {
       // zombie waves dress the whole bot roster up as the undead
       const skin = isHorde(this.mode) ? getSkin("zombie") : shuffled[i % shuffled.length];
-      const f = new Fighter("bot" + i, names[i % names.length], skin, false);
+      const f = new Fighter("bot" + i, names[i%names.length]+(i>=names.length?"_"+(i+1):""), skin, false);
       // team deathmatch splits everybody evenly: player is blue, bots alternate
       f.team = isTeamMode(this.mode) ? (i % 2 === 0 ? 1 : 0) : -1;
-      f.char = new Character(skin, f.name, q !== "low");
-      f.char.root.visible = false;
-      this.scene.add(f.char.root);
+      if(!this.crowd){
+        f.char = new Character(skin, f.name, q !== "low");
+        f.char.root.visible = false;
+        this.scene.add(f.char.root);
+      }
       f.ai = {
         target: null, scanT: Math.random() * 0.3, goalX: 0, goalZ: 0, goalT: 0, steer: 0, steerT: 0,
         sign: Math.random() < 0.5 ? 1 : -1, strafe: 1, strafeT: 0, cd: 1 + Math.random(), react: 0,
@@ -614,10 +600,33 @@ export class Engine {
       this.fighters.push(f);
     }
     if (isTeamMode(this.mode)) for (const f of this.fighters) this.addTeamRing(f);
+    const size=getSave().storm.size||1;
+    if(this.crowd)this.fighters.forEach((f,i)=>f.squad=Math.floor(i/size));
+    if(this.crowd&&size>1&&getSave().storm.clan)this.fighters.slice(1,size).forEach((a,i)=>a.name=["Shadow","Nika","Ramin"][i]);
     this.setupMode();
     for (const f of this.fighters) this.spawn(f, true);
     this.player.protectUntil = 0;
+    if(this.crowd){
+      this.countdown=1.4;
+      this.player.pos.copy(this.plane);
+      this.player.yaw=Math.atan2(-this.planeVel.x,-this.planeVel.z);
+      this.player.pitch=0;
+      this.fighters.slice(1).forEach((f,i)=>{
+        // Golden-angle spacing gives every pilot a different landing sector.
+        const group=f.squad,ang=group*2.399963+this.built.bounds.x1,rad=Math.sqrt((group+.5)*size/100)*352;
+        const x=Math.cos(ang)*rad+(i%size)*2.1,z=Math.sin(ang)*rad+(i%size)*1.9;
+        const dst=this.snap(x,z);
+        f.landing={x:dst.x,y:dst.y,z:dst.z,delay:Math.max(.4,Math.min(13.8,(dst.x+348)/49.6)),flight:0,start:null};
+        if(!f.squad)f.landing.delay=Infinity;
+        f.pos.copy(this.plane);
+        f.protectUntil=Infinity;
+      });
+    }
 
+    uniform(this.player.char!,getSave().storm.accessory,true);
+    evolve(this.player.char!,getSave().storm.evolution?.[cfg.skin.id]||1);
+    evolveRifle(this.player.char!.gunPivot,this.weapon.id,this.weaponLevel);
+    this.field=new StormField(this);this.after=new AfterField(this);
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(cfg.container);
@@ -656,9 +665,10 @@ export class Engine {
   private computeFreePoints() {
     const b = this.world.bounds;
     const pts: { x: number; y: number; z: number }[] = [];
+    const spacing=isRoyale(this.mode)?5:2;
     for (const r of [0.85, 0.5]) {
-      for (let x = b.x0 + 1.5; x <= b.x1 - 1.5; x += 2) {
-        for (let z = b.z0 + 1.5; z <= b.z1 - 1.5; z += 2) {
+      for (let x = b.x0 + 1.5; x <= b.x1 - 1.5; x += spacing) {
+        for (let z = b.z0 + 1.5; z <= b.z1 - 1.5; z += spacing) {
           const y = this.world.standY(x, z, r, 0.7);
           if (!Number.isNaN(y)) pts.push({ x, y, z });
         }
@@ -670,6 +680,7 @@ export class Engine {
 
   private pickSpawn(who: Fighter): { x: number; y: number; z: number } {
     const pts = this.freePoints;
+    if(isRoyale(this.mode))return pts[Math.floor(Math.random()*pts.length)]||{x:0,y:0,z:0};
     let best = pts[0];
     let bestScore = -Infinity;
     const others = this.fighters.filter((o) => o !== who && o.alive);
@@ -707,7 +718,7 @@ export class Engine {
   /* ---- objective helpers -------------------------------------------- */
 
   /** nearest walkable point to (x,z) */
-  private snap(x: number, z: number) {
+  snap(x: number, z: number) {
     let best = this.freePoints[0] ?? { x, y: 0, z };
     let bd = Infinity;
     for (const p of this.freePoints) {
@@ -784,7 +795,7 @@ export class Engine {
   private setupMode() {
     const b = this.world.bounds;
     const half = Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2;
-    if (this.mode === "br") {
+    if (isRoyale(this.mode)) {
       this.zoneR = half * 0.98;
       const geo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true);
       const mat = new THREE.MeshBasicMaterial({ color: "#38bdf8", transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
@@ -796,60 +807,33 @@ export class Engine {
       this.modeObjs.push(m);
       this.lightBeam("#38bdf8", 4, 1.5);
 
-      // ---- the drop: a cargo plane crosses the island with the ramp open ----
+      // ---- the drop: a plane crosses the island, the player jumps out ----
       const b2 = this.world.bounds;
       const plane = makePlane();
       plane.visible = false;
       this.scene.add(plane);
       this.planeObj = plane;
       this.modeObjs.push(plane);
-      this.plane.set((b2.x0 + b2.x1) / 2 - half * 0.9, 148, (b2.z0 + b2.z1) / 2 - half * 0.35);
-      this.planeVel.set(half * 0.34, 0, half * 0.12);
-      plane.position.copy(this.plane);
+
+      // parachute canopy, shown once the chute opens
+      const chute = canopy();
+      chute.visible = false;
+      chute.traverse((o) => {
+        o.frustumCulled = false;
+      });
+      this.scene.add(chute);
+      this.chuteObj = chute;
+      this.modeObjs.push(chute);
+
+      this.plane.set((b2.x0+b2.x1)*.5-348,122,-76);
+      this.planeVel.set(49.6,0,10.9);
       this.drop = "plane";
       this.dropT = 0;
       this.zonePhase = 0;
-      this.zoneHold = 12;
+      this.zoneHold = 36;
       this.zoneTarget = this.zoneR;
       plane.visible = true;
-    } else if (this.mode === "range") {
-      // shooting gallery: bots are steel dummies standing at known distances
-      const lanes: [number, number][] = [
-        [-9, -14], [0, -20], [9, -14], [-16, -26], [16, -26], [0, -34], [-24, -40], [24, -40],
-      ];
-      this.bots.forEach((f, i) => {
-        const [x, z] = lanes[i % lanes.length];
-        f.ai!.goalX = x;
-        f.ai!.goalZ = z;
-        f.dummy = true;
-        f.yaw = Math.atan2(-(0 - x), -(6 - z));
-        const gy = this.world.standY(x, z, 0.4, 8);
-        f.pos.set(x, (Number.isNaN(gy) ? 0 : gy) + 0.02, z);
-        if (f.char) {
-          f.char.root.visible = true;
-          f.char.root.position.copy(f.pos);
-          f.char.root.rotation.y = f.yaw;
-        }
-      });
-      // a painted firing line so it reads as a range
-      for (const [x, z] of lanes) {
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.85, 1.05, 24),
-          new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.set(x, 0.05, z);
-        this.scene.add(ring);
-        this.modeObjs.push(ring);
-      }
-      const line = new THREE.Mesh(
-        new THREE.BoxGeometry(34, 0.04, 0.18),
-        new THREE.MeshBasicMaterial({ color: "#22d3ee", transparent: true, opacity: 0.5 })
-      );
-      line.position.set(0, 0.05, 4);
-      this.scene.add(line);
-      this.modeObjs.push(line);
-    } else if (this.mode === "zombie") {
+    } else if (this.mode === "zombie"||this.mode==="survival"||this.mode==="cityz") {
       // everybody else is one of the undead: no guns, just claws
       for (const f of this.bots) {
         if (!f.ai) continue;
@@ -1056,13 +1040,17 @@ export class Engine {
     return k;
   }
 
-  private spawn(f: Fighter, initial = false) {
+  spawn(f: Fighter, initial = false) {
     const s = this.pickSpawn(f);
     f.pos.set(s.x, s.y + 0.02, s.z);
     f.vel.set(0, 0, 0);
     f.onGround = false;
     f.health = 100;
-    f.armor = 0;
+    f.armor = this.crowd?(f.isPlayer?45:32):0;
+    f.down=f.revive=f.blind=0;if(f.spent)f.char?.equip("awm");f.spent=false;
+    f.boss=this.mode==="cityz"&&f.id==="bot0"&&this.wave===7||this.mode==="survival"&&f.id==="bot0"&&(this.wave===3||this.wave===5);
+    if(f.boss){f.health=this.wave*130;f.armor=100;this.cb.onPopup("BOSS   /   "+f.health+" HP","warn");}
+    if(f.char)f.char.root.scale.setScalar(f.boss?1.62:1);
     f.alive = true;
     f.yaw = Math.atan2(s.x, s.z) + (Math.random() - 0.5) * 0.8;
     f.pitch = 0;
@@ -1108,12 +1096,14 @@ export class Engine {
     this.pendingYaw += dx * k;
     this.pendingPitch += dy * k;
   }
+  releaseTrigger(){this.fire.held=false;this.fire.pending=false;this.fire.zoomed=false;this.aimHeld=false;this.reloadT=0;this.jumpQueued=0}
   get canAct() {
-    return this.phase === "playing" && this.player.alive && !this.paused;
+    return this.phase === "playing" && this.player.alive && !this.paused && !this.dropBusy && !this.player.down && !this.field?.ride && !this.after?.locked;
   }
   fireDown() {
     if (!this.canAct || this.fire.held) return;
     this.fire.held = true;
+    if((AUTO.has(this.weapon.id)||isMelee(this.weapon.id))&&this.fire.cd<=0)this.shootPlayer(this.scopeT>.6);
     this.fire.t = 0;
     this.fire.zoomed = false;
   }
@@ -1125,6 +1115,7 @@ export class Engine {
     this.fire.zoomed = false;
     this.fire.t = 0;
     if (!this.canAct) return;
+    if((AUTO.has(this.weapon.id)||isMelee(this.weapon.id)))return;
     if (this.fire.cd <= 0) this.shootPlayer(scoped);
     else if (this.fire.cd < 0.3) {
       this.fire.pending = true;
@@ -1183,6 +1174,8 @@ export class Engine {
 
   /** lob a grenade where the camera points */
   throwGrenade() {
+    if(this.mode==="melee"||this.mode==="oneshot"||this.mode==="infection"&&this.player.team===1)return;
+    if(this.mode==="gungame"){this.field.note("در نبرد سلاح‌ها فقط با سلاح مرحله پیش برو","Use your current weapon to advance");return;}
     if (!this.canAct || this.dropBusy || this.nadeCount <= 0 || this.nadeCd > 0) return;
     this.nadeCount -= 1;
     this.nadeCd = 0.85;
@@ -1195,9 +1188,8 @@ export class Engine {
     const vx = fx * 19 + p.vel.x * 0.6;
     const vy = fy * 19 + 3.6;
     const vz = fz * 19 + p.vel.z * 0.6;
-    const k = `${this.cfg.net?.selfId ?? "p"}n${++this.nadeId}`;
+    const k = `pn${++this.nadeId}`;
     this.spawnNade(x, y, z, vx, vy, vz, true, k);
-    this.cfg.net?.send({ t: "nade", f: this.cfg.net.selfId, k, x, y, z, vx, vy, vz });
     sfx.click();
   }
 
@@ -1222,11 +1214,17 @@ export class Engine {
       case "KeyA": case "ArrowLeft": this.keys.l = 1; break;
       case "KeyD": case "ArrowRight": this.keys.r = 1; break;
       case "ShiftLeft": case "ShiftRight": this.keys.shift = true; break;
-      case "Space": this.jump(); break;
+      case "Space": if(this.dropBusy)this.jumpFromPlane();else this.jump();break;
       case "KeyG": this.throwGrenade(); break;
       case "KeyR": this.reload(); break;
       case "KeyV": this.toggleThirdPerson(); break;
-      case "KeyF": this.jumpFromPlane(); break;
+      case "KeyF": if(this.after.prompt())this.after.action();else if(this.dropBusy)this.jumpFromPlane();else this.field.action(isRoyale(this.mode)?"ride":this.mode==="prop"?"prop":"torch");break;
+      case "KeyN":this.field.action("nv");break;
+      case "KeyI":this.field.action("inspect");break;
+      case "KeyT":this.field.action("nade");break;
+      case "KeyZ":this.field.action("left");break;
+      case "KeyX":this.field.action("right");break;
+      case "KeyH":this.field.action("heal");break;
       case "KeyB": this.dance(); break;
       default: return;
     }
@@ -1276,7 +1274,7 @@ export class Engine {
     this.last = now;
     if (dt > 0.05) dt = 0.05;
     if (dt <= 0) return;
-    this.fpsAcc += dt;
+    this.fpsAcc += Math.min(.35,(now-(this.frameClock||now))*.001);this.frameClock=now;
     this.fpsFrames++;
     if (this.fpsAcc >= 0.5) {
       this.fps = Math.round(this.fpsFrames / this.fpsAcc);
@@ -1288,11 +1286,11 @@ export class Engine {
       else if (this.fps > 56 && this.slowRuns > 0) this.slowRuns--;
       if (!this.perfZoomedOut && this.slowRuns >= 4) {
         this.perfZoomedOut = true;
-        this.renderer.setPixelRatio(1);
+        this.renderer.setPixelRatio(this.crowd ? .8 : .95);
       } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 58) {
         this.perfZoomedOut = false;
         const q = this.cfg.settings.quality;
-        this.renderer.setPixelRatio(q === "low" ? 1 : q === "medium" ? 1.5 : 2);
+        this.renderer.setPixelRatio((getSave().storm.scale||1)*Math.min(window.devicePixelRatio||1,q==="low"?1:this.crowd?1.25:q==="medium"?1.5:2));
       }
     }
     if (!this.paused) this.update(dt);
@@ -1302,7 +1300,7 @@ export class Engine {
 
   private update(dt: number) {
     this.time += dt;
-
+    this.after.tick(dt);this.field.begin(dt);
     if (this.phase === "countdown") {
       this.countdown -= dt;
       const n = Math.ceil(this.countdown);
@@ -1313,20 +1311,20 @@ export class Engine {
       }
       if (this.countdown <= 0) {
         this.phase = "playing";
-        this.cb.onCountdown("FIGHT!");
-        if (this.mode === "story") this.cb.onPopup("MISSION 1: CLEAR THE SQUAD", "streak");
+        if(!this.crowd)this.cb.onCountdown("FIGHT!");
+        if (this.mode === "story") this.cb.onPopup(getSave().lang==="fa"?"مأموریت اول • ۶ دشمن را حذف کن":"MISSION 1: CLEAR THE SQUAD", "streak");
         if (this.mode === "bomb") this.cb.onPopup(`PLANT AT SITE ${this.site.label}`, "info");
         if (this.mode === "speed") this.cb.onPopup("RUN THE CHECKPOINTS", "info");
         if (this.mode === "build") this.cb.onPopup("DEFEND THE REACTOR", "info");
         if (this.mode === "deliver") this.cb.onPopup("MOVE THE PACKAGE HOME", "info");
         if (this.mode === "rescue") this.cb.onPopup("REVIVE THREE DOWNED OPERATIVES", "info");
         sfx.beep(true);
-        for (const f of this.fighters) f.protectUntil = this.time + 1.5;
+        for (const f of this.fighters) if(!f.landing)f.protectUntil = this.time + 1.5;
       }
     } else if (this.phase === "playing") {
       this.timeLeft -= dt;
       if (this.timeLeft <= 10 && Math.ceil(this.timeLeft) !== Math.ceil(this.timeLeft + dt)) sfx.tick();
-      this.modeTick(dt);
+      if(!this.after.duel)this.modeTick(dt);
       if (this.timeLeft <= 0) {
         this.timeLeft = 0;
         this.finish();
@@ -1340,13 +1338,13 @@ export class Engine {
       }
     }
 
+    if(this.crowd&&this.phase==="playing")this.flightTime+=dt;
     this.updatePlayer(dt);
-    if (this.netPlayers.size) this.interpolateRemotes();
     this.updateArmorPads(dt);
     this.updateNades(dt);
-    for (const f of this.fighters) if (!f.isPlayer && !f.remoteId) this.updateBot(f, dt);
-    if (this.cfg.net) this.netTick(dt);
+    for (const f of this.fighters) if (!f.isPlayer) this.updateBot(f, dt);
     this.syncCharacters(dt);
+    this.field.view(dt,this.reloadT/this.reloadTotal);this.after.view(dt,this.reloadT/this.reloadTotal);
 
     this.fx.update(dt);
     this.updateBlasts(dt);
@@ -1454,6 +1452,7 @@ export class Engine {
     mesh.add(led);
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
+    mesh.userData.kind=this.field.grenade;
     this.nades.push({ mesh, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), fuse: NADE_FUSE, mine, k });
   }
 
@@ -1494,15 +1493,15 @@ export class Engine {
       if (g.fuse > 0) continue;
       this.scene.remove(g.mesh);
       this.nades.splice(i, 1);
-      if (!g.mine) continue; // the thrower owns the blast
+      if (!g.mine){const owner=this.fighters.find(x=>x.id===g.k);if(owner){this.boomFx(g.pos.x,g.pos.y,g.pos.z);this.blastDamage(owner,g.pos.x,g.pos.y,g.pos.z)}continue}
+      if(g.mesh.userData.kind){this.field.grenadeFx(g.pos,g.mesh.userData.kind);continue;}
       this.boomFx(g.pos.x, g.pos.y, g.pos.z);
-      this.cfg.net?.send({ t: "boom", f: this.cfg.net.selfId, k: g.k, x: g.pos.x, y: g.pos.y, z: g.pos.z });
       this.blastDamage(this.player, g.pos.x, g.pos.y, g.pos.z);
     }
   }
 
-  /** visual + audio part of an explosion, shared by both clients */
-  private boomFx(x: number, y: number, z: number) {
+  /** visual + audio part of an explosion */
+  boomFx(x: number, y: number, z: number) {
     // fireball, sparks, dust, plus a light flash and a ground shockwave
     this.fx.burst(x, y + 0.25, z, ["#fff3b0", "#ffcf5a", "#ff8a1f", "#ff3b1f"], 60, 15, 0.34, 0.95, 0, 1, 0, 1.9, 4);
     this.fx.burst(x, y + 0.15, z, ["#f8fafc", "#cbd5e1", "#94a3b8"], 26, 7.5, 0.26, 1.5, 0, 1, 0, 1.5, 1.4);
@@ -1578,42 +1577,8 @@ export class Engine {
       if (d > NADE_RADIUS) continue;
       if (!this.world.hasLOS(x, y + 0.35, z, f.pos.x, f.pos.y + 1.0, f.pos.z)) continue;
       const dmg = blastDamage(d, NADE_RADIUS);
-      if (f.remoteId && this.cfg.net) {
-        this.cfg.net.send({ t: "hit", f: this.cfg.net.selfId, to: f.remoteId, dmg, head: 0, g: 1 });
-      } else {
-        this.damage(f, attacker, dmg, false, true);
-      }
+      this.damage(f,attacker,dmg,false,true);
     }
-  }
-
-  /** render remote players ~110 ms in the past, lerping between samples */
-  private interpolateRemotes() {
-    const now = performance.now();
-    const delay = 110;
-    const target = now - delay;
-    this.netPlayers.forEach((f, id) => {
-      const trail = this.remoteTrail.get(id);
-      if (!trail || trail.length < 2) return;
-      while (trail.length > 2 && now - trail[0].t > 2000) trail.shift();
-      let a = trail[0];
-      let b = trail[trail.length - 1];
-      for (let i = 0; i < trail.length - 1; i++) {
-        if (trail[i].t <= target && trail[i + 1].t >= target) {
-          a = trail[i];
-          b = trail[i + 1];
-          break;
-        }
-      }
-      const span = b.t - a.t;
-      const k = span > 1 ? clamp((target - a.t) / span, 0, 1) : 1;
-      f.pos.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
-      // shortest way round for the yaw
-      let dy = b.yaw - a.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      f.yaw = a.yaw + dy * k;
-      f.pitch = a.pitch + (b.pitch - a.pitch) * k;
-    });
   }
 
   private updateSun() {
@@ -1641,7 +1606,9 @@ export class Engine {
         this.fire.zoomed = false;
       } else {
         this.fire.t += dt;
-        if (this.fire.t >= ZOOM_DELAY) this.fire.zoomed = true;
+        if((AUTO.has(this.weapon.id)||isMelee(this.weapon.id))){
+          if(this.fire.cd<=0&&this.reloadT<=0)this.shootPlayer(this.scopeT>.6);
+        } else if (this.fire.t >= ZOOM_DELAY) this.fire.zoomed = true;
       }
     }
     this.fire.cd = Math.max(0, this.fire.cd - dt);
@@ -1657,7 +1624,7 @@ export class Engine {
       this.fire.pending = false;
       if (this.canAct) this.shootPlayer(this.fire.pendingScoped);
     }
-    const wantScope = this.canAct && (this.aimHeld || this.fire.zoomed);
+    const wantScope = this.canAct && !isMelee(this.weapon.id) && !this.field.prop && (this.aimHeld || this.fire.zoomed);
     if (wantScope && !this.scopedPrev) sfx.scopeIn();
     else if (!wantScope && this.scopedPrev) sfx.scopeOut();
     this.scopedPrev = wantScope;
@@ -1668,12 +1635,6 @@ export class Engine {
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
-    }
-
-    // the viewmodel is holstered while the hands are on the bomb
-    if (this.vm.gun) {
-      const busy = this.mode === "bomb" && this.player.alive && (this.plantT > 0.05 || (this.bombPlanted && this.defuseT > 0.05));
-      this.vm.gun.visible = !busy;
     }
 
     // --- look ---
@@ -1690,11 +1651,32 @@ export class Engine {
     }
     this.swayX += (clamp(-dyaw * k * 1.2, -0.05, 0.05) - this.swayX) * Math.min(1, dt * 10);
     this.swayY += (clamp(dpit * k * 1.2, -0.04, 0.04) - this.swayY) * Math.min(1, dt * 10);
-    if (st.aimAssist) this.updateAssist(dt);
+    if(this.field.ride){this.field.drive(dt);return;}
+    if (st.aimAssist&&!this.dropBusy) this.updateAssist(dt);
 
     // --- movement ---
     const moving = { speed: 0, run: false };
-    if (this.dropBusy) this.dropTick(dt);
+    if (this.dropBusy) {
+      this.dropTick(dt);
+      if(this.dropBusy){
+        this.vm.group.visible=false;
+        if(this.hipEl)this.hipEl.style.opacity="0";
+        if(this.scopeEl)this.scopeEl.style.visibility="hidden";
+        if(this.drop==="plane"){
+          const yaw=p.yaw+.36+.19*Math.sin(this.time*.38);
+          cam.position.set(this.plane.x+Math.sin(yaw)*18,this.plane.y+12.4+Math.sin(this.time*.76)*.55,this.plane.z+Math.cos(yaw)*18);
+          cam.lookAt(this.plane.x,this.plane.y-3+Math.min(5,p.pitch*9),this.plane.z);
+        }else{
+          const chute=this.drop==="chute",dist=chute?10.8:6.5;
+          const elevation=clamp((chute?.32:.64)-p.pitch*.5,.1,1.21);
+          const back=dist*Math.cos(elevation);
+          cam.position.set(p.pos.x+Math.sin(p.yaw)*back,p.pos.y+2.2+dist*Math.sin(elevation),p.pos.z+Math.cos(p.yaw)*back);
+          cam.lookAt(p.pos.x,p.pos.y+(chute?1.98:-.3),p.pos.z);
+          this.world.move(p,dt);this.clampBounds(p);
+        }
+        return;
+      }
+    }
     if (p.alive && this.phase === "playing" && !this.dropBusy) {
       let mx = clamp(this.joy.x + this.keys.r - this.keys.l, -1, 1);
       let my = clamp(this.joy.y + this.keys.f - this.keys.b, -1, 1);
@@ -1713,6 +1695,9 @@ export class Engine {
       if (this.slideT > 0) speed *= 0.9;
       // carrying the package slows you down: the delivery run needs an escort
       if (this.carrying) speed *= 0.84;
+      if(this.field.swim)speed*=.55;
+      if(isMelee(this.weapon.id))speed*=1.14;
+      if(p.down||this.after.locked){speed=0;p.vel.x=p.vel.z=0;this.jumpQueued=0}
     if (this.slideT > 0 && Math.hypot(p.vel.x, p.vel.z) < 0.6) this.slideT = 0;
       const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
       const wx = (-sy * my + cy * mx) * (mag === 0 ? 0 : 1) * (mag === 0 ? 0 : 1 / Math.max(mag, 0.0001));
@@ -1729,7 +1714,7 @@ export class Engine {
       // jump
       this.jumpQueued = Math.max(0, this.jumpQueued - dt);
       this.coyote = p.onGround ? 0.1 : Math.max(0, this.coyote - dt);
-      if (this.jumpQueued > 0 && this.coyote > 0 && !this.prone) {
+      if (this.jumpQueued > 0 && this.coyote > 0 && !this.prone&&!p.down) {
         p.vel.y = 8.7;
         p.onGround = false;
         this.coyote = 0;
@@ -1745,7 +1730,8 @@ export class Engine {
     }
     const wasGround = p.onGround;
     const fallV = p.vel.y;
-    this.world.move(p, dt);
+    if(!this.after.riding)this.world.move(p, dt);
+    if(this.field.swim&&p.pos.y<.15){p.pos.y=.085+.04*Math.sin(this.time*5);p.vel.y=0;p.onGround=true;}
     if (!wasGround && p.onGround && fallV < -6) sfx.land();
     this.clampBounds(p);
     if (p.pos.y < -20) this.spawn(p);
@@ -1813,11 +1799,11 @@ export class Engine {
       const dist = 3.35;
       const side = 0.6;
       const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
-      const fx = -Math.sin(p.yaw) * cp, fy = sp, fz = -Math.cos(p.yaw) * cp;
-      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-      const cx = p.pos.x - fx * dist + rx * side;
-      const cz = p.pos.z - fz * dist + rz * side;
-      let cy = eyeY + 0.3 - fy * dist;
+      const fwx = -Math.sin(p.yaw) * cp, fwy = sp, fwz = -Math.cos(p.yaw) * cp;
+      const rgx = Math.cos(p.yaw), rgz = -Math.sin(p.yaw);
+      const cx = p.pos.x - fwx * dist + rgx * side;
+      const cz = p.pos.z - fwz * dist + rgz * side;
+      let cy = eyeY + 0.3 - fwy * dist;
       const gy = this.world.standY(cx, cz, 0.3, cy + 0.7);
       if (!Number.isNaN(gy) && cy < gy + 0.35) cy = gy + 0.35;
       cam.position.set(cx, cy, cz);
@@ -1826,7 +1812,7 @@ export class Engine {
       cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
       cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
     }
-    if (this.shake > 0.001) {
+    if (this.shake > 0.001&&getSave().storm.shake!==false) {
       const k = this.shake * this.shake;
       cam.position.x += (Math.random() - 0.5) * k * 0.9;
       cam.position.y += (Math.random() - 0.5) * k * 0.9;
@@ -1838,12 +1824,13 @@ export class Engine {
     const vm = this.vm;
     vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0 && !(this.thirdPerson && this.scopeT < 0.35);
     vm.group.position.set(this.swayX + bobX * 1.5, this.swayY + bobY * 1.2 - ease * 0.14, 0);
-    // magazine work: the rifle dips out of frame and comes back
-    const rk = this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0;
-    const dip = this.reloadT > 0 ? Math.sin(Math.min(1, rk) * Math.PI) : 0;
-    vm.gun.position.set(0.17 - dip * 0.085, -0.19 - dip * 0.3, -0.3 + dip * 0.07 + this.vmRecoil * 0.09);
-    vm.gun.rotation.x = this.vmRecoil * 0.1 - dip * 0.5;
-    vm.gun.rotation.z = dip * 0.42;
+    // a reload is animated: the rifle dips, rolls and comes back up
+    const rl = this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0;
+    const dip = this.reloadT > 0 ? Math.sin(Math.min(1, Math.max(0, rl)) * Math.PI) : 0;
+    vm.gun.position.z = -0.3 + this.vmRecoil * 0.09 + dip * 0.16;
+    vm.gun.position.y = -dip * 0.22;
+    vm.gun.rotation.x = this.vmRecoil * 0.1 + dip * 0.55;
+    vm.gun.rotation.z = dip * 0.4;
     if (this.vmFlashT > 0) {
       this.vmFlashT -= dt;
       if (this.vmFlashT <= 0) vm.flash.visible = false;
@@ -1861,51 +1848,24 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* per-mode rules                                                   */
   /* ---------------------------------------------------------------- */
-  /** ring under the player: fills up while the bomb is being planted or cut */
-  private updateWorkRing() {
-    const p = this.player;
-    const plant = !this.bombPlanted ? this.plantT / 3 : 0;
-    const cut = this.bombPlanted ? this.defuseT / 2.6 : 0;
-    const prog = Math.max(plant, cut);
-    const active = p.alive && prog > 0.02 && this.phase === "playing";
-    if (!this.workRing) {
-      const m = new THREE.Mesh(
-        new THREE.RingGeometry(0.55, 0.92, 40),
-        new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
-      );
-      m.rotation.x = -Math.PI / 2;
-      this.workRing = m;
-      this.scene.add(m);
-      this.modeObjs.push(m);
-    }
-    const r = this.workRing;
-    r.visible = active;
-    if (!active) return;
-    const col = cut > 0 ? "#22c55e" : "#f59e0b";
-    r.position.set(this.site.x, p.pos.y + 0.07, this.site.z);
-    (r.material as THREE.MeshBasicMaterial).color.set(col);
-    (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.55 * prog;
-    r.scale.setScalar(1.5 - 0.55 * Math.min(1, prog));
-    r.rotation.z = this.time * (cut > 0 ? -1.4 : 1.9);
-  }
-
   private modeTick(dt: number) {
     const p = this.player;
-    if (this.mode === "br") {
+    if (isRoyale(this.mode)) {
       // four circles: hold, close, hold, close … the damage climbs with every ring
       const b = this.world.bounds;
       const half = Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2;
-      const steps = [0.72, 0.48, 0.27, 0.12];
+      const steps = [0.72, 0.45, 0.21, 0.055];
+      if(this.timeLeft<24)this.zoneTarget=0;
       this.lootTick(dt);
       this.zoneHold -= dt;
       if (this.zoneHold <= 0 && this.zonePhase < steps.length) {
         this.zonePhase += 1;
         this.zoneTarget = Math.max(9, half * steps[Math.min(this.zonePhase - 1, steps.length - 1)]);
-        this.zoneHold = this.zonePhase >= steps.length ? 1e9 : 26;
-        this.cb.onPopup(`ZONE ${Math.min(this.zonePhase, 4)} CLOSING`, "warn");
+        this.zoneHold = this.zonePhase>=steps.length?1e9:46;
+        this.cb.onPopup(getSave().lang==="fa"?"حلقهٔ "+this.zonePhase+" در حال جمع شدن است":"ZONE "+this.zonePhase+" CLOSING", "warn");
         sfx.tick();
       }
-      if (this.zoneR > this.zoneTarget) this.zoneR = Math.max(this.zoneTarget, this.zoneR - half * 0.012 * dt * 4);
+      if (this.zoneR > this.zoneTarget) this.zoneR = Math.max(this.zoneTarget, this.zoneR - (this.timeLeft<24?1.84:4.72)*dt);
       if (this.zoneMesh) {
         this.zoneMesh.scale.set(this.zoneR, 26, this.zoneR);
         const mat = this.zoneMesh.material as THREE.MeshBasicMaterial;
@@ -1914,15 +1874,14 @@ export class Engine {
       this.zoneT -= dt;
       if (this.zoneT <= 0) {
         this.zoneT = 0.5;
-        if (p.alive && this.drop === "ground" && Math.hypot(p.pos.x, p.pos.z) > this.zoneR) {
-          this.damage(p, p, 3 + this.zonePhase * 3, false, true);
-          if (this.zoneT <= 0.5) this.cb.onPopup("OUTSIDE THE ZONE!", "warn");
+        for(const f of this.fighters){
+          if(!f.alive||f.landing||(f.isPlayer&&this.dropBusy))continue;
+          if(Math.hypot(f.pos.x,f.pos.z)<=this.zoneR&&this.zoneR>0)continue;
+          this.damage(f,f,2+this.zonePhase*2,false,true);
+          if(f.isPlayer&&this.time>this.warningAt){this.warningAt=this.time+3;this.cb.onPopup(this.cfg.settings && document.documentElement.lang==="fa"?"به حلقهٔ امن برگرد":"RETURN TO THE RING","warn");}
         }
       }
-      if (p.alive && this.bots.every((f) => !f.alive)) this.finish();
-    } else if (this.mode === "range") {
-      const clip = this.ensureAmmo(this.weapon.id);
-      if (clip.reserve < 30) clip.reserve = 30;
+      if (this.mode!=="lastsignal"&&p.alive && this.bots.every((f) => !f.alive||f.squad===0)) this.finish();
     } else if (this.mode === "point") {
       this.zoneT += dt;
       let mine = 0;
@@ -1949,7 +1908,6 @@ export class Engine {
     } else if (this.mode === "bounty") {
       if (!this.bounty || !this.bounty.alive) this.pickBounty();
     } else if (this.mode === "bomb") {
-      this.updateWorkRing();
       if (!this.bombPlanted) {
         const inside = p.alive && Math.hypot(p.pos.x - this.site.x, p.pos.z - this.site.z) < this.site.r;
         this.plantT = clamp(this.plantT + (inside ? dt : -dt * 1.6), 0, 3);
@@ -1957,6 +1915,7 @@ export class Engine {
           this.bombBeepAt = this.time;
           sfx.bombPlant();
         }
+        this.updateWorkRing();
         if (this.plantT >= 3) {
           this.bombPlanted = true;
           this.bombFuse = 45;
@@ -1965,45 +1924,15 @@ export class Engine {
           this.cb.onCountdown("GET BACK!");
           sfx.bombPlant();
           this.shake = 0.25;
-          if (!this.bombMesh) {
-            const bomb = new THREE.Group();
-            const case_ = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.5), new THREE.MeshStandardMaterial({ color: "#1f2937", metalness: 0.6, roughness: 0.4 }));
-            bomb.add(case_);
-            const tape = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.52), new THREE.MeshStandardMaterial({ color: "#f59e0b", metalness: 0.3, roughness: 0.5, emissive: "#b45309", emissiveIntensity: 0.4 }));
-            tape.position.y = 0.1;
-            bomb.add(tape);
-            const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: "#ef4444" }));
-            led.name = "bombLed";
-            led.position.set(0, 0.26, 0.12);
-            bomb.add(led);
-            const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#94a3b8", metalness: 0.9, roughness: 0.2 }));
-            antenna.position.set(0.22, 0.4, 0);
-            bomb.add(antenna);
-            const glow = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.55, 0.55, 6, 12, 1, true),
-              new THREE.MeshBasicMaterial({ color: "#ef4444", transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
-            );
-            glow.position.y = 3;
-            bomb.add(glow);
-            bomb.position.set(this.site.x, 0.25, this.site.z);
-            bomb.traverse((o) => {
-              o.frustumCulled = false;
-            });
-            this.scene.add(bomb);
-            this.bombMesh = bomb;
-          }
         }
       } else {
         this.bombFuse = Math.max(0, this.bombFuse - dt);
-        if (this.bombPlanted && this.bombMesh) {
-          const led = this.bombMesh.getObjectByName("bombLed");
-          const urgency = 1 - clamp(this.bombFuse / 45, 0, 1);
-          if (led) led.visible = Math.sin(this.time * (6 + urgency * 26)) > 0;
-          const period = this.bombFuse > 15 ? 1 : this.bombFuse > 6 ? 0.5 : 0.22;
-          if (this.time - (this.bombBeepAt || 0) > period) {
-            this.bombBeepAt = this.time;
-            sfx.bombBeep(urgency);
-          }
+        this.updateWorkRing();
+        // the fuse speeds up: 1 s → 0.5 s → 0.22 s between beeps
+        const urgency = this.bombFuse < 10 ? 2 : this.bombFuse < 25 ? 1 : 0;
+        if (this.time - (this.bombBeepAt || 0) > [1, 0.5, 0.22][urgency]) {
+          this.bombBeepAt = this.time;
+          sfx.bombBeep(urgency);
         }
         const near = this.bots.filter((f) => f.alive && f.team === 1 && Math.hypot(f.pos.x - this.site.x, f.pos.z - this.site.z) < 3.4).length;
         if (near > 0) {
@@ -2017,9 +1946,9 @@ export class Engine {
         } else this.defuseT = Math.max(0, this.defuseT - dt);
         if (this.bombFuse <= 0) {
           this.objDone = true;
-          this.boomFx(this.site.x, 0.6, this.site.z);
+          sfx.boom();
           this.shake = 1;
-          if (this.bombMesh) this.bombMesh.visible = false;
+          this.fx.burst(this.site.x, p.pos.y + 1.2, this.site.z, ["#fde68a", "#fb923c", "#ef4444", "#ffffff"], 40, 14, 0.4, 1.4, 0, 0.6, 0, 1);
           this.cb.onPopup("TARGET DOWN!", "streak");
           this.finish();
           return;
@@ -2027,10 +1956,10 @@ export class Engine {
       }
     } else if (this.mode === "rescue") {
       const d = Math.hypot(p.pos.x - this.rescueSpot.x, p.pos.z - this.rescueSpot.z);
-      if (p.alive && d < 2.6) {
+      if (p.alive && d < 2.6 && this.after.rescuing) {
         this.rescueT += dt;
         if (this.rescueT >= 1.8) {
-          this.rescued += 1;
+          this.rescued += 1;this.after.release();
           sfx.coin();
           this.cb.onPopup(`${this.rescued}/3 RESCUED`, "coin");
           if (this.rescued >= 3) {
@@ -2138,21 +2067,22 @@ export class Engine {
           this.storyStep = 1;
           this.storyT = 0;
           const c = this.farPoint(20);
-          this.storyGoal = { x: c.x, z: c.z };
+          this.storyGoal = { x: c.x, z: c.z };this.field.extract(c.x,c.z);
           this.ring(c.x, c.z, 4, "#60a5fa");
           this.beacon(c.x, c.z, 1.2, 14, "#60a5fa");
-          this.cb.onPopup("MISSION 2: EXTRACTION POINT", "streak");
+          this.cb.onPopup(getSave().lang==="fa"?"مأموریت دوم • به ستون آبی برس":"MISSION 2: EXTRACTION POINT", "streak");
         }
       } else if (this.storyStep === 1) {
         if (p.alive && Math.hypot(p.pos.x - this.storyGoal.x, p.pos.z - this.storyGoal.z) < 4) {
           this.storyStep = 2;
           this.storyT = 0;
-          this.cb.onPopup("MISSION 3: HOLD OUT 40s", "streak");
+          this.cb.onPopup(getSave().lang==="fa"?"مأموریت سوم • تا رسیدن بالگرد مقاومت کن":"MISSION 3: HOLD OUT 40s", "streak");
         }
       } else if (this.storyStep === 2) {
+        this.field.arrive(this.storyT,dt);
         if (this.storyT >= 40) {
           this.objDone = true;
-          this.cb.onPopup("EXTRACTION COMPLETE", "streak");
+          this.cb.onPopup(getSave().lang==="fa"?"عملیات نجات کامل شد":"EXTRACTION COMPLETE", "streak");
           this.finish();
           return;
         }
@@ -2181,7 +2111,7 @@ export class Engine {
     const ex = p.pos.x, ey = p.pos.y + EYE, ez = p.pos.z;
     let best = 1;
     for (const o of this.fighters) {
-      if (o === p || !o.alive) continue;
+      if (o === p || !o.alive||this.field.ally(o,p)||o.down) continue;
       const dx = o.pos.x - ex, dy = o.pos.y + 1.0 - ey, dz = o.pos.z - ez;
       const d = Math.hypot(dx, dy, dz);
       if (d > 90 || d < 1) continue;
@@ -2205,11 +2135,11 @@ export class Engine {
     let head = false;
     const box = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
     for (const f of this.fighters) {
-      if (f === shooter || !f.alive) continue;
+      if (f === shooter || !f.alive||f.landing||!!f.down||this.after.duel&&f!==this.player&&f!==this.after.duel||this.field.ally(f,shooter)||this.mode==="prop"&&!f.isPlayer&&!shooter.isPlayer) continue;
       const x = f.pos.x, y = f.pos.y, z = f.pos.z;
       // head
       box.minX = x - 0.3; box.maxX = x + 0.3; box.minZ = z - 0.3; box.maxZ = z + 0.3;
-      box.minY = y + 1.42; box.maxY = y + 1.95;
+      box.minY = y + (f.boss?2.29:1.42); box.maxY = y + (f.boss?3.16:1.95);
       const th = rayAABB(ox, oy, oz, dx, dy, dz, box, bestT);
       if (th >= 0 && th < bestT) {
         bestT = th;
@@ -2218,7 +2148,7 @@ export class Engine {
       }
       // body
       box.minX = x - 0.36; box.maxX = x + 0.36; box.minZ = z - 0.36; box.maxZ = z + 0.36;
-      box.minY = y; box.maxY = y + 1.45;
+      box.minY = y; box.maxY = y + (f.boss?2.33:1.45);
       const tb = rayAABB(ox, oy, oz, dx, dy, dz, box, bestT);
       if (tb >= 0 && tb < bestT) {
         bestT = tb;
@@ -2226,6 +2156,7 @@ export class Engine {
         head = false;
       }
     }
+    if(wall&&!target&&this.crowd)this.after.impact(ox+dx*bestT,oy+dy*bestT,oz+dz*bestT);
     return {
       t: bestT,
       target,
@@ -2236,16 +2167,29 @@ export class Engine {
 
   private shootPlayer(scoped: boolean) {
     const p = this.player;
-    if (this.dropBusy) return;
+    if (!this.canAct) return;
     const w = this.weapon;
     if (this.reloadT > 0) return;
+    this.field.inspect=0;this.field.exposed=this.field.time+2.1;
+    if(isMelee(w.id)){
+     this.field.slash=.36;this.fire.cd=w.cooldown*(1-.05*(this.weaponLevel-1));this.shake=.15;sfx.click();
+     let target:Fighter|null=null,d=REACH[w.id];
+     for(const o of this.fighters){
+      if(!o.alive||o===p||this.after.duel&&o!==this.after.duel||this.field.ally(p,o)||o.landing||o.down)continue;
+      const dx=o.pos.x-p.pos.x,dz=o.pos.z-p.pos.z,r=p.pos.distanceTo(o.pos);
+      if(r>=d||(-dx*Math.sin(p.yaw)-dz*Math.cos(p.yaw))<.53*r||!this.world.hasLOS(p.pos.x,p.pos.y+1,p.pos.z,o.pos.x,o.pos.y+1,o.pos.z))continue;
+      d=r;target=o;
+     }
+     if(target){this.impactBody(target,target.pos.x,target.pos.y+1,target.pos.z);this.damage(target,p,Math.round((w.damage||108)*(1+.08*(this.weaponLevel-1))),false);}
+     return;
+    }
     const clip = this.ensureAmmo(w.id);
     if (clip.mag <= 0) {
       sfx.click();
       this.reload();
       return;
     }
-    clip.mag -= 1;
+    clip.mag -= 1;this.field.shots++;this.shake=Math.max(this.shake,.12+.08*w.recoil);
     // a shotgun fires a cone of pellets, a pistol or a sniper fires one bullet
     const pellets = Math.max(1, w.pellets ?? 1);
     // upgrades: +8 % damage and -5 % cycle time per tier
@@ -2255,10 +2199,11 @@ export class Engine {
     const bodyDmg = Math.round((w.damage ?? SHOT_DAMAGE) * power);
     const headDmg = Math.round((w.headDamage ?? ((w.damage ?? SHOT_DAMAGE) >= SHOT_DAMAGE ? HEAD_DAMAGE : (w.damage ?? 100) * 2)) * power);
     // upgraded rifles light up: the tracer takes the weapon accent colour
-    const tracer = lv >= 3 ? w.accent : "#fff1b8";
+    const tracer = lv >= 3||w.rarity==="Mythic"||w.rarity==="Legendary" ? w.accent : "#fff1b8";
     // a multi-pellet gun always sprays, a rifle is pinpoint while scoped
     let cone = pellets > 1 ? (w.spread ?? 0.06) : scoped ? 0 : (w.spread ?? 0.022);
     // lying down (or a "steady" character) tightens the cone
+    if(getSave().storm.barrel)cone*=.78;
     if (this.prone) cone *= 0.55;
     if (this.cfg.skin.ability === "steady") cone *= 0.8;
     const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
@@ -2272,8 +2217,10 @@ export class Engine {
     this.vm.flash.visible = true;
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
-    this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil * getScope(this.attach.scope).steady;
-    sfx.shot(0, 0, true, w.id === "heavy" || w.id === "titan" ? 1 : w.id === "breacher" ? 0.6 : 0);
+    this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil * (getSave().storm.grip?.76:1)*getScope(this.attach.scope).steady;
+    sfx.shot(0, 0, true);
+    const timbre=MARKSMEN.indexOf(w.id);
+    if(timbre>=0){sfx.tone(88+timbre*9,33+timbre,.29+timbre*.013,timbre%2?"triangle":"sine",.47);sfx.tone(1200+timbre*73,360+timbre*7,.045,"square",.052,w.cooldown*.58)}
     if (clip.mag === 0 && clip.reserve > 0) this.reload();
 
     for (let i = 0; i < pellets; i++) {
@@ -2286,14 +2233,12 @@ export class Engine {
         dx /= l; dy /= l; dz /= l;
       }
       const res = this.hitscan(p, ox, oy, oz, dx, dy, dz);
+      if(this.mode==="range"&&!i)this.field.target(ox,oy,oz,dx,dy,dz,res.t);
       const ex = ox + dx * res.t, ey = oy + dy * res.t, ez = oz + dz * res.t;
       if (pellets === 1) {
         if (this.scopeT > 0.35) this.fx.tracer(ox + dx * 1.2, oy + dy * 1.2 - 0.12, oz + dz * 1.2, ex, ey, ez, tracer, 0.05, 0.16);
         else this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, lv >= 3 ? 0.045 : 0.035, 0.14);
-        this.sendShot(ox + dx * 0.6, oy + dy * 0.6 - 0.1, oz + dz * 0.6, ex, ey, ez);
       } else if (i === 0) {
-        // one network tracer for the whole blast, thin tracers for the rest
-        this.sendShot(ox + bx * 0.6, oy + by * 0.6 - 0.1, oz + bz * 0.6, ex, ey, ez);
         this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, 0.03, 0.1);
       } else if (i < 4) {
         this.fx.tracer(mv.x, mv.y, mv.z, ex, ey, ez, tracer, 0.022, 0.09);
@@ -2302,9 +2247,6 @@ export class Engine {
         if (i < 2) this.impactBody(res.target, ex, ey, ez);
         const dmg = res.head ? headDmg : bodyDmg;
         this.damage(res.target, p, dmg, res.head);
-        if (res.target.remoteId && this.cfg.net) {
-          this.cfg.net.send({ t: "hit", f: this.cfg.net.selfId, to: res.target.remoteId, dmg, head: res.head ? 1 : 0 });
-        }
       } else if (res.wall && i < 2) {
         this.impactWall(ex, ey, ez, res.wall.nx, res.wall.ny, res.wall.nz);
       }
@@ -2319,19 +2261,25 @@ export class Engine {
     this.fx.burst(x, y, z, [s.shirt, s.skin, shade(s.shirt, -0.2), "#ff4a4a"], 7, 4, 0.1, 0.6, 0, 0.5, 0, 1);
   }
 
-  private damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean, pierce = false) {
-    if (!victim.alive || this.phase === "ended") return;
+  damage(victim: Fighter, attacker: Fighter, dmg: number, head: boolean, pierce = false) {
+    if (!victim.alive || victim.down || this.field.ally(victim,attacker)|| this.phase === "ended") return;
     // nobody shoots you out of the sky: the drop is a free ride
-    if (victim.isPlayer && this.dropBusy) return;
+    if (this.after.duel&&victim!==this.after.duel&&victim!==this.player)return;
+    if (victim.landing||(victim.isPlayer && this.dropBusy)) return;
     if (this.time < victim.protectUntil) return;
     // team deathmatch: no friendly fire (your own grenade still hurts you)
     if (isTeamMode(this.mode) && victim !== attacker && victim.team >= 0 && victim.team === attacker.team) return;
     // armor eats body damage; a headshot or a grenade goes straight through
+    if(this.crowd&&attacker!==victim&&!attacker.isPlayer)dmg=Math.ceil(dmg*.78);
+    if(victim.isPlayer&&this.field.ride&&victim!==attacker){
+      const k=this.field.ride.kind;
+      if(k==="tank"||k==="armored")dmg=Math.max(1,Math.round(dmg*(k==="tank"?.24:.51)));
+    }
     const soak = soakArmor(victim.armor, dmg, head, pierce);
     victim.armor = soak.armor;
     dmg = soak.dmg;
     if (soak.hit) {
-      this.fx.burst(victim.pos.x, victim.pos.y + 1.05, victim.pos.z, ["#7dd3fc", "#bae6fd", "#ffffff"], 10, 3.4, 0.09, 0.45, 0, 0.4, 0, 1);
+      if(!this.crowd||victim.pos.distanceToSquared(this.player.pos)<2304)this.fx.burst(victim.pos.x, victim.pos.y + 1.05, victim.pos.z, ["#7dd3fc", "#bae6fd", "#ffffff"], 10, 3.4, 0.09, 0.45, 0, 0.4, 0, 1);
       if (victim.isPlayer) sfx.clank();
     }
     if (dmg <= 0) {
@@ -2342,14 +2290,8 @@ export class Engine {
       return;
     }
     victim.health -= dmg;
+    if(victim.health<=0&&this.field.knock(victim,attacker))return;
     victim.lastHurt = this.time;
-    if (this.mode === "range" && victim.dummy && attacker.isPlayer) {
-      this.rangeHits += 1;
-      this.rangeBest = Math.max(this.rangeBest, dmg);
-      this.cb.onPopup(`${dmg}${head ? " · HEAD" : ""}`, head ? "streak" : "info");
-      sfx.targetHit(head ? 2 : 1);
-      this.fx.burst(victim.pos.x, victim.pos.y + 1.1, victim.pos.z, ["#fef08a", "#fbbf24", "#ffffff"], 10, 5, 0.13, 0.5, 0, 0.3, 0, 1);
-    }
     if (victim.isPlayer) {
       sfx.hurt();
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
@@ -2361,35 +2303,45 @@ export class Engine {
       this.cb.onHitMarker(head, victim.health <= 0);
     }
     if (victim.health <= 0) this.kill(victim, attacker, head);
-    else if (victim.ai && !victim.isPlayer) {
+    else if (victim.ai && !victim.isPlayer&&attacker!==victim) {
       victim.ai.target = attacker;
       victim.ai.react = Math.min(victim.ai.react, 0.3);
     }
   }
 
-  private kill(victim: Fighter, killer: Fighter, head: boolean) {
+  kill(victim: Fighter, killer: Fighter, head: boolean) {
+    if(!victim.alive||this.phase==="ended")return;
+    if(this.after.secondChance(victim,killer))return;
+    if(this.crowd)victim.place=this.fighters.filter(f=>f.alive).length;
+    if(victim.car){victim.car.driver=null;victim.car=null;}
+    if(victim.isPlayer){this.field.record(killer);if(this.field.ride)this.field.mount();}
     victim.alive = false;
     victim.health = 0;
     victim.deaths++;
     const lostStreak = victim.streak;
     victim.streak = 0;
     victim.respawnAt = this.time + 3 + Math.random() * 1.5;
-    killer.kills++;
-    killer.streak++;
-    if (killer.isPlayer) this.giveAmmo(2);
+    if(killer!==victim){killer.kills++;killer.streak++;}
+    if(killer.isPlayer&&victim!==killer&&this.mode==="oneshot")this.ensureAmmo(this.cfg.weapon||"awm").mag=1;
+    if(killer.ai&&this.mode==="oneshot"){killer.spent=false;killer.char?.equip("awm")}
+    if (killer.isPlayer&&victim!==killer) this.giveAmmo(2);
     if (head) killer.headshots++;
     const s = victim.skin;
-    this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [s.skin, s.shirt, s.pants, s.hair, s.accent], 30, 7, 0.16, 1.4, 0, 1, 0, 1.2);
+    if(!this.crowd||victim.pos.distanceToSquared(this.player.pos)<2304)this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [s.skin, s.shirt, s.pants, s.hair, s.accent], 30, 7, 0.16, 1.4, 0, 1, 0, 1.2);
     // fully upgraded rifle: a coloured shockwave on every kill
-    if (this.weaponLevel >= 5 && killer.isPlayer) {
+    if ((this.weaponLevel >= 5||this.weapon.rarity==="Mythic"||this.weapon.rarity==="Legendary") && killer.isPlayer) {
       const col = this.weapon.accent;
-      this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [col, "#ffffff", col], 26, 11, 0.2, 1.1, 0, 1, 0, 0.8);
+      if(!this.crowd||victim.pos.distanceToSquared(this.player.pos)<2304)this.fx.burst(victim.pos.x, victim.pos.y + 1.0, victim.pos.z, [col, "#ffffff", col], 26, 11, 0.2, 1.1, 0, 1, 0, 0.8);
       this.fx.burst(victim.pos.x, victim.pos.y + 0.2, victim.pos.z, [col, col, "#ffe27a"], 18, 6, 0.12, 1.6, 0, 1, 0, 0.6);
     }
-    this.cb.onFeed({
+    if(!this.crowd||killer.isPlayer||victim.isPlayer||killer.pos.distanceToSquared(this.player.pos)<3600)this.cb.onFeed({
       id: this.feedId++, killer: killer.name, victim: victim.name, killerSkin: killer.skin.id, victimSkin: victim.skin.id,
       head, mine: killer.isPlayer, died: victim.isPlayer,
     });
+    if(this.mode==="gungame"&&victim!==killer&&killer.kills<LADDER.length){
+     if(killer.isPlayer){this.setWeapon(LADDER[killer.kills]);this.cb.onPopup(this.weapon.name+"   "+(killer.kills+1)+"/10","coin");}
+     else killer.char?.equip(LADDER[killer.kills]);
+    }
     // bounty hunt: taking down the marked target pays out and marks a new one
     if (this.mode === "bounty" && victim === this.bounty && killer.isPlayer) {
       this.bountyKills++;
@@ -2402,6 +2354,7 @@ export class Engine {
     }
     // horde modes: clearing the board starts the next wave
     if (isHorde(this.mode) && !victim.isPlayer && this.bots.every((f) => !f.alive)) {
+      if(this.mode==="survival"&&this.wave>=5||this.mode==="cityz"&&this.wave>=7){this.objDone=true;this.finish();return;}
       this.wave++;
       this.player.health = Math.min(100, this.player.health + 25);
       this.materials += 3;
@@ -2422,9 +2375,9 @@ export class Engine {
     // story mode counts your own eliminations toward mission one
     if (this.mode === "story" && killer.isPlayer && !victim.isPlayer && this.storyStep === 0) {
       this.storyKills += 1;
-      if (this.storyKills === 6) this.cb.onPopup("MISSION 1 COMPLETE", "streak");
+      if (this.storyKills === 6) this.cb.onPopup(getSave().lang==="fa"?"پاکسازی کامل شد":"MISSION 1 COMPLETE", "streak");
     }
-    if (killer.isPlayer) {
+    if (killer.isPlayer&&victim!==killer) {
       this.bestStreak = Math.max(this.bestStreak, killer.streak);
       const coins = 5 + (head ? 4 : 0) + Math.min(killer.streak - 1, 6);
       this.earned += coins;
@@ -2438,11 +2391,13 @@ export class Engine {
       if (head) this.cb.onPopup("HEADSHOT!", "head");
       if (killer.streak >= 3) this.cb.onPopup(`${killer.streak} KILL STREAK!`, "streak");
     }
+    this.after.death(victim,killer,head);
+    if(this.mode==="gungame"&&killer.kills>=LADDER.length)this.finish();
     if (victim.isPlayer) {
       this.killer = killer;
       addStats({ deaths: 1 });
       // battle royale / zombie: one life, so death ends the run
-      if (isLastStand(this.mode)) this.finish();
+      if (isLastStand(this.mode)&&!this.after.sites.some(v=>v.owner===victim)) this.finish();
       this.fire.held = false;
       this.fire.zoomed = false;
       this.fire.pending = false;
@@ -2457,13 +2412,22 @@ export class Engine {
   }
 
   /* ---------------------------------------------------------------- */
-  /* live difficulty + networking                                     */
+  /* live equipment updates                                     */
   /* ---------------------------------------------------------------- */
   /** swap the rifle mid-match: stats, reticle and the first-person model all change */
   setWeapon(id: string) {
+    if(this.after?.locked||((this.mode==="melee"||this.mode==="infection"&&this.player.team===1)&&!isMelee(id)))return;
+    if(this.mode==="oneshot"&&![this.cfg.weapon,getSave().secondary].includes(id))return;
     const def = getWeapon(id);
     if (!def || def.id === this.weapon.id) return;
+    if(this.mode==="gungame"&&id!==LADDER[this.player.kills])return;
+    this.field.draw=.4;this.field.inspect=0;this.field.slash=0;this.reloadT=0;
     this.weapon = def;
+    const loadout=getSave();
+    this.fire.pending=false;this.fire.held=false;
+    this.weaponLevel=loadout.weaponLevels[def.id]||1;
+    this.attach=attachmentsOf(loadout.attachments,def.id);
+    if(this.player.char)applyFinish(this.player.char.equip(def.id),loadout.finishes[def.id]);
     this.scopeT = 0;
     this.fire.zoomed = false;
     this.fire.cd = 0.35;
@@ -2484,7 +2448,8 @@ export class Engine {
       /* a partially built model still swaps */
     }
     this.vm = createViewmodel(this.cfg!.skin, def.id);
-    applyFinish(this.vm.gun, this.cfg!.finish);
+    applyFinish(this.vm.gun,loadout.finishes[def.id]);evolveRifle(this.vm.gun,def.id,this.weaponLevel);
+    if(this.player.char)evolveRifle(this.player.char.gunPivot,def.id,this.weaponLevel);
     this.dressViewmodel();
     this.camera.add(this.vm.group);
     this.vmFlashT = 0;
@@ -2500,7 +2465,7 @@ export class Engine {
     let a = this.ammo.get(id);
     if (!a) {
       const spec = ammoSpec(getWeapon(id));
-      a = { mag: spec.mag, reserve: spec.reserve };
+      a = this.mode==="oneshot"?{mag:1,reserve:0}:{ mag: spec.mag, reserve: spec.reserve };
       this.ammo.set(id, a);
     }
     return a;
@@ -2514,10 +2479,11 @@ export class Engine {
   get rounds() {
     const spec = ammoSpec(this.weapon);
     const a = this.ensureAmmo(this.weapon.id);
-    return { mag: a.mag, size: spec.mag, reserve: a.reserve };
+    return { mag: a.mag, size:this.mode==="oneshot"?1:spec.mag, reserve: a.reserve };
   }
   /** seat a fresh magazine — called by the HUD button and automatically on empty */
   reload() {
+    if(isMelee(this.weapon.id)||this.player.down||this.after.locked||this.mode==="oneshot")return;
     if (this.paused || this.phase !== "playing" || !this.player.alive) return;
     if (this.reloadT > 0) return;
     const spec = ammoSpec(this.weapon);
@@ -2525,6 +2491,7 @@ export class Engine {
     if (a.mag >= spec.mag || a.reserve <= 0) return;
     this.reloadTotal = spec.reload;
     this.reloadT = spec.reload;
+    const n=MARKSMEN.indexOf(this.weapon.id);if(n>=0)sfx.tone(340+n*42,120,.094,"square",.044);
     this.fire.held = false;
     this.fire.zoomed = false;
     this.cb.onPopup(`${this.weapon.name} · RELOAD`, "info");
@@ -2537,10 +2504,11 @@ export class Engine {
     const take = Math.min(need, a.reserve);
     a.mag += take;
     a.reserve -= take;
-    sfx.reload("bolt");
+    sfx.click();
   }
   /** pick up loose rounds (battle royale loot, kill rewards) */
   giveAmmo(rounds: number, weaponId = this.weapon.id) {
+    if(this.mode==="oneshot")return;
     const a = this.ensureAmmo(weaponId);
     a.reserve = Math.min(999, a.reserve + rounds);
   }
@@ -2550,6 +2518,7 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /** bolt the chosen scope, charm and sticker onto the first-person rifle */
   private dressViewmodel() {
+    if(isMelee(this.weapon.id))return;
     const vm = this.vm;
     const old = vm.gun.getObjectByName("attach-kit");
     if (old) {
@@ -2564,7 +2533,6 @@ export class Engine {
         }
       });
     }
-    const scope = getScope(this.attach.scope);
     const charm = getCharm(this.attach.charm);
     const sticker = getSticker(this.attach.sticker);
     const kit = new THREE.Group();
@@ -2572,32 +2540,7 @@ export class Engine {
     const metal = (c: string) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.8, roughness: 0.32 });
     const glass = (c: string) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.1, roughness: 0.05, emissive: c, emissiveIntensity: 0.9 });
 
-    // optic: iron sights stay small, the big scopes get a long tube
-    const len = scope.id === "iron" ? 0.06 : scope.id === "red" ? 0.14 : scope.id === "x4" ? 0.24 : scope.id === "x8" ? 0.34 : 0.4;
-    const rad = scope.id === "iron" ? 0.028 : scope.id === "red" ? 0.04 : 0.055;
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 14), metal("#151a22"));
-    tube.rotation.x = Math.PI / 2;
-    tube.position.set(0, 0.135 + rad * 0.6, -0.1);
-    kit.add(tube);
-    if (scope.id !== "iron") {
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.98, rad * 0.98, 0.012, 14), glass(scope.color));
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(0, 0.135 + rad * 0.6, -0.1 - len / 2 - 0.004);
-      kit.add(lens);
-      const hood = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.22, rad * 1.22, 0.03, 14), metal(scope.color));
-      hood.rotation.x = Math.PI / 2;
-      hood.position.set(0, 0.135 + rad * 0.6, -0.1 - len / 2 + 0.012);
-      kit.add(hood);
-      // turret knobs
-      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.05), metal("#0f1319"));
-      knob.position.set(0, 0.135 + rad * 0.6 + rad + 0.012, -0.1);
-      kit.add(knob);
-    } else {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, 0.012), metal("#0f1319"));
-      post.position.set(0, 0.16, -0.3);
-      kit.add(post);
-    }
-
+    // The reticle and zoom are optical effects. Keep the receiver unobstructed.
     // charm: a small pendant on a short cord under the handguard
     if (charm.id !== "none") {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 6), metal("#1c2129"));
@@ -2661,20 +2604,26 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* battle royale drop                                               */
   /* ---------------------------------------------------------------- */
-  private get dropBusy() {
-    return this.mode === "br" && this.drop !== "ground";
+  get dropBusy() {
+    return isRoyale(this.mode) && this.drop !== "ground";
   }
   /** leave the plane — the HUD button, or the automatic door at the end of the run */
   jumpFromPlane() {
-    if (this.drop !== "plane") return;
+    if(this.paused||this.phase!=="playing")return;
+    if(this.drop==="fall"){this.deployChute();return}
+    if(this.drop!=="plane")return;
     this.drop = "fall";
+    for(const [i,f] of this.field.squad.entries())if(f.landing){
+     const to=this.field.pin||this.plane;
+     const q=this.snap(to.x+(i+1)*3,to.z-4);Object.assign(f.landing,q,{delay:this.flightTime});
+    }
+    this.player.onGround=false;
     this.dropT = 0;
-    this.launchBotDrops();
     const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
-    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 10.2, this.plane.y + 0.8, this.plane.z - (this.planeVel.z / l) * 10.2);
+    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 10.2, this.plane.y + 1.15, this.plane.z - (this.planeVel.z / l) * 10.2);
     this.player.vel.set(this.planeVel.x * 0.5, -2, this.planeVel.z * 0.5);
     if (this.chuteObj) this.chuteObj.visible = false;
-    this.cb.onPopup("FREEFALL", "info");
+
     sfx.jump();
   }
   /** scatter loot crates when the player touches down (battle royale only) */
@@ -2695,6 +2644,7 @@ export class Engine {
       { kind: "ammo", color: "#fbbf24" },
       { kind: "armor", color: "#38bdf8" },
     ];
+    kinds.push(...kinds,...kinds,...kinds,...kinds,...kinds,...kinds,...kinds);
     for (let i = 0; i < kinds.length; i++) {
       let x = 0, z = 0, ok = false;
       for (let t = 0; t < 40 && !ok; t++) {
@@ -2733,14 +2683,16 @@ export class Engine {
     }
   }
   private lootTick(dt: number) {
-    if (this.mode !== "br" || this.loot.length === 0) return;
+    if (!isRoyale(this.mode) || this.loot.length === 0) return;
     const p = this.player;
     for (let i = this.loot.length - 1; i >= 0; i--) {
       const it = this.loot[i];
+      it.mesh.visible=Math.hypot(p.pos.x-it.x,p.pos.z-it.z)<74;
+      if(!it.mesh.visible) continue;
       it.spin += dt * 1.4;
       it.mesh.rotation.y = it.spin;
       it.mesh.position.y += Math.sin(it.spin * 2) * 0.0016;
-      if (!p.alive || this.drop !== "ground") continue;
+      if (!p.alive || p.down || this.drop !== "ground") continue;
       if (Math.hypot(p.pos.x - it.x, p.pos.z - it.z) > 1.9) continue;
       if (Math.abs(p.pos.y - it.mesh.position.y) > 3) continue;
       if (it.kind === "ammo") {
@@ -2755,10 +2707,10 @@ export class Engine {
         this.nadeCount = Math.min(9, this.nadeCount + 2);
         this.cb.onPopup("+2 GRENADES", "info");
       } else {
-        const pool = ["viper", "ghost", "havoc", "titan", "nova", "rail", "heavy", "breacher"];
+        const pool = ["viper","ghost","titan","nova","rail","heavy",...MARKSMEN];
         const next = pool[Math.floor(Math.random() * pool.length)];
         const def = getWeapon(next);
-        this.setWeapon(next);
+        this.field.loot(next);
         this.giveAmmo(ammoSpec(def).reserve);
         this.cb.onPopup(`${def.name} · LOOTED`, "coin");
       }
@@ -2768,9 +2720,41 @@ export class Engine {
     }
   }
 
+  /** ring under the player: fills up while the bomb is being planted or cut */
+  private updateWorkRing() {
+    const p = this.player;
+    const plant = !this.bombPlanted ? this.plantT / 3 : 0;
+    const cut = this.bombPlanted ? this.defuseT / 2.6 : 0;
+    const prog = Math.max(plant, cut);
+    const active = p.alive && prog > 0.02 && this.phase === "playing";
+    if (!this.workRing) {
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.92, 40),
+        new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      m.rotation.x = -Math.PI / 2;
+      this.workRing = m;
+      this.scene.add(m);
+      this.modeObjs.push(m);
+    }
+    const r = this.workRing;
+    r.visible = active;
+    if (!active) return;
+    r.position.set(this.site.x, p.pos.y + 0.07, this.site.z);
+    (r.material as THREE.MeshBasicMaterial).color.set(cut > 0 ? "#22c55e" : "#f59e0b");
+    (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.55 * prog;
+    r.scale.setScalar(1.5 - 0.55 * Math.min(1, prog));
+    r.rotation.z = this.time * (cut > 0 ? -1.4 : 1.9);
+  }
+
   /** the plane keeps flying on its route (it also survives the jump for a few seconds) */
   private advancePlane(dt: number) {
-    this.plane.addScaledVector(this.planeVel, dt);
+    if(this.phase==="playing")this.plane.addScaledVector(this.planeVel,dt);
+    this.planeObj?.traverse(obj=>{if(obj.name==="rotor")obj.rotation.z+=dt*26;});
+    const props = this.planeObj?.userData.props as { rotation: { z: number } }[] | undefined;
+    if (props) for (const pr of props) pr.rotation.z += dt * 46;
+    const tail = this.planeObj?.getObjectByName("tailLight");
+    if (tail) (tail as THREE.Mesh).visible = Math.floor(this.time * 3) % 2 === 0;
     const b = this.world.bounds;
     if (this.plane.x < b.x0 - 60 || this.plane.x > b.x1 + 60 || this.plane.z < b.z0 - 60 || this.plane.z > b.z1 + 60) {
       // loop the route back over the island so it is always somewhere overhead
@@ -2782,80 +2766,14 @@ export class Engine {
       // the model is built nose-first along -z, so face it down the flight path
       this.planeObj.rotation.y = Math.atan2(-this.planeVel.x, -this.planeVel.z);
       this.planeObj.rotation.z = Math.sin(this.time * 0.7) * 0.035;
-      const props = (this.planeObj.userData.props || []) as THREE.Object3D[];
-      for (const pr of props) pr.rotation.z += dt * 46;
-      const tail = this.planeObj.getObjectByName("tailLight");
-      if (tail) tail.visible = Math.sin(this.time * 4) > -0.35;
     }
   }
 
-  /** the whole lobby jumps with you: each bot gets its own canopy and landing spot */
-  private launchBotDrops() {
-    if (this.airBots.size > 0) return;
-    const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
-    const fx = this.planeVel.x / l, fz = this.planeVel.z / l;
-    for (const f of this.bots) {
-      if (!f.alive) continue;
-      const spot = this.pickSpawn(f);
-      const from = new THREE.Vector3(
-        this.plane.x - fx * (10 + Math.random() * 6) + (Math.random() - 0.5) * 5,
-        this.plane.y - Math.random() * 6,
-        this.plane.z - fz * (10 + Math.random() * 6) + (Math.random() - 0.5) * 5,
-      );
-      const canopy = new THREE.Mesh(
-        new THREE.SphereGeometry(1.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.1),
-        new THREE.MeshStandardMaterial({
-          color: f.skin.accent || "#a78bfa",
-          metalness: 0.05,
-          roughness: 0.85,
-          side: THREE.FrontSide,
-          emissive: f.skin.accent || "#a78bfa",
-          emissiveIntensity: 0.12,
-        })
-      );
-      canopy.position.set(from.x, from.y + 1.6, from.z);
-      canopy.traverse((o) => {
-        o.frustumCulled = false;
-      });
-      this.scene.add(canopy);
-      this.airBots.set(f, { from, to: new THREE.Vector3(spot.x, spot.y + 0.05, spot.z), t: 0, dur: 5 + Math.random() * 3.5, chute: canopy });
-      f.vel.set(0, 0, 0);
-    }
+  private deployChute(){
+    this.drop="chute";
+    if(this.chuteObj)this.chuteObj.visible=true;
+    sfx.jump();
   }
-  private tickBotDrops(dt: number) {
-    if (this.airBots.size === 0) return;
-    for (const [f, d] of this.airBots) {
-      d.t += dt;
-      const k = Math.min(1, d.t / d.dur);
-      // fast free fall, then the canopy slows the last stretch
-      const v = k < 0.45 ? (k / 0.45) * 0.78 : 0.78 + ((k - 0.45) / 0.55) * 0.22;
-      f.pos.set(
-        d.from.x + (d.to.x - d.from.x) * k,
-        d.from.y + (d.to.y - d.from.y) * v,
-        d.from.z + (d.to.z - d.from.z) * k,
-      );
-      f.vel.set(0, 0, 0);
-      f.onGround = false;
-      f.protectUntil = this.time + 0.4;
-      const open = v > 0.78;
-      d.chute.visible = open;
-      if (open) d.chute.position.set(f.pos.x, f.pos.y + 2.15, f.pos.z);
-      if (f.char) {
-        f.char.root.visible = true;
-        f.char.root.position.copy(f.pos);
-      }
-      if (k >= 1) {
-        this.scene.remove(d.chute);
-        d.chute.geometry.dispose();
-        (d.chute.material as THREE.Material).dispose();
-        this.airBots.delete(f);
-        f.pos.y = d.to.y;
-        f.onGround = true;
-        f.protectUntil = this.time + 0.8;
-      }
-    }
-  }
-
   private dropTick(dt: number) {
     const p = this.player;
     this.dropT += dt;
@@ -2869,26 +2787,18 @@ export class Engine {
       p.pos.set(this.plane.x - fx * 10.2, this.plane.y + 1.15, this.plane.z - fz * 10.2);
       p.vel.set(0, 0, 0);
       // look down the flight path on the first frames, after that the player looks around
-      if (this.dropT < 0.12) {
-        p.yaw = Math.atan2(-fx, -fz);
-        sfx.planeBed();
-      }
-      this.tickBotDrops(dt);
-      if (this.dropT > 7) this.jumpFromPlane();
+      if (this.dropT < 0.12) p.yaw = Math.atan2(-fx, -fz);
+      if (this.plane.x > 348||this.field.pin&&this.plane.x>=this.field.pin.x) this.jumpFromPlane();
       return;
     }
     if (this.planeObj && this.drop === "fall" && this.dropT < 6) this.advancePlane(dt);
-    this.tickBotDrops(dt);
     const gy = this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y + 0.4);
     const ground = Number.isNaN(gy) ? 0 : gy;
     if (this.drop === "fall" && p.pos.y - ground < 42) {
-      this.drop = "chute";
-      if (this.chuteObj) this.chuteObj.visible = true;
-      this.cb.onPopup("PARACHUTE", "info");
-      sfx.chute();
+      this.deployChute();
     }
-    const sx = clamp(this.joy.x, -1, 1);
-    const sy = clamp(this.joy.y, -1, 1);
+    const sx = clamp(this.joy.x+this.keys.r-this.keys.l, -1, 1);
+    const sy = clamp(this.joy.y+this.keys.f-this.keys.b, -1, 1);
     const cy = Math.cos(p.yaw), syaw = Math.sin(p.yaw);
     if (this.drop === "fall") {
       p.vel.x = -syaw * sy * 17 + cy * sx * 17;
@@ -2899,19 +2809,25 @@ export class Engine {
       p.vel.z = -cy * sy * 9 - syaw * sx * 9;
       p.vel.y = -6.2;
     }
+    if(this.field.pin){
+      if(Math.abs(sx)+Math.abs(sy)>.24)this.field.pin=null;
+      else{
+       const a=this.field.pin,t=Math.max(.22,(p.pos.y-ground)/6.3-(this.drop==="fall"?Math.max(0,(p.pos.y-ground-42)/7.4):0));
+       p.vel.x=clamp((a.x-p.pos.x)/t,-54,54);p.vel.z=clamp((a.z-p.pos.z)/t,-54,54);
+      }
+    }
     if (this.chuteObj) {
-      this.chuteObj.position.set(p.pos.x, p.pos.y + 2.75, p.pos.z);
+      this.chuteObj.position.set(p.pos.x, p.pos.y + 4.24, p.pos.z);
+      this.chuteObj.rotation.z=.13*sx+.034*Math.sin(this.time*2);
       this.chuteObj.rotation.y = p.yaw;
     }
     if (p.onGround && this.dropT > 0.2) {
       this.drop = "ground";
       if (this.chuteObj) this.chuteObj.visible = false;
       if (this.planeObj) this.planeObj.visible = false;
-      this.player.protectUntil = this.time + 0.6;
-      this.cb.onPopup("LANDED", "info");
-      sfx.land(true);
-      sfx.startAmbient(this.cfg.map.ambient);
-      this.spawnLoot();
+      this.player.protectUntil = this.time + 3.85; p.pitch=clamp(p.pitch,-.22,.22);
+      this.cb.onPopup(getSave().lang==="fa"?"فرود موفق":"LANDED", "info");
+      this.spawnLoot();this.field.landed();
     }
   }
 
@@ -2919,97 +2835,6 @@ export class Engine {
   setDifficulty(d: Difficulty) {
     this.skill = SKILL[d] || SKILL.normal;
     this.cfg.difficulty = d;
-  }
-
-  private netTick(dt: number) {
-    const net = this.cfg.net!;
-    this.netT -= dt;
-    if (this.netT > 0) return;
-    this.netT = 0.066;
-    const p = this.player;
-    net.send({
-      t: "st", f: net.selfId,
-      x: p.pos.x, y: p.pos.y, z: p.pos.z,
-      yaw: p.yaw, pitch: p.pitch, hp: p.health, ar: p.armor,
-      a: p.alive ? 1 : 0,
-      vx: p.vel.x, vz: p.vel.z,
-    });
-  }
-
-  /** dispatch an incoming network message */
-  netIncoming(from: string, msg: GameMsg) {
-    if (this.disposed) return;
-    if (msg.t === "st") this.applyRemoteState(from, msg);
-    else if (msg.t === "sh") this.applyRemoteShot(msg);
-    else if (msg.t === "hit" && msg.to === this.cfg.net?.selfId) this.applyRemoteHit(from, msg.dmg, !!msg.head, !!msg.g);
-    else if (msg.t === "nade") this.spawnNade(msg.x, msg.y, msg.z, msg.vx, msg.vy, msg.vz, false, msg.k);
-    else if (msg.t === "boom") this.boomFx(msg.x, msg.y, msg.z);
-  }
-
-  applyRemoteState(id: string, m: Extract<GameMsg, { t: "st" }>) {
-    const f = this.netPlayers.get(id);
-    if (!f) return;
-    // buffer the sample: the render position is interpolated a little in the
-    // past so a 150 ms link stops teleporting between packets
-    let trail = this.remoteTrail.get(id);
-    if (!trail) this.remoteTrail.set(id, (trail = []));
-    trail.push({ t: performance.now(), x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch });
-    if (trail.length > 24) trail.shift();
-    if (trail.length === 1 || Math.hypot(f.pos.x - m.x, f.pos.z - m.z) > 6) {
-      // first packet or a respawn: no point smoothing a teleport
-      f.pos.set(m.x, m.y, m.z);
-      f.yaw = m.yaw;
-      f.pitch = m.pitch;
-    }
-    f.vel.set(m.vx, 0, m.vz);
-    f.onGround = true;
-    f.armor = m.ar ?? 0;
-    if (m.a) {
-      if (!f.alive) {
-        f.alive = true;
-        f.health = 100;
-        if (f.char) {
-          f.char.deadT = 0;
-          f.char.root.visible = true;
-        }
-      }
-      f.health = Math.max(1, Math.min(100, m.hp));
-    } else if (f.alive) {
-      // the peer told us it is down — show the ragdoll, no score change here
-      f.alive = false;
-      f.health = 0;
-      f.streak = 0;
-    }
-  }
-
-  applyRemoteHit(from: string, dmg: number, head: boolean, pierce = false) {
-    const attacker = this.netPlayers.get(from) || this.player;
-    this.damage(this.player, attacker, dmg, head, pierce);
-  }
-
-  applyRemoteShot(m: Extract<GameMsg, { t: "sh" }>) {
-    this.fx.tracer(m.ox, m.oy, m.oz, m.ex, m.ey, m.ez, "#ffd9a0", 0.05, 0.18);
-    const d = Math.hypot(m.ox - this.camera.position.x, m.oz - this.camera.position.z);
-    sfx.shot(d, this.panOf(m.ox, m.oz), false);
-  }
-
-  /** broadcast the tracer of a shot the host/guest needs to see */
-  private sendShot(ox: number, oy: number, oz: number, ex: number, ey: number, ez: number) {
-    const net = this.cfg.net;
-    if (!net) return;
-    net.send({ t: "sh", f: net.selfId, ox, oy, oz, ex, ey, ez });
-  }
-
-  removeRemote(id: string) {
-    const f = this.netPlayers.get(id);
-    if (!f) return;
-    if (f.char) {
-      this.scene.remove(f.char.root);
-      f.char.dispose();
-    }
-    this.netPlayers.delete(id);
-    this.fighters = this.fighters.filter((x) => x !== f);
-    this.cb.onHud(this.hudState());
   }
 
   respawn() {
@@ -3119,17 +2944,17 @@ export class Engine {
     let nearestD = Infinity;
     const teams = isTeamMode(this.mode) && f.team >= 0;
     for (const o of this.fighters) {
-      if (o === f || !o.alive) continue;
+      if (o === f || !o.alive||o.landing||(o.isPlayer&&this.dropBusy)) continue;
       // team modes: a squad mate is never a valid target
-      if (teams && o.team === f.team) continue;
+      if (this.field.obscured(f,o)||teams && o.team === f.team) continue;
       const d = Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z);
       if (d < nearestD) {
         nearestD = d;
         nearest = o;
       }
-      if (d > sk.range) continue;
+      if (d > sk.range*(this.crowd&&this.zonePhase<2?.63:1)) continue;
       if (!this.world.hasLOS(f.pos.x, f.pos.y + 1.6, f.pos.z, o.pos.x, o.pos.y + 1.0, o.pos.z)) continue;
-      const score = d * (o.isPlayer ? 0.8 : 1);
+      const score = d*(o.isPlayer&&!this.crowd?.8:1);
       if (score < bestScore) {
         bestScore = score;
         best = o;
@@ -3183,42 +3008,31 @@ export class Engine {
 
   private updateBot(f: Fighter, dt: number) {
     const ai = f.ai!;
-    if (this.airBots.has(f)) return;
-    if (f.dummy) {
-      // a steel target: never moves, never shoots, stands back up a second after a hit
-      if (!f.alive) {
-        if (this.phase === "playing" && this.time >= f.respawnAt) {
-          f.alive = true;
-          f.health = 100;
-          f.armor = 0;
-          f.protectUntil = 0;
-          f.pos.set(ai.goalX, f.pos.y, ai.goalZ);
-          if (f.char) {
-            f.char.root.visible = true;
-            f.char.root.position.copy(f.pos);
-            f.char.deadT = 0;
-          }
-        }
-        return;
-      }
-      f.vel.set(0, 0, 0);
-      f.yaw = Math.atan2(-(this.player.pos.x - f.pos.x), -(this.player.pos.z - f.pos.z));
-      if (f.char) {
-        f.char.root.visible = true;
-        f.char.root.position.copy(f.pos);
-        f.char.root.rotation.y = f.yaw;
-      }
-      return;
-    }
     const sk = this.skill;
+    if(this.after.duel&&f!==this.after.duel)return;
     if (!f.alive) {
       // horde modes keep the dead down until the whole wave is cleared
       if (this.phase === "playing" && !isLastStand(this.mode) && !isHorde(this.mode) && this.time >= f.respawnAt) this.spawn(f);
       return;
     }
+    if(f.landing){
+      const land=f.landing;
+      if(this.flightTime<land.delay)return;
+      if(!land.start)land.start=new THREE.Vector3(-348+49.6*land.delay,122,-76+10.9*land.delay);
+      land.flight+=dt;
+      const u=Math.min(1,land.flight/12.5),y=Math.max(0,land.flight<3.5?122-land.flight*19:55.5-(land.flight-3.5)*55.5/9);
+      f.pos.set(land.start.x+(land.x-land.start.x)*u,y,land.start.z+(land.z-land.start.z)*u);
+      f.yaw=Math.atan2(land.start.x-land.x,land.start.z-land.z);
+      if(u>=1){
+        f.landing=null;f.pos.y=land.y+.02;f.protectUntil=this.time+1;ai.cd=1+Math.random()*1.5;
+      }
+      return;
+    }
+    if(f.down||f.blind>0){f.vel.x=f.vel.z=0;this.world.move(f,dt);return;}
     // ---- zombie waves: charge straight at the nearest living human ----
     if (ai.zombie) {
-      const prey = this.player;
+      const prey=this.mode==="infection"?this.fighters.filter(a=>a.alive&&a.team===0).sort((a,b)=>a.pos.distanceToSquared(f.pos)-b.pos.distanceToSquared(f.pos))[0]:this.player;
+      if(!prey||prey.isPlayer&&this.dropBusy)return;
       // build & defend: the horde wants the reactor, not you (unless you block it)
       const huntingCore = this.mode === "build" && this.coreHp > 0;
       const playerClose = Math.hypot(prey.pos.x - f.pos.x, prey.pos.z - f.pos.z) < 7;
@@ -3230,16 +3044,17 @@ export class Engine {
         const want = Math.atan2(-dx, -dz);
         f.yaw += clamp(wrap(want - f.yaw), -8 * dt, 8 * dt);
         const stopAt = huntingCore && !playerClose ? 2.0 : 1.3;
-        const sp = dist > stopAt ? 6.6 : 0;
+        const sp = dist > stopAt ? f.boss?5.8:6.6 : 0;
         const k = Math.min(1, 10 * dt);
-        f.vel.x += ((dx / dist) * sp - f.vel.x) * k;
-        f.vel.z += ((dz / dist) * sp - f.vel.z) * k;
+        const [ex,ez]=["survival","cityz","infection","lastsignal"].includes(this.mode)?this.botSteer(f,dx/dist,dz/dist,dt):[dx/dist,dz/dist];
+        f.vel.x += (ex * sp - f.vel.x) * k;
+        f.vel.z += (ez * sp - f.vel.z) * k;
         if (f.onGround && this.blocked(f, want, 0.9, 1.2) && Math.random() < dt * 6) f.vel.y = 8.2;
         ai.claw = (ai.claw ?? 0) - dt;
         const clawRange = huntingCore && !playerClose ? 0 : 2.0;
-        if (dist < clawRange && ai.claw <= 0) {
+        if (dist < clawRange && ai.claw <= 0 && this.world.hasLOS(f.pos.x,f.pos.y+1,f.pos.z,prey.pos.x,prey.pos.y+1,prey.pos.z)) {
           ai.claw = 0.9;
-          this.damage(prey, f, 11, false);
+          this.damage(prey, f, f.boss?22:11, false);
           sfx.hurt();
         }
       } else {
@@ -3259,10 +3074,10 @@ export class Engine {
 
     ai.scanT -= dt;
     if (ai.scanT <= 0) {
-      ai.scanT = 0.3 + Math.random() * 0.2;
+      ai.scanT = (this.crowd&&f.pos.distanceToSquared(this.player.pos)>60*60?.56:.3)+Math.random()*.2;
       this.botScan(f);
     }
-    if (ai.target && !ai.target.alive) ai.target = null;
+    if (ai.target && (!ai.target.alive||this.field.obscured(f,ai.target))) ai.target = null;
 
     let wx = 0, wz = 0, speed = 0;
     let desiredYaw = f.yaw;
@@ -3290,9 +3105,14 @@ export class Engine {
       ai.react -= dt;
       ai.cd -= dt;
       const diff = Math.abs(wrap(desiredYaw - f.yaw));
-      if (ai.react <= 0 && ai.cd <= 0 && diff < 0.12 && this.time > f.protectUntil - 1.2 && this.time > t.protectUntil) {
+      if (this.mode!=="melee"&&!f.spent&&(this.mode!=="gungame"||f.kills<9)&&ai.react <= 0 && ai.cd <= 0 && diff < 0.12 && this.time > f.protectUntil - 1.2 && this.time > t.protectUntil) {
         this.botShoot(f, t);
-        ai.cd = sk.interval * (0.8 + Math.random() * 0.6);
+        if(this.mode==="oneshot"){f.spent=t.alive;if(f.spent)f.char?.equip("knife")}
+        if(this.time>this.after.nextNade&&this.cfg.difficulty==="nightmare"&&dist>9&&dist<19&&t===this.player&&!["prop","oneshot","tournament","gungame"].includes(this.mode)){
+         this.spawnNade(f.pos.x,eyeY,f.pos.z,dx*.91,8,dz*.91,false,f.id);
+         this.after.nextNade=this.time+10;
+        }
+        ai.cd = sk.interval*(.8+Math.random()*.6)*(this.crowd?(this.zonePhase<2?1.72:1.28):1);
       }
     } else {
       ai.goalT -= dt;
@@ -3305,6 +3125,13 @@ export class Engine {
       }
     }
 
+    if(this.crowd){
+      const r=Math.hypot(f.pos.x,f.pos.z);
+      if(r>Math.max(3,this.zoneR-12)||(!t&&r>this.zoneR*.66)) {
+        wx=-f.pos.x/r;wz=-f.pos.z/r;speed=sk.speed*1.15;
+      }
+    }
+    [wx,wz,speed]=this.field.botPath(f,wx,wz,speed,dt);
     if (speed > 0) {
       const [sx, sz] = this.botSteer(f, wx, wz, dt);
       wx = sx; wz = sz;
@@ -3370,7 +3197,7 @@ export class Engine {
     const dist = Math.hypot(dx, dy, dz);
     dx /= dist; dy /= dist; dz /= dist;
     const tspeed = Math.hypot(t.vel.x, t.vel.z);
-    const err = sk.aimErr * (0.5 + dist / 50) + (tspeed > 3 ? 0.012 : 0);
+    const err = sk.aimErr*(this.crowd?1.56:1)* (0.5 + dist / 50) + (tspeed > 3 ? 0.012 : 0);
     const r = err * Math.pow(Math.random(), 1.3);
     dx += (Math.random() * 2 - 1) * r;
     dy += (Math.random() * 2 - 1) * r;
@@ -3378,6 +3205,10 @@ export class Engine {
     const l = Math.hypot(dx, dy, dz);
     dx /= l; dy /= l; dz /= l;
     const res = this.hitscan(f, ex, ey, ez, dx, dy, dz);
+    if(this.crowd&&f.pos.distanceToSquared(this.camera.position)>4900&&!res.target?.isPlayer){
+      if(res.target)this.damage(res.target,f,res.head?sk.dmg*1.6:sk.dmg,res.head);
+      return;
+    }
     const m = this.tmpV;
     f.char?.muzzle.getWorldPosition(m);
     const ox = f.char ? m.x : ex, oy = f.char ? m.y : ey, oz = f.char ? m.z : ez;
@@ -3408,6 +3239,7 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   private syncCharacters(dt: number) {
     const cam = this.camera.position;
+    this.crowd?.draw(this.fighters,cam,this.time,this.cfg.settings.quality==="low");
     for (const f of this.fighters) {
       const c = f.char;
       if (!c) continue;
@@ -3415,29 +3247,39 @@ export class Engine {
       c.root.rotation.y = f.yaw;
       const hs = Math.hypot(f.vel.x, f.vel.z);
       const fwd = -Math.sin(f.yaw) * f.vel.x - Math.cos(f.yaw) * f.vel.z;
-      const posing = f.isPlayer && f.alive && !this.bombPlanted ? this.plantT > 0.05 : false;
-      const defusing = f.isPlayer && f.alive && this.bombPlanted && this.defuseT > 0.05;
+      const posing = f.isPlayer && f.alive && this.mode === "bomb" && (this.plantT > 0.05 || (this.bombPlanted && this.defuseT > 0.05));
       c.update(dt, {
         speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
         dance: f.isPlayer ? this.danceT : -1,
         danceKind: f.isPlayer ? this.danceKind : undefined,
-        pose: posing ? "plant" : defusing ? "defuse" : "none",
-        poseMix: posing ? Math.min(1, this.plantT / 0.5) : defusing ? Math.min(1, this.defuseT / 0.4) : 0,
+        pose: posing ? (this.bombPlanted ? "defuse" : "plant") : "none",
+        poseMix: posing ? Math.min(1, Math.max(this.plantT / 0.5, this.defuseT / 0.4)) : 0,
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
       if (f.isPlayer) {
-        // first person camera: the own body only exists for the emote or the
-        // over-the-shoulder camera
-        c.root.visible = this.danceT >= 0 || (this.thirdPerson && this.scopeT < 0.4 && f.alive);
+        // first person camera: the own body only exists for the emote shot
+        c.root.visible = f.alive && (this.dropBusy?this.drop!=="plane":(this.danceT>=0 || (this.thirdPerson&&this.scopeT<.4)));
+        c.gunPivot.visible=!this.dropBusy&&this.danceT<0;
+        if(this.dropBusy){
+          const falling=this.drop==="fall";
+          c.body.rotation.x=falling?-1.03:0;
+          c.armL.rotation.set(falling?1.36:2.86,0,-.56);
+          c.armR.rotation.set(falling?1.36:2.86,0,.56);
+          c.legL.rotation.x=.24;c.legR.rotation.x=-.3;
+        }else if(this.danceT<0&&!posing){
+          c.armL.rotation.y=-.55;c.armR.rotation.y=.5;
+          c.armR.rotation.z=c.armL.rotation.z=0;
+        }
       } else if (f.alive) {
         c.root.visible = !protectedNow || Math.floor(this.time * 10) % 2 === 0;
       }
-      const teamMode = isTeamMode(this.mode);
+      const teamMode = isTeamMode(this.mode)||this.mode==="infection";
       const sameTeam = teamMode && f.team >= 0 && f.team === this.player.team;
       c.setTagStyle(f.isPlayer ? "self" : sameTeam ? "ally" : teamMode ? "enemy" : "self");
       const dist = f.pos.distanceTo(cam);
-      c.tag.visible = !f.isPlayer && f.alive && dist < (sameTeam ? 170 : 110);
+      const hiddenTag=this.mode==="blackout"&&this.field.cut&&!this.field.nv&&dist>5;
+      c.tag.visible = !hiddenTag&&!f.isPlayer&&f.alive&&dist<(sameTeam?170:70);
       const k = Math.max(1.25, dist / 5.5) * (this.camera.fov / BASE_FOV);
       c.setTagScale(k);
     }
@@ -3450,7 +3292,8 @@ export class Engine {
     const p = this.player;
     let obj = "";
     let pct = 0;
-    if (this.mode === "bomb") {
+    if(this.mode==="range"){obj=this.field.scores+" / "+this.field.shots;pct=this.field.scores/Math.max(1,this.field.shots);}
+    else if (this.mode === "bomb") {
       if (!this.bombPlanted) {
         obj = `${this.site.label} · ${Math.floor((this.plantT / 3) * 100)}%`;
         pct = this.plantT / 3;
@@ -3473,42 +3316,43 @@ export class Engine {
     } else if (this.mode === "duel") {
       obj = `${p.kills}/5`;
       pct = p.kills / 5;
-    } else if (this.mode === "range") {
-      obj = `${this.rangeHits} HITS · ${this.rangeBest} BEST`;
-      pct = clamp(this.rangeBest / 160, 0, 1);
     } else if (this.mode === "story") {
-      obj = `${this.storyStep + 1}/3`;
+      const fa=getSave().lang==="fa";
+      obj = this.storyStep===0?(fa?"پاکسازی ":"Clear ")+this.storyKills+"/6":this.storyStep===1?(fa?"خروج ":"Extract ")+Math.round(Math.hypot(p.pos.x-this.storyGoal.x,p.pos.z-this.storyGoal.z))+"m":(fa?"مقاومت ":"Hold ")+Math.max(0,Math.ceil(40-this.storyT))+"s";
       pct = this.storyStep === 0 ? clamp(this.storyKills / 6, 0, 1) : this.storyStep === 2 ? clamp(this.storyT / 40, 0, 1) : 0;
     }
     return {
       alive: this.fighters.filter((f) => f.alive).length,
       wave: this.wave,
-      mine: this.mode === "br" ? Math.round(this.zoneR) : this.mode === "point" ? this.scoreMine : this.bountyKills,
+      mine: isRoyale(this.mode) ? Math.round(this.zoneR) : this.mode === "point" ? this.scoreMine : this.bountyKills,
       theirs: this.mode === "point" ? this.scoreTheirs : this.modeBotCount(),
       safe: Math.hypot(p.pos.x, p.pos.z) <= this.zoneR,
       bounty: this.bounty?.name ?? "",
       bountyKills: this.bountyKills,
       obj,
       pct,
-      zone: this.mode === "br" ? Math.max(1, this.zonePhase) : 0,
-      drop: this.mode === "br" ? this.drop : "ground",
+      zone: isRoyale(this.mode) ? Math.max(1, this.zonePhase) : 0,
+      drop: isRoyale(this.mode) ? this.drop : "ground",
+      radar:this.crowd?{x:p.pos.x,z:p.pos.z,heading:p.yaw,circle:this.zoneR,countdown:Math.max(0,Math.ceil(this.zonePhase>=4?this.timeLeft-24:this.zoneHold))}:undefined,
       alt: Math.max(0, Math.round(p.pos.y - (Number.isNaN(this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)) ? 0 : this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)))),
     };
   }
 
   rows(): ScoreRow[] {
-    return this.fighters
+    const soleSquad=this.crowd&&this.fighters.every(x=>!x.alive||x.squad===0);
+    const order=this.crowd?[...this.fighters].sort((a,b)=>Number(b.alive)-Number(a.alive)||(soleSquad?Number(b.isPlayer)-Number(a.isPlayer):0)||a.place-b.place||b.health-a.health||b.kills-a.kills):this.fighters;
+    return order
       .map((f) => ({
         id: f.id, name: f.name, kills: f.kills, deaths: f.deaths, skinId: f.skin.id, isPlayer: f.isPlayer, alive: f.alive, streak: f.streak, team: f.team,
       }))
-      .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
+      .sort((a,b)=>this.crowd?0:b.kills-a.kills||a.deaths-b.deaths||a.name.localeCompare(b.name));
   }
 
   private hudState(): HudState {
     const rows = this.rows();
     const p = this.player;
     return {
-      phase: this.phase,
+      phase: this.phase,weaponId:this.weapon.id,
       timeLeft: this.timeLeft,
       streak: p.streak,
       health: Math.max(0, p.health),
@@ -3527,7 +3371,6 @@ export class Engine {
       teamKills: this.teamKills(),
       meta: this.modeMeta(),
       fps: this.fps,
-      ping: this.cfg.net?.ping ? Math.round(this.cfg.net.ping()) : 0,
       mag: this.rounds.mag,
       magSize: this.rounds.size,
       reserve: this.rounds.reserve,
@@ -3536,7 +3379,7 @@ export class Engine {
     };
   }
 
-  private finish() {
+  finish() {
     if (this.phase === "ended") return;
     this.phase = "ended";
     this.fire.held = false;
@@ -3554,7 +3397,14 @@ export class Engine {
       this.mode === "bomb" || this.mode === "rescue" || this.mode === "speed" ||
       this.mode === "build" || this.mode === "deliver" || this.mode === "story";
     const won =
-      this.mode === "br" ? p.alive
+      ["extraction","tournament","cityz","lastsignal"].includes(this.mode)?this.objDone
+      :this.mode==="juggernaut"?p.alive&&p.kills>=20
+      :this.mode==="infection"?p.team===0||this.after.infected===this.fighters.length
+      :this.mode==="survival"?this.objDone
+      :this.mode==="prop"?p.alive
+      :this.mode==="range"?this.field.scores>0
+      :this.mode==="gungame"?p.kills>=LADDER.length
+      :isRoyale(this.mode) ? p.alive&&rank===1
       : this.mode === "zombie" ? this.wave >= 4
       : this.mode === "point" ? this.scoreMine > this.scoreTheirs
       : this.mode === "bounty" ? this.bountyKills >= 2
@@ -3572,6 +3422,7 @@ export class Engine {
     addCoins(coins);
     addXp(xp);
     addStats({ matches: 1, wins: won ? 1 : 0 });
+    completeRound(won,p.kills,rank,isRoyale(this.mode));
     // daily missions + the slow gem trickle (wins only, objective modes pay more)
     trackDaily({
       matches: 1,
@@ -3583,8 +3434,8 @@ export class Engine {
     if (won) addGems(objective ? 3 : 2);
     // personal best for this mode
     const measure =
-      this.mode === "zombie" || this.mode === "build" ? this.wave
-      : this.mode === "br" ? (p.alive ? 1 : 0)
+      this.mode==="range"?this.field.scores:this.mode==="prop"?Math.floor(this.field.time):isHorde(this.mode)?this.wave
+      : isRoyale(this.mode) ? (won ? 1 : 0)
       : this.mode === "point" ? this.scoreMine
       : this.mode === "bounty" ? this.bountyKills
       : this.mode === "rescue" ? this.rescued
@@ -3596,32 +3447,15 @@ export class Engine {
       // speed runs are scored by time, so only a finished lap counts
       if (this.objDone) recordBest(this.mode, this.cpT, true);
     } else recordBest(this.mode, measure);
-    // global board: one comparable run score per mode (speed runs are timed)
-    const runScore =
-      p.kills * 10 + p.headshots * 5 + (won ? 100 : 0) +
-      (this.mode === "zombie" || this.mode === "build" ? this.wave * 25 : 0) +
-      (this.mode === "br" && p.alive ? 50 : 0) +
-      (this.mode === "rescue" ? this.rescued * 40 : 0) +
-      (this.mode === "deliver" ? this.delivered * 40 : 0) +
-      (this.mode === "point" ? this.scoreMine * 25 : 0) +
-      (this.mode === "bounty" ? this.bountyKills * 30 : 0);
-    // personal bests only, posted in the background
-    const boardValue = this.mode === "speed" ? (this.objDone ? this.cpT : NaN) : runScore;
-    if (Number.isFinite(boardValue) && boardValue > 0) {
-      const save = getSave();
-      submitRun(
-        { mode: this.mode, value: boardValue, kills: p.kills, headshots: p.headshots, coins },
-        save.name,
-        save.skin
-      ).catch(() => {});
-    }
     this.earned += coins;
     this.xpEarned += xp;
     if (won) sfx.win();
     else sfx.lose();
     this.cb.onHud(this.hudState());
     this.cb.onCountdown(
-      this.mode === "br" ? (p.alive ? "VICTORY ROYALE!" : "ELIMINATED")
+      this.mode==="range"?this.field.scores+" / "+this.field.shots
+      :this.mode==="survival"||this.mode==="prop"||this.mode==="gungame"?(won?"VICTORY ROYALE!":"ELIMINATED")
+      :isRoyale(this.mode) ? (won ? "VICTORY ROYALE!" : "ELIMINATED")
       : this.mode === "zombie" ? `WAVE ${this.wave} ${p.alive ? "CLEARED" : "FAILED"}`
       : this.mode === "bomb" ? (won ? "BOMB DETONATED" : "BOMB STOPPED")
       : this.mode === "rescue" ? (won ? "ALL RESCUED" : "RESCUE FAILED")
@@ -3635,15 +3469,15 @@ export class Engine {
       if (this.disposed) return;
       this.cb.onEnd({
         rows, rank, kills: p.kills, deaths: p.deaths, headshots: p.headshots, bestStreak: this.bestStreak,
-        coins: this.earned, xp: this.xpEarned, won, duration: this.cfg.duration,
+        replay:this.after.best,coins: this.earned, xp: this.xpEarned, won, duration: this.cfg.duration,
         mode: this.mode, teamKills, myTeam, meta: this.modeMeta(),
       });
-    }, 1800);
+    }, this.field.replay>0?2360:1800);
   }
 
   /* ---------------------------------------------------------------- */
   dispose() {
-    this.disposed = true;
+    this.disposed = true;this.after.dispose();this.field.dispose();
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
     window.removeEventListener("keydown", this.onKeyDown);
@@ -3673,6 +3507,7 @@ export class Engine {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat?.dispose?.();
     });
+    this.crowd?.dispose();
     this.fighters.forEach((f) => f.char?.dispose());
     this.fx.dispose();
     this.weather.dispose();
@@ -3686,9 +3521,7 @@ export class Engine {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* battle royale cargo plane: open ramp at the back, props turning      */
-/* ------------------------------------------------------------------ */
+/* ---- battle royale plane: open rear ramp, spinning props ---- */
 function makePlane(): THREE.Group {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: "#48566b", metalness: 0.75, roughness: 0.4 });
