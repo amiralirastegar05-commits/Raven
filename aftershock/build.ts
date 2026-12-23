@@ -1,0 +1,1 @@
+export const BUILD_TAG = "R4-AFTERSHOCK-OFFLINE";
