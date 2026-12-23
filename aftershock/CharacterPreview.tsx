@@ -10,10 +10,11 @@ import { getSave } from "./storage";
 import {applyFinish} from "./finishes";
 import { Character } from "./character";
 import type { SkinDef } from "./skins";
+import type { Cosmetics } from "./cosmetics";
 import { LOW_END } from "./perf";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0, hero=false, weapon }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number; hero?:boolean; weapon?:string }) {
+export default function CharacterPreview({ skin, cos, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0, hero=false, weapon }: { skin: SkinDef; cos?: Cosmetics; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number; hero?:boolean; weapon?:string }) {
   const host = useRef<HTMLDivElement>(null);
   /** stops the draw loop while something covers the preview (no stale frame lost) */
   const pausedRef = useRef(paused);
@@ -98,7 +99,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     const setSkin = (s: SkinDef) => {
       releaseKit?.();
       if (char) char.dispose();
-      char = new Character(s, "", false,weapon);
+      char = new Character(s, "", false, weapon, cos);
       if(hero)uniform(char,pref.accessory,true);
       evolve(char,getSave().storm.evolution?.[s.id]||1);if(weapon)evolveRifle(char.gunPivot,weapon,getSave().weaponLevels[weapon]||1);
       char.tag.visible = false;
@@ -240,7 +241,7 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
 
   useEffect(() => {
     api.current?.setSkin(skin);
-  }, [skin, accent, walk, drop, platform, hero, weapon]);
+  }, [skin, accent, walk, drop, platform, hero, weapon, cos]);
 
   const pos = /\babsolute\b/.test(className) ? "" : "relative";
   return <div ref={host} className={`${pos} ${className}`} style={{ touchAction: "none" }} />;

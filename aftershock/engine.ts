@@ -3,7 +3,7 @@ import {evolve,evolveRifle,uniform} from "./Forge";
 import {isRoyale} from "./modes";
 import {isMelee,REACH,MARKSMEN} from "./weapons";
 import {StormField} from "./StormField";
-import { Crowd, canopy, cargoDetails, type Landing } from "./Royale";
+import { Crowd, canopy, type Landing } from "./Royale";
 import { completeRound } from "./NightProgress";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -14,6 +14,7 @@ import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
+import type { Cosmetics } from "./cosmetics";
 import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
 
 import { trackDaily } from "./progress";
@@ -180,6 +181,8 @@ export interface EngineConfig {
   attachments?: AttachmentSet;
   /** start the match behind the shoulder */
   thirdPerson?: boolean;
+  /** hat / mask / backpack worn over the skin */
+  cos?: Cosmetics;
 }
 
 /* ------------------------------------------------------------------ */
@@ -353,6 +356,10 @@ export class Engine {
   /** seconds left on the fuse once planted */
   bombFuse = 0;
   private plantT = 0;
+  /** planted bomb fuse beep stamp */
+  private bombBeepAt = 0;
+  /** amber/green ground ring that shows plant or defuse progress */
+  private workRing: THREE.Mesh | null = null;
   private defuseT = 0;
   /** rescue: how many downed people are back up, and the current one */
   rescued = 0;
@@ -562,7 +569,7 @@ export class Engine {
     this.player.team = isTeamMode(this.mode) ? (cfg.team === 1 ? 1 : 0) : -1;
     // the local player owns a body too: it is hidden in first person and only
     // shown while the emote camera orbits around it
-    this.player.char = new Character(cfg.skin, cfg.name, q !== "low",this.weapon.id);
+    this.player.char = new Character(cfg.skin, cfg.name, q !== "low",this.weapon.id, cfg.cos);
     applyFinish(this.player.char.gunPivot.children[0],cfg.finish);
     this.player.char.tag.visible = false;
     this.player.char.root.visible = false;
@@ -802,47 +809,8 @@ export class Engine {
 
       // ---- the drop: a plane crosses the island, the player jumps out ----
       const b2 = this.world.bounds;
-      const plane = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: "#3d4756", metalness: 0.7, roughness: 0.42 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: "#8b98ab", metalness: 0.8, roughness: 0.3 });
-      const glassMat = new THREE.MeshStandardMaterial({ color: "#7dd3fc", metalness: 0.2, roughness: 0.05, emissive: "#38bdf8", emissiveIntensity: 0.4 });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.25, 13, 14), skinMat);
-      body.rotation.x = Math.PI / 2;
-      plane.add(body);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3.4, 14), trimMat);
-      nose.rotation.x = -Math.PI / 2;
-      nose.position.z = -7.6;
-      plane.add(nose);
-      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.35, 14, 10), glassMat);
-      cockpit.position.set(0, 0.55, -6.2);
-      cockpit.scale.set(1, 0.6, 1.5);
-      plane.add(cockpit);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 0.32, 3.1), trimMat);
-      wing.position.set(0, -0.1, 0.6);
-      plane.add(wing);
-      const wing2 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.26, 1.9), skinMat);
-      wing2.position.set(0, 0.5, 5.6);
-      plane.add(wing2);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 1.6), trimMat);
-      tail.position.set(0, 1.2, 5.6);
-      plane.add(tail);
-      for (const sx of [-1, 1]) {
-        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.6, 10), skinMat);
-        eng.rotation.x = Math.PI / 2;
-        eng.position.set(sx * 3.6, -0.5, 0.4);
-        plane.add(eng);
-        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), new THREE.MeshBasicMaterial({ color: "#dbeafe", transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
-        disc.position.set(sx * 3.6, -0.5, -1.0);
-        plane.add(disc);
-      }
-      cargoDetails(plane);
-      plane.scale.setScalar(1.12);
-      plane.rotation.y = Math.PI / 2;
+      const plane = makePlane();
       plane.visible = false;
-      plane.traverse((o) => {
-        o.castShadow = false;
-        o.frustumCulled = false;
-      });
       this.scene.add(plane);
       this.planeObj = plane;
       this.modeObjs.push(plane);
@@ -1645,7 +1613,10 @@ export class Engine {
     }
     this.fire.cd = Math.max(0, this.fire.cd - dt);
     if (this.reloadT > 0) {
+      const before = 1 - this.reloadT / Math.max(0.001, this.reloadTotal);
       this.reloadT = Math.max(0, this.reloadT - dt);
+      const after = 1 - this.reloadT / Math.max(0.001, this.reloadTotal);
+      if (before < 0.55 && after >= 0.55) sfx.reload("in");
       if (this.reloadT === 0) this.finishReload();
     }
     this.shake = Math.max(0, this.shake - dt * 1.6);
@@ -1823,19 +1794,20 @@ export class Engine {
       cam.position.set(p.pos.x + Math.sin(ang) * dist, p.pos.y + 1.85 + Math.sin(this.danceT * 2) * 0.1, p.pos.z + Math.cos(ang) * dist);
       cam.lookAt(p.pos.x, p.pos.y + 1.02, p.pos.z);
     } else if (this.thirdPerson && this.scopeT < 0.4 && p.alive) {
-      // behind the shoulder: the body is drawn, the rifle rides on the hip
-      const dist = 3.05 + (1 - this.scopeT) * 0.25;
+      // third person: the rig hangs behind the shoulder but keeps the *same*
+      // yaw and pitch as first person, so dragging never flips the view
+      const dist = 3.35;
+      const side = 0.6;
       const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
       const fwx = -Math.sin(p.yaw) * cp, fwy = sp, fwz = -Math.cos(p.yaw) * cp;
       const rgx = Math.cos(p.yaw), rgz = -Math.sin(p.yaw);
-      let cx = p.pos.x - fwx * dist + rgx * 0.72;
-      const cz = p.pos.z - fwz * dist + rgz * 0.72;
-      let cy = eyeY + 0.42 - fwy * dist;
-      const gy = this.world.standY(cx, cz, 0.35, cy + 0.8);
-      if (!Number.isNaN(gy) && cy < gy + 0.4) cy = gy + 0.4;
+      const cx = p.pos.x - fwx * dist + rgx * side;
+      const cz = p.pos.z - fwz * dist + rgz * side;
+      let cy = eyeY + 0.3 - fwy * dist;
+      const gy = this.world.standY(cx, cz, 0.3, cy + 0.7);
+      if (!Number.isNaN(gy) && cy < gy + 0.35) cy = gy + 0.35;
       cam.position.set(cx, cy, cz);
-      cam.lookAt(p.pos.x + fwx * 12, eyeY + fwy * 12 + 0.1, p.pos.z + fwz * 12);
-      cam.rotation.z = roll;
+      cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
     } else {
       cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
       cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
@@ -1852,8 +1824,13 @@ export class Engine {
     const vm = this.vm;
     vm.group.visible = p.alive && this.scopeT < 0.35 && this.danceT < 0 && !(this.thirdPerson && this.scopeT < 0.35);
     vm.group.position.set(this.swayX + bobX * 1.5, this.swayY + bobY * 1.2 - ease * 0.14, 0);
-    vm.gun.position.z = -0.3 + this.vmRecoil * 0.09;
-    vm.gun.rotation.x = this.vmRecoil * 0.1;
+    // a reload is animated: the rifle dips, rolls and comes back up
+    const rl = this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0;
+    const dip = this.reloadT > 0 ? Math.sin(Math.min(1, Math.max(0, rl)) * Math.PI) : 0;
+    vm.gun.position.z = -0.3 + this.vmRecoil * 0.09 + dip * 0.16;
+    vm.gun.position.y = -dip * 0.22;
+    vm.gun.rotation.x = this.vmRecoil * 0.1 + dip * 0.55;
+    vm.gun.rotation.z = dip * 0.4;
     if (this.vmFlashT > 0) {
       this.vmFlashT -= dt;
       if (this.vmFlashT <= 0) vm.flash.visible = false;
@@ -1934,16 +1911,29 @@ export class Engine {
       if (!this.bombPlanted) {
         const inside = p.alive && Math.hypot(p.pos.x - this.site.x, p.pos.z - this.site.z) < this.site.r;
         this.plantT = clamp(this.plantT + (inside ? dt : -dt * 1.6), 0, 3);
+        if (inside && this.plantT > 0 && this.time - (this.bombBeepAt || 0) > 0.5) {
+          this.bombBeepAt = this.time;
+          sfx.bombPlant();
+        }
+        this.updateWorkRing();
         if (this.plantT >= 3) {
           this.bombPlanted = true;
           this.bombFuse = 45;
           this.defuseT = 0;
           this.cb.onPopup("BOMB PLANTED!", "streak");
           this.cb.onCountdown("GET BACK!");
-          sfx.coin();
+          sfx.bombPlant();
+          this.shake = 0.25;
         }
       } else {
         this.bombFuse = Math.max(0, this.bombFuse - dt);
+        this.updateWorkRing();
+        // the fuse speeds up: 1 s → 0.5 s → 0.22 s between beeps
+        const urgency = this.bombFuse < 10 ? 2 : this.bombFuse < 25 ? 1 : 0;
+        if (this.time - (this.bombBeepAt || 0) > [1, 0.5, 0.22][urgency]) {
+          this.bombBeepAt = this.time;
+          sfx.bombBeep(urgency);
+        }
         const near = this.bots.filter((f) => f.alive && f.team === 1 && Math.hypot(f.pos.x - this.site.x, f.pos.z - this.site.z) < 3.4).length;
         if (near > 0) {
           this.defuseT += dt;
@@ -1956,6 +1946,9 @@ export class Engine {
         } else this.defuseT = Math.max(0, this.defuseT - dt);
         if (this.bombFuse <= 0) {
           this.objDone = true;
+          sfx.boom();
+          this.shake = 1;
+          this.fx.burst(this.site.x, p.pos.y + 1.2, this.site.z, ["#fde68a", "#fb923c", "#ef4444", "#ffffff"], 40, 14, 0.4, 1.4, 0, 0.6, 0, 1);
           this.cb.onPopup("TARGET DOWN!", "streak");
           this.finish();
           return;
@@ -2502,7 +2495,7 @@ export class Engine {
     this.fire.held = false;
     this.fire.zoomed = false;
     this.cb.onPopup(`${this.weapon.name} · RELOAD`, "info");
-    sfx.clank();
+    sfx.reload("out");
   }
   private finishReload() {
     const spec = ammoSpec(this.weapon);
@@ -2627,7 +2620,7 @@ export class Engine {
     this.player.onGround=false;
     this.dropT = 0;
     const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
-    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 7.4, this.plane.y + 0.9, this.plane.z - (this.planeVel.z / l) * 7.4);
+    this.player.pos.set(this.plane.x - (this.planeVel.x / l) * 10.2, this.plane.y + 1.15, this.plane.z - (this.planeVel.z / l) * 10.2);
     this.player.vel.set(this.planeVel.x * 0.5, -2, this.planeVel.z * 0.5);
     if (this.chuteObj) this.chuteObj.visible = false;
 
@@ -2727,10 +2720,41 @@ export class Engine {
     }
   }
 
+  /** ring under the player: fills up while the bomb is being planted or cut */
+  private updateWorkRing() {
+    const p = this.player;
+    const plant = !this.bombPlanted ? this.plantT / 3 : 0;
+    const cut = this.bombPlanted ? this.defuseT / 2.6 : 0;
+    const prog = Math.max(plant, cut);
+    const active = p.alive && prog > 0.02 && this.phase === "playing";
+    if (!this.workRing) {
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.92, 40),
+        new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      m.rotation.x = -Math.PI / 2;
+      this.workRing = m;
+      this.scene.add(m);
+      this.modeObjs.push(m);
+    }
+    const r = this.workRing;
+    r.visible = active;
+    if (!active) return;
+    r.position.set(this.site.x, p.pos.y + 0.07, this.site.z);
+    (r.material as THREE.MeshBasicMaterial).color.set(cut > 0 ? "#22c55e" : "#f59e0b");
+    (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.55 * prog;
+    r.scale.setScalar(1.5 - 0.55 * Math.min(1, prog));
+    r.rotation.z = this.time * (cut > 0 ? -1.4 : 1.9);
+  }
+
   /** the plane keeps flying on its route (it also survives the jump for a few seconds) */
   private advancePlane(dt: number) {
     if(this.phase==="playing")this.plane.addScaledVector(this.planeVel,dt);
     this.planeObj?.traverse(obj=>{if(obj.name==="rotor")obj.rotation.z+=dt*26;});
+    const props = this.planeObj?.userData.props as { rotation: { z: number } }[] | undefined;
+    if (props) for (const pr of props) pr.rotation.z += dt * 46;
+    const tail = this.planeObj?.getObjectByName("tailLight");
+    if (tail) (tail as THREE.Mesh).visible = Math.floor(this.time * 3) % 2 === 0;
     const b = this.world.bounds;
     if (this.plane.x < b.x0 - 60 || this.plane.x > b.x1 + 60 || this.plane.z < b.z0 - 60 || this.plane.z > b.z1 + 60) {
       // loop the route back over the island so it is always somewhere overhead
@@ -2760,7 +2784,7 @@ export class Engine {
       const l = Math.hypot(this.planeVel.x, this.planeVel.z) || 1;
       const fx = this.planeVel.x / l;
       const fz = this.planeVel.z / l;
-      p.pos.set(this.plane.x - fx * 7.4, this.plane.y + 1.35, this.plane.z - fz * 7.4);
+      p.pos.set(this.plane.x - fx * 10.2, this.plane.y + 1.15, this.plane.z - fz * 10.2);
       p.vel.set(0, 0, 0);
       // look down the flight path on the first frames, after that the player looks around
       if (this.dropT < 0.12) p.yaw = Math.atan2(-fx, -fz);
@@ -3192,6 +3216,16 @@ export class Engine {
     f.char?.fire();
     const d = f.pos.distanceTo(this.camera.position);
     sfx.shot(d, this.panOf(f.pos.x, f.pos.z), false);
+    // a near miss cracks past your ear
+    if (t.isPlayer && res.target !== t) {
+      const cx0 = t.pos.x - ex, cy0 = t.pos.y + 1.15 - ey, cz0 = t.pos.z - ez;
+      const proj = cx0 * dx + cy0 * dy + cz0 * dz;
+      if (proj > 1 && proj < dist * 1.8) {
+        const px = ex + dx * proj, py = ey + dy * proj, pz = ez + dz * proj;
+        const miss = Math.hypot(px - t.pos.x, py - (t.pos.y + 1.15), pz - t.pos.z);
+        if (miss < 2.8) sfx.whiz(this.panOf(px, pz));
+      }
+    }
     if (res.target) {
       this.impactBody(res.target, ex + dx * res.t, ey + dy * res.t, ez + dz * res.t);
       this.damage(res.target, f, res.head ? sk.dmg * 1.6 : sk.dmg, res.head);
@@ -3213,10 +3247,13 @@ export class Engine {
       c.root.rotation.y = f.yaw;
       const hs = Math.hypot(f.vel.x, f.vel.z);
       const fwd = -Math.sin(f.yaw) * f.vel.x - Math.cos(f.yaw) * f.vel.z;
+      const posing = f.isPlayer && f.alive && this.mode === "bomb" && (this.plantT > 0.05 || (this.bombPlanted && this.defuseT > 0.05));
       c.update(dt, {
         speed: hs, onGround: f.onGround, pitch: f.pitch, dir: fwd >= -0.2 ? 1 : -1, dead: !f.alive, time: this.time,
         dance: f.isPlayer ? this.danceT : -1,
         danceKind: f.isPlayer ? this.danceKind : undefined,
+        pose: posing ? (this.bombPlanted ? "defuse" : "plant") : "none",
+        poseMix: posing ? Math.min(1, Math.max(this.plantT / 0.5, this.defuseT / 0.4)) : 0,
       });
       // spawn-protection blink
       const protectedNow = f.alive && this.time < f.protectUntil;
@@ -3230,7 +3267,7 @@ export class Engine {
           c.armL.rotation.set(falling?1.36:2.86,0,-.56);
           c.armR.rotation.set(falling?1.36:2.86,0,.56);
           c.legL.rotation.x=.24;c.legR.rotation.x=-.3;
-        }else if(this.danceT<0){
+        }else if(this.danceT<0&&!posing){
           c.armL.rotation.y=-.55;c.armR.rotation.y=.5;
           c.armR.rotation.z=c.armL.rotation.z=0;
         }
@@ -3482,4 +3519,143 @@ export class Engine {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
+}
+
+/* ---- battle royale plane: open rear ramp, spinning props ---- */
+function makePlane(): THREE.Group {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: "#48566b", metalness: 0.75, roughness: 0.4 });
+  const belly = new THREE.MeshStandardMaterial({ color: "#2b3442", metalness: 0.7, roughness: 0.5 });
+  const trim = new THREE.MeshStandardMaterial({ color: "#9fb0c6", metalness: 0.85, roughness: 0.28 });
+  const violet = new THREE.MeshStandardMaterial({ color: "#6d28d9", metalness: 0.5, roughness: 0.35, emissive: "#4c1d95", emissiveIntensity: 0.35 });
+  const cyan = new THREE.MeshStandardMaterial({ color: "#22d3ee", metalness: 0.5, roughness: 0.3, emissive: "#0e7490", emissiveIntensity: 0.5 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#7dd3fc", metalness: 0.2, roughness: 0.05, emissive: "#38bdf8", emissiveIntensity: 0.35 });
+  const cabin = new THREE.MeshStandardMaterial({ color: "#151a22", metalness: 0.3, roughness: 0.8, side: THREE.DoubleSide });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0d1117", metalness: 0.5, roughness: 0.6 });
+
+  // fuselage (open tube so you can see the cargo bay)
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.35, 13.4, 18, 1, true), skin);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.27, 13.2, 18, 1, true), cabin);
+  inner.rotation.x = Math.PI / 2;
+  inner.position.y = -0.02;
+  g.add(inner);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 10.4), belly);
+  floor.position.set(0, -0.95, 0.9);
+  g.add(floor);
+  // nose + cockpit
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.8, 18), trim);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.set(0, 0.06, -7.6);
+  g.add(nose);
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.28, 18, 12), glass);
+  cockpit.scale.set(1, 0.62, 1.45);
+  cockpit.position.set(0, 0.62, -5.9);
+  g.add(cockpit);
+  // livery stripes
+  for (const sx of [-1, 1]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 11.6), violet);
+    stripe.position.set(sx * 1.5, 0.34, 0.2);
+    g.add(stripe);
+    const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 11.6), cyan);
+    stripe2.position.set(sx * 1.5, 0.12, 0.2);
+    g.add(stripe2);
+  }
+  // main wing
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(19, 0.36, 3.8), trim);
+  wing.position.set(0, 0.42, 0.15);
+  g.add(wing);
+  for (const sx of [-1, 1]) {
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.25, 2.6), skin);
+    winglet.position.set(sx * 9.3, 0.95, 0.3);
+    winglet.rotation.z = sx * -0.12;
+    g.add(winglet);
+    const tipLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 8, 8),
+      new THREE.MeshBasicMaterial({ color: sx < 0 ? "#ff3b30" : "#4ade80" })
+    );
+    tipLight.position.set(sx * 9.45, 0.9, 0.2);
+    g.add(tipLight);
+  }
+  // four engines with spinning props
+  const props: THREE.Object3D[] = [];
+  for (const sx of [-1, 1]) {
+    for (const ox of [3.6, 6.9]) {
+      const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.44, 2.9, 12), skin);
+      nacelle.rotation.x = Math.PI / 2;
+      nacelle.position.set(sx * ox, -0.1, -0.1);
+      g.add(nacelle);
+      const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.5, 10), trim);
+      spinner.rotation.x = -Math.PI / 2;
+      spinner.position.set(sx * ox, -0.1, -1.7);
+      g.add(spinner);
+      const prop = new THREE.Group();
+      prop.position.set(sx * ox, -0.1, -1.5);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.06), dark);
+        blade.rotation.z = (b / 3) * Math.PI * 2;
+        prop.add(blade);
+      }
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 18), new THREE.MeshBasicMaterial({ color: "#dbeafe", transparent: true, opacity: 0.14, side: THREE.DoubleSide }));
+      prop.add(disc);
+      g.add(prop);
+      props.push(prop);
+    }
+  }
+  // tail section
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.0, 2.1), trim);
+  fin.position.set(0, 1.7, 5.3);
+  g.add(fin);
+  const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.5, 2.1), violet);
+  finTip.position.set(0, 3.0, 5.3);
+  g.add(finTip);
+  const stab = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.24, 1.5), trim);
+  stab.position.set(0, 0.5, 5.5);
+  g.add(stab);
+  const tailLight = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
+  tailLight.name = "tailLight";
+  tailLight.position.set(0, 3.3, 5.2);
+  g.add(tailLight);
+
+  // ---- the open ramp at the back (this is the door you jump from) ----
+  const doorFrameMat = new THREE.MeshStandardMaterial({ color: "#7c3aed", metalness: 0.6, roughness: 0.3, emissive: "#4c1d95", emissiveIntensity: 0.7 });
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.7, 0.22), doorFrameMat);
+    post.position.set(sx * 1.32, 0.25, 6.55);
+    g.add(post);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 0.24), doorFrameMat);
+  lintel.position.set(0, 1.55, 6.55);
+  g.add(lintel);
+  const rampPivot = new THREE.Group();
+  rampPivot.position.set(0, -0.95, 6.5);
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 3.6), belly);
+  ramp.position.set(0, 0, 1.8);
+  rampPivot.add(ramp);
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.07, 0.09), trim);
+    rib.position.set(0, 0.09, 0.45 + i * 0.7);
+    rampPivot.add(rib);
+  }
+  const hazard = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.03, 0.3), cyan);
+  hazard.position.set(0, 0.1, 3.4);
+  rampPivot.add(hazard);
+  rampPivot.rotation.x = 0.36;
+  g.add(rampPivot);
+  // ramp straps hanging open
+  for (const sx of [-1, 1]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 0.05), doorFrameMat);
+    strap.position.set(sx * 1.2, 0.6, 6.5);
+    strap.rotation.z = sx * 0.16;
+    g.add(strap);
+  }
+
+  g.userData.props = props;
+  g.scale.setScalar(0.9);
+  g.traverse((o) => {
+    o.castShadow = false;
+    o.frustumCulled = false;
+  });
+  return g;
 }

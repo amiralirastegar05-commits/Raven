@@ -1,1 +1,1 @@
-export const BUILD_TAG = "R4-AFTERSHOCK-OFFLINE";
+export const BUILD_TAG = "R9-AFTERSHOCK";

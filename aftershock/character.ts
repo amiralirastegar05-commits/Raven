@@ -1,3 +1,4 @@
+import { HAT_GEAR, PACK_GEAR, type Cosmetics } from "./cosmetics";
 import {forge,furniture,uniform} from "./Forge";
 import {isMelee,MARKSMEN} from "./weapons";
 import {dressMannequin} from "./Showcase";
@@ -215,6 +216,10 @@ export interface AnimState {
   dance?: number;
   /** which emote is playing (see dances.ts) */
   danceKind?: string;
+  /** planted the bomb / defusing it: arms go down, knees bend */
+  pose?: "plant" | "defuse" | "none";
+  /** 0..1 blend for the pose */
+  poseMix?: number;
 }
 
 /* ---------- character ---------- */
@@ -249,9 +254,12 @@ export class Character {
     return gun.group;
   }
 
-  constructor(skin: SkinDef, name: string, shadows = true, weapon?:string) {
+  constructor(skin: SkinDef, name: string, shadows = true, weapon?:string, cos?: Cosmetics) {
     this.skin = skin;
-    const s = skin;
+    // worn gear replaces the skin's own helmet/backpack so nothing doubles up
+    const s = cos
+      ? { ...skin, gear: skin.gear.filter((g) => !HAT_GEAR.includes(g) && !PACK_GEAR.includes(g)) }
+      : skin;
     const sh = shadows;
     this.root.add(this.body);
 
@@ -297,6 +305,7 @@ export class Character {
     this.head.add(hm);
     this.addHair(s);
     this.addGear(s);
+    if (cos) this.addCosmetics(cos, s);
     if (s.flag) {
       const cv = document.createElement("canvas");
       cv.width = 30;
@@ -446,6 +455,92 @@ export class Character {
     }
   }
 
+  /** hat / mask / backpack chosen by the player */
+  private addCosmetics(cos: Cosmetics, s: SkinDef) {
+    const h = this.head;
+    const cloth = std(s.gearColor || s.shirt, { rough: 0.7, metal: 0.1 });
+    const dark = std("#12161f", { rough: 0.6, metal: 0.3 });
+    const metal = std(shade(s.gearColor || "#8b98ab", 0.1), { rough: 0.35, metal: 0.85 });
+    const glow = std("#0b1018", { rough: 0.3, metal: 0.4, emissive: s.accent, ei: 0.9 });
+    switch (cos.hat) {
+      case "cap":
+        mesh(h, 0.56, 0.13, 0.56, 0, 0.52, 0, cloth);
+        mesh(h, 0.5, 0.06, 0.22, 0, 0.47, -0.34, cloth, false);
+        mesh(h, 0.12, 0.06, 0.12, 0, 0.59, 0.16, std(s.accent), false);
+        break;
+      case "helmet":
+        mesh(h, 0.6, 0.2, 0.6, 0, 0.53, 0, metal);
+        mesh(h, 0.62, 0.06, 0.62, 0, 0.43, 0, std(shade(s.gearColor || "#8b98ab", -0.3)));
+        mesh(h, 0.1, 0.24, 0.4, 0.31, 0.36, 0.04, metal, false);
+        mesh(h, 0.1, 0.24, 0.4, -0.31, 0.36, 0.04, metal, false);
+        mesh(h, 0.22, 0.1, 0.06, 0.16, 0.55, -0.28, glow, false);
+        break;
+      case "crown":
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          mesh(h, 0.07, 0.18, 0.07, Math.cos(a) * 0.22, 0.62, Math.sin(a) * 0.22, std("#fbbf24", { metal: 0.9, rough: 0.25 }), false);
+        }
+        mesh(h, 0.5, 0.06, 0.5, 0, 0.53, 0, std("#f59e0b", { metal: 0.9, rough: 0.3 }), false);
+        break;
+      case "astro":
+        mesh(h, 0.62, 0.62, 0.62, 0, 0.32, 0, std("#dbeafe", { rough: 0.1, metal: 0.2 }), false);
+        mesh(h, 0.5, 0.34, 0.5, 0, 0.26, 0.02, glow, false);
+        break;
+      case "kabuto":
+        mesh(h, 0.64, 0.18, 0.64, 0, 0.54, 0, metal);
+        mesh(h, 0.7, 0.08, 0.3, 0, 0.5, -0.3, std(s.accent), false);
+        mesh(h, 0.16, 0.1, 0.16, 0, 0.64, 0.1, std("#f2c14e", { metal: 0.9, rough: 0.3 }), false);
+        break;
+      case "tricorn":
+        mesh(h, 0.72, 0.08, 0.56, 0, 0.5, 0, dark);
+        mesh(h, 0.52, 0.16, 0.52, 0, 0.58, 0, dark);
+        mesh(h, 0.2, 0.05, 0.2, 0, 0.5, -0.3, std(s.accent), false);
+        break;
+      default:
+        break;
+    }
+    switch (cos.mask) {
+      case "balaclava":
+        mesh(h, 0.54, 0.34, 0.54, 0, 0.24, 0, dark);
+        mesh(h, 0.42, 0.1, 0.03, 0, 0.3, -0.28, std("#0b0f16"), false);
+        break;
+      case "visor":
+        mesh(h, 0.52, 0.12, 0.05, 0, 0.33, -0.27, glow, false);
+        mesh(h, 0.54, 0.05, 0.08, 0, 0.27, -0.26, std("#0b1018", { metal: 0.8, rough: 0.3 }), false);
+        break;
+      case "gas":
+        mesh(h, 0.5, 0.2, 0.16, 0, 0.26, -0.24, dark);
+        {
+          const filter = mesh(h, 0.16, 0.2, 0.16, 0, 0.16, -0.32, std("#4b5563", { metal: 0.7, rough: 0.4 }));
+          filter.rotation.x = 0.4;
+        }
+        mesh(h, 0.42, 0.1, 0.04, 0, 0.36, -0.27, std("#22d3ee", { rough: 0.2, metal: 0.3, emissive: "#0e7490", ei: 0.7 }), false);
+        break;
+      default:
+        break;
+    }
+    const u = this.upper;
+    switch (cos.pack) {
+      case "backpack":
+        mesh(u, 0.46, 0.5, 0.24, 0, 0.36, 0.26, cloth);
+        mesh(u, 0.4, 0.12, 0.06, 0, 0.2, 0.4, std(shade(s.gearColor || "#6b7280", -0.3)), false);
+        mesh(u, 0.08, 0.34, 0.06, 0.17, 0.42, -0.16, dark, false);
+        mesh(u, 0.08, 0.34, 0.06, -0.17, 0.42, -0.16, dark, false);
+        break;
+      case "radio":
+        mesh(u, 0.4, 0.34, 0.2, 0, 0.34, 0.28, dark);
+        mesh(u, 0.02, 0.4, 0.02, 0.15, 0.62, 0.28, std("#cbd5e1", { metal: 0.9 }), false);
+        mesh(u, 0.14, 0.08, 0.1, 0, 0.4, 0.4, std("#22d3ee", { metal: 0.2, rough: 0.4, emissive: "#0e7490", ei: 0.8 }), false);
+        break;
+      case "cape":
+        mesh(u, 0.56, 0.95, 0.06, 0, 0.1, 0.3, std(s.accent, { rough: 0.85 }));
+        mesh(u, 0.5, 0.1, 0.1, 0, 0.58, 0.26, std(shade(s.accent, -0.3)), false);
+        break;
+      default:
+        break;
+    }
+  }
+
   private addGear(s: SkinDef) {
     const h = this.head;
     const gc = std(s.gearColor, { rough: 0.6, metal: 0.2 });
@@ -550,6 +645,28 @@ export class Character {
     this.root.visible = true;
 
     // emote: the chosen dance drives the whole rig, gun tucked away
+    // bomb work: kneeling, both hands busy, rifle slung
+    if (st.pose && st.pose !== "none") {
+      const k = Math.max(0, Math.min(1, st.poseMix ?? 1));
+      const w = Math.sin(st.time * (st.pose === "plant" ? 9 : 6));
+      const w2 = Math.cos(st.time * (st.pose === "plant" ? 9 : 6));
+      this.body.position.x = 0;
+      this.body.position.y = -0.34 * k;
+      this.body.position.z = 0;
+      this.body.rotation.y = 0;
+      this.upper.position.set(0, 0.7, 0);
+      this.upper.rotation.set(0.72 * k, 0, 0);
+      this.head.rotation.set(0.34 * k, 0, 0);
+      this.legL.rotation.set(-0.95 * k, 0, 0.12 * k);
+      this.legR.rotation.set(0.55 * k, 0, -0.12 * k);
+      this.armR.rotation.set(Math.PI / 2 - 0.42 + w * 0.26, 0.16, -0.3);
+      this.armL.rotation.set(Math.PI / 2 - 0.42 + w2 * 0.26, -0.16, 0.3);
+      this.gunPivot.position.z = -0.26;
+      this.gunPivot.rotation.x = -0.55;
+      this.recoil = 0;
+      return;
+    }
+
     if (st.dance !== undefined && st.dance >= 0) {
       const d = st.dance;
       const kind = st.danceKind || "classic";

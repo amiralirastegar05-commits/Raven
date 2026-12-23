@@ -1,4 +1,4 @@
-import {useState,useRef} from "react";
+import {useState} from "react";
 import {ArrowRight,Swords,Radio,Copy,Shield,Check,BadgeCheck} from "lucide-react";
 import {useSave,updateSave,unlockWeapon,levelInfo} from "./storage";
 import {modify} from "./StormHQ";
@@ -11,7 +11,7 @@ import {sfx} from "./audio";
 import "./after.css";
 export function AfterHub({start,close}:{start:string;close:()=>void}){
  const s=useSave(),st=s.storm,fa=s.lang==="fa",t=(a:string,b:string)=>fa?a:b;
- const [tab,go]=useState(start),[focus,select]=useState(s.secondary),[msg,show]=useState(""),copy=useRef<HTMLInputElement>(null);
+ const [tab,go]=useState(start),[focus,select]=useState(s.secondary),[msg,show]=useState("");
  const w=getWeapon(focus),owned=s.weapons.includes(w.id),level=levelInfo(s.xp).level,prestige=st.prestige||0;
  const today=Math.floor((Date.now()+12600000)/86400000),d=String(today),got=st.checkin===d,streak=(Number(st.checkin)===today-1?(st.days||0)%7:0)+1;
  const deal=getWeapon(MARKSMEN[1+today%14]),off=Math.floor(deal.price*.6);
@@ -43,9 +43,22 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <h3>{t("نشان‌های من","Badges")}</h3><div>{tasks.map(([label,score,goal])=><span key={label} data-unlocked={score>=goal}>{label}<br/>{score>=goal?"✓":score+" / "+goal}</span>)}</div>
  <button disabled={level<(prestige+1)*10} onClick={()=>{updateSave({storm:{...st,prestige:prestige+1},gems:s.gems+20});sfx.coin()}}>{t("پرستیژ","Prestige")} {prestige+1} · {t("سطح","Level")} {level}/{(prestige+1)*10} · +20 ◆</button>
  </>:<>
- <h3>{t("کانال لایت گراف در ایتا","Light Graph on Eitaa")}</h3>
- <input readOnly dir="ltr" ref={copy} onClick={e=>e.currentTarget.select()} value="https://eitaa.com/light_graph_Es"/>
- <button className="s-gold" onClick={async()=>{const el=copy.current!;el.focus();el.select();let ok=false;try{ok=document.execCommand("copy");if(!ok){await navigator.clipboard.writeText(el.value);ok=true}}catch{}show(ok?t("کپی شد","Copied"):t("آدرس را لمس و کپی کن","Select & copy"))}}><Copy/>{msg||t("کپی آدرس کانال","Copy address")}</button>
+ <h3>{t("کانال‌های سازنده","Creator channels")}</h3>
+ {[
+   ["علی گراف","Ali Grapph","https://eitaa.com/Ali_Grapph"],
+   ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
+   ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
+ ].map(([faName,enName,url])=>(
+   <div key={url}>
+     <input readOnly dir="ltr" onClick={e=>e.currentTarget.select()} value={url}/>
+     <button className="s-gold" onClick={async()=>{
+       let ok=false;
+       try{ok=document.execCommand("copy");}catch{}
+       if(!ok){try{await navigator.clipboard.writeText(url);ok=true}catch{}}
+       show(ok?t("کپی شد","Copied"):t("آدرس را لمس و کپی کن","Select & copy"))}
+     }><Copy/>{msg||(fa?faName:enName)}</button>
+   </div>
+ ))}
  <p>{t("بازی آفلاین است. برای دیدن کانال، آدرس را در ایتا باز کن.","Open the copied address in Eitaa. Raven stays offline.")}</p></>}
  </section></div>}
  </section>

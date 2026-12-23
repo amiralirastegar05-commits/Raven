@@ -1,3 +1,4 @@
+import { DEFAULT_COS, sanitizeCosmetics, type Cosmetics } from "./cosmetics";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
 import {LOW_END} from "./perf";
@@ -168,6 +169,8 @@ export interface SaveData {
   records: Record<string, number>;
   /** camera: play the match from behind the shoulder */
   thirdPerson: boolean;
+  /** hat / mask / backpack worn over the skin */
+  cos: Cosmetics;
 }
 
 const KEY = "blockstrike.save.v1";
@@ -191,6 +194,7 @@ function defaults(): SaveData {
     finishes: {},
     attachments: {},
     thirdPerson: false,
+    cos: DEFAULT_COS,
     weapon: "atlas",
     secondary: "knife",
     weapons: [...FREE_WEAPONS],
@@ -252,6 +256,7 @@ function load(): SaveData {
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
       thirdPerson: p.thirdPerson === true,
+      cos: sanitizeCosmetics(p.cos),
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", "glacier", "novaops", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
       map: isRoyale(p.mode)?"island":typeof p.map === "string" && p.map !== "island" && p.map !== "sky" ? p.map : d.map,

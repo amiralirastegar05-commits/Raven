@@ -7,7 +7,8 @@
     "dev": "vite --open /app.html",
     "build": "vite build && node scripts/deploy.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:new": "cd aftershock && npm run build && cd .. && node scripts/publish-new.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

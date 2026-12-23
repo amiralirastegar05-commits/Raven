@@ -17,11 +17,12 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 
-import { BUILD_TAG } from "./build";
+import SecretDoor from "./SecretDoor";
 import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
+import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { FINISHES } from "./finishes";
 import { CHARMS, DEFAULT_ATTACH, SCOPES, STICKERS, attachmentsOf, type AttachmentSet } from "./attachments";
 import LayoutEditor from "./LayoutEditor";
@@ -340,7 +341,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
       <nav>{groups.map((v,i)=><button key={v.icon} aria-pressed={group===i} onClick={()=>{sfx.click();setGroup(i);setConfirm(false);setResetS(false);}}>
         <Icon name={v.icon} size={19} color={group===i?"#ffbc37":"#a6bdd4"}/>{v.title}
-      </button>)}<small dir="ltr">RAVEN · {BUILD_TAG}</small></nav>
+      </button>)}<SecretDoor /></nav>
       <div key={g.icon} className="scroll-y rv-preferences"><Group icon={g.icon} color="#ffbc37" title={g.title}>{g.content}</Group></div>
     </div>
   );
@@ -1189,6 +1190,38 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                     </Btn>
                   )}
                 </div>
+                <div className="mt-1.5 flex flex-col gap-1">
+                  {([
+                    { k: "hat" as const, label: faName ? "کلاه" : "HAT", list: HATS, cur: save.cos.hat },
+                    { k: "mask" as const, label: faName ? "ماسک" : "MASK", list: MASKS, cur: save.cos.mask },
+                    { k: "pack" as const, label: faName ? "کوله" : "PACK", list: PACKS, cur: save.cos.pack },
+                  ]).map((row) => (
+                    <div key={row.k} className="flex items-center gap-1">
+                      <span className="w-[30px] shrink-0 text-[8px] font-black tracking-wider text-white/40">{row.label}</span>
+                      <div style={{ display: "flex", gap: 3, overflowX: "auto", flex: 1, paddingBottom: 1 }}>
+                        {row.list.map((o) => {
+                          const on = row.cur === o.id;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              onClick={() => { sfx.click(); updateSave({ cos: { ...save.cos, [row.k]: o.id } as Cosmetics }); }}
+                              className="shrink-0 rounded-[6px] px-1.5 py-[3px] text-[8px] font-black leading-none"
+                              style={{
+                                touchAction: "manipulation",
+                                background: on ? "linear-gradient(180deg,#22d3ee,#0891b2)" : "rgba(255,255,255,.08)",
+                                color: on ? "#04202a" : "rgba(255,255,255,.6)",
+                                border: on ? "1px solid #67e8f9" : "1px solid rgba(255,255,255,.12)",
+                              }}
+                            >
+                              {faName ? o.fa : o.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
                 <div className="mt-1 h-6 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
               </div>
             </>
@@ -1199,6 +1232,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 key={skin.id + (skin.stamp ?? "")+evolution}
                 hero weapon={skin.gun||save.weapon} platform={false}
                 skin={skin}
+                cos={save.cos}
                 accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
                 className="relative min-h-0 flex-1"
                 dance={dancePreview}
