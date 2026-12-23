@@ -94,7 +94,7 @@ export class Crowd {
 
 export function canopy(){
   const g=new THREE.Group(), points:THREE.Vector3[]=[];
-  const materials=["#1e3445","#ffa927","#ffd875"].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide}));
+  const materials=["#1e3445","#ffa927","#ffd875"].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.FrontSide}));
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
     const cell=new THREE.Mesh(new THREE.SphereGeometry(1,4,6,a,Math.PI/6+.004,0,1.49),materials[[0,1,1,1,1,0,0,1,2,1,1,0][i]]);

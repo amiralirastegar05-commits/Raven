@@ -681,6 +681,7 @@ export default function GameScreen({
           map: getMap(mapIdRef.current),
           duration: isRoyale(s.mode)?240:s.duration,
           skin: getSkin(s.skin),
+          cos: s.cos,
           name: s.name,
           difficulty: s.difficulty,
           botCount: s.botCount,
