@@ -300,3 +300,12 @@
 .nf-slings{left:max(14px,calc(env(safe-area-inset-left) + 10px))!important;gap:.42em!important}
 .nf-slings>button{min-height:clamp(44px,13vh,60px)!important;min-width:clamp(44px,13vh,60px)!important;border-radius:.7em!important}
 .nf-slings>button svg{width:1.5em!important;height:1.5em!important}
+
+/* spectator camera after a royale death */
+.nf-spectate{position:absolute;z-index:5;left:50%;top:calc(2.3cqh + 2.4em);transform:translateX(-50%);
+  display:flex;align-items:center;gap:.5em;padding:.18em .7em;border-radius:2em;
+  background:#05101cd9;border:1px solid #7fd4ff59;box-shadow:0 0 18px #000a}
+.nf-spectate svg{width:1.15em;height:1.15em;color:#7fd4ff}
+.nf-spectate b{font:900 1em Barlow;color:#eaf6ff;letter-spacing:.03em}
+.nf-spectate span{font:800 .95em Barlow;color:#ffd267}
+.nf-spectate button{padding:.1em .6em;border-radius:1em;border:1px solid #ffd26766;background:#ffd2671f;color:#ffe6a6;font:800 .85em Barlow}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Btn, Panel, PanelHead, Pick, TabStrip } from "./common";
+import { Btn, Panel, PanelHead, Pick } from "./common";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { addCoins, addGems, useSave } from "./storage";
@@ -14,11 +14,11 @@ type Tab = "account" | "board" | "friends";
 
 const row = "flex items-center justify-between rounded-[8px] border border-white/10 bg-white/5 px-2 py-[5px] text-[11px]";
 
-export default function CloudAccount({ back, start = "account" }: { back: () => void; start?: Tab }) {
+export default function CloudAccount({ back, start = "account", onSocial }: { back: () => void; start?: Tab; onSocial?: () => void }) {
   const fa = (localStorage.getItem("lang") || "fa") !== "en";
   const t = (a: string, b: string) => (fa ? a : b);
   const save = useSave();
-  const [tab, setTab] = useState<Tab>(start);
+  const [tab] = useState<Tab>(start);
   const [user, setUser] = useState(authUser());
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
@@ -91,15 +91,17 @@ export default function CloudAccount({ back, start = "account" }: { back: () => 
             {t("بازگشت", "back")}
           </button>
         } />
-        <TabStrip<Tab>
-          value={tab}
-          onChange={(v) => { sfx.click(); setTab(v); setMsg(""); }}
-          options={[
-            { v: "account", label: t("حساب", "account") },
-            { v: "board", label: t("رتبه‌بندی", "board") },
-            { v: "friends", label: t("دوستان", "friends") },
-          ]}
-        />
+        {/* this screen is only the account and the cloud save now: the ranking,
+            friends and chat live in their own hub */}
+        <div className="mt-1 flex items-center gap-1.5">
+          <span className="pill pill-on px-2 py-[3px] text-[11px] font-black">{t("حساب و ابر", "account & cloud")}</span>
+          {onSocial && (
+            <button type="button" onClick={() => { sfx.click(); onSocial(); }}
+              className="ms-auto rounded-[8px] border border-amber-300/50 bg-amber-300/10 px-2 py-[3px] text-[11px] font-black text-amber-100">
+              {t("رتبه‌بندی و دوستان", "ranking & friends")} ›
+            </button>
+          )}
+        </div>
         <div className="scroll-y mt-2 min-h-0 flex-1 space-y-1.5 text-[12px] text-white/80">
           {tab === "account" && (
             user ? (

@@ -5,7 +5,7 @@ import {posters} from "./StormArt";
 import {art} from "./Skyline";
 import type {Engine} from "./engine";
 import {useEffect,useState, useRef} from "react";
-import {ChevronsDown, Crosshair, RotateCcw, House, Shield, Timer, Trophy, UsersRound, Flame, CircleDot, HeartPulse, MapPinned, Navigation, X} from "lucide-react";
+import {ChevronsDown, Crosshair, RotateCcw, House, Shield, Timer, Trophy, UsersRound, Flame, CircleDot, HeartPulse, MapPinned, Navigation, X, Eye} from "lucide-react";
 import {useLang,useT,locMap} from "./i18n";
 import {getMode} from "./modes";
 import {getWeapon} from "./weapons";
@@ -104,6 +104,10 @@ export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
    <b data-low={h.timeLeft<11}><Timer/>{fmtTime(h.timeLeft)}</b>
    <span><Crosshair/>{h.kills}</span>
   </div>
+  {h.spectate!==undefined&&<div className="nf-spectate" dir="ltr">
+   <Eye/><b>{fa?"تماشای بازمانده‌ها":"SPECTATING"}</b><span>{h.spectate}s</span>
+   <button type="button" onClick={()=>engine?.skipSpectate()}>{fa?"پایان":"end"}</button>
+  </div>}
   <MapPanel h={h} engine={engine}/>
   {r&&<div className={"nf-zone"+(h.meta.safe?"":" danger")} dir="ltr"><CircleDot/>{h.meta.mine}m <span>{fmtTime(r.countdown)}</span></div>}
   {h.meta.wp&&<div className="nf-wp" dir="ltr">

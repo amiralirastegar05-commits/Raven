@@ -17,8 +17,8 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 
-import SecretDoor from "./SecretDoor";
 import { DevDoor, useDevDoor } from "./DevDoor";
+import { useGlobalChat } from "./globalChat";
 import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, Pick, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap } from "./maps";
 import { LENSES } from "./lens";
@@ -342,7 +342,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
       <nav>{groups.map((v,i)=><button key={v.icon} aria-pressed={group===i} onClick={()=>{sfx.click();setGroup(i);setConfirm(false);setResetS(false);}}>
         <Icon name={v.icon} size={19} color={group===i?"#ffbc37":"#a6bdd4"}/>{v.title}
-      </button>)}<SecretDoor /></nav>
+      </button>)}</nav>
       <div key={g.icon} className="scroll-y rv-preferences"><Group icon={g.icon} color="#ffbc37" title={g.title}>{g.content}</Group></div>
     </div>
   );
@@ -1585,6 +1585,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const nav = (s:Screen) => {sfx.click();go(s);};
   const alert = achReady || missions.some(m=>m.done&&!m.claimed);
   const door = useDevDoor();
+  const gc = useGlobalChat();
 
   const tabs = [
     ["menu", fa?"لابی":"Lobby", House],
@@ -1604,11 +1605,10 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         <div className="rv-scene" style={save.storm.lobby?{backgroundImage:"linear-gradient(180deg,#051021ab,transparent 45%,#071427aa 86%,#020810ed),url("+(save.storm.lobby===1?posters.gulfdock:posters.station)+")"}:undefined} />
         {!hideScene&&!REDUCED_MOTION&&<NightWeather light={LOW_END||save.settings.quality==="low"}/>}
         <header className="rv-bar">
+          {/* ten silent seconds on the mark: no ring, no bar, nothing to discover */}
           <div className="rv-brand rv-door" onPointerDown={door.begin} onPointerUp={door.stop}
-            onPointerLeave={door.stop} onPointerCancel={door.stop} onContextMenu={e=>e.preventDefault()}
-            title={fa?"نگه‌داشتن ۱۰ ثانیه: پنل توسعه‌دهنده":"hold 10s: developer panel"}>
+            onPointerLeave={door.stop} onPointerCancel={door.stop} onContextMenu={e=>e.preventDefault()}>
             <RavenMark/><b>AFTERSHOCK <span>04</span></b>
-            {door.pct>0.02&&<i className="rv-latch-bar" style={{width:(door.pct*100).toFixed(1)+"%"}}/>}
           </div>
           <nav aria-label={fa?"منوی اصلی":"Main menu"}>
             {tabs.map(([s,label,Glyph])=> <button key={s} data-nav={s} aria-current={s==="menu"?"page":undefined}
@@ -1675,7 +1675,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           <div className="rv-social">
             <button data-nav="crate" onClick={()=>nav("crate")}><PackageOpen/>{fa?"صندوق":"Crates"}{!!night.crates&&<b>{night.crates}</b>}</button>
             <button data-nav="social" onClick={()=>nav("social")}><Trophy/>{fa?"رتبه‌بندی":"Ranking"}</button>
-            <button data-nav="friends" onClick={()=>nav("friends")}><UsersRound/>{fa?"دوستان و چت":"Friends & chat"}</button>
+            <button data-nav="friends" onClick={()=>nav("friends")}><UsersRound/>{fa?"دوستان و چت":"Friends & chat"}{gc.unread>0&&<b>{gc.unread>99?"99+":gc.unread}</b>}</button>
             <button data-nav="profile" onClick={()=>nav("profile")}><ChartNoAxesColumn/>{fa?"آمار":"Stats"}</button>
           </div>
           <div className="rv-identity">
