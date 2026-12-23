@@ -34,7 +34,7 @@ export function forge(id:string,g:T.Group){
  const geo=new T.ExtrudeGeometry(blade,{depth,bevelEnabled:true,bevelSize:.005,bevelThickness:.004,bevelSegments:1});
  geo.translate(0,0,-depth/2).rotateY(Math.PI/2).translate(0,0,-.09);
  const bladeMesh=new T.Mesh(geo,[new T.MeshStandardMaterial({color:id==="knuckle"?c:club?"#464e5e":id==="rift"?"#652a9d":edge,metalness:.63,roughness:.23}),new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.59})]);
- g.add(b.mesh(),bladeMesh);
+ const gripMesh=b.mesh();gripMesh.userData.paint=true;g.add(gripMesh,bladeMesh);
  const muzzle=new T.Object3D();muzzle.position.z=-.49;g.add(muzzle);
  return {group:g,muzzle}
 }
@@ -53,7 +53,9 @@ export function furniture(g:T.Group,id:string){
  p(0,.005,-.852,.065,.067,.088+idx*.008,dark);
  for(let i=0;i<3;i++)p(0,.005,-.88+i*.038,.069,.072,.01,i===1?c:steel);
  p(0,-.104,.042,.08,.134,.112,hue,-.06*(idx%4));p(0,-.169,.049,.083,.013,.126,c);
- g.add(b.mesh());
+ // the stock, handguard and cheek pad are the parts a finish is allowed to
+ // recolour; the receiver, barrel and optic keep the factory look
+ const f=b.mesh();f.userData.paint=true;g.add(f);
 }
 export function uniform(char:Character,accessory=0,onlyAccessory=false){
  const s=char.skin,id=s.id,c=s.accent,h=s.gearColor,ink="#172331",white="#e1eff5",b=kit(),p=b.part;

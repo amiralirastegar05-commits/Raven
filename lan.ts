@@ -11,6 +11,8 @@
  * The message protocol is the one in ./net.ts, so the engine and the rooms
  * screen treat a Wi-Fi peer exactly like an online one.
  */
+import mqtt, { type MqttClient } from "mqtt";
+import { BROKERS } from "./net";
 import type { NetMsg } from "./net";
 
 const CHANNEL = "raven-lan";
@@ -104,6 +106,46 @@ function newPeer(): RTCPeerConnection {
   return new RTCPeerConnection({ iceServers: [] });
 }
 
+export interface OfferPeer {
+  /** the offer sdp, ready to hand to the answering phone */
+  sdp: string;
+  session: LanSession;
+  /** the answer that comes back before the channel opens */
+  acceptAnswer: (sdp: string) => Promise<void>;
+}
+
+/** create the offer half of a direct link and wait for every local candidate */
+export async function makeOffer(): Promise<OfferPeer> {
+  const pc = newPeer();
+  const dc = pc.createDataChannel(CHANNEL, { ordered: true });
+  const session = wire("host", pc, dc);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await whenGathered(pc);
+  return {
+    sdp: pc.localDescription?.sdp ?? "",
+    session,
+    acceptAnswer: async (sdp: string) => {
+      await pc.setRemoteDescription({ type: "answer", sdp });
+    },
+  };
+}
+
+/** answer an offer: one sdp goes back and the channel opens in both directions */
+export async function answerOffer(sdp: string): Promise<{ sdp: string; session: LanSession }> {
+  const pc = newPeer();
+  const channel = new Promise<RTCDataChannel>((resolve) => {
+    pc.ondatachannel = (e) => resolve(e.channel);
+  });
+  await pc.setRemoteDescription({ type: "offer", sdp });
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  await whenGathered(pc);
+  const dc = await channel;
+  const session = wire("guest", pc, dc);
+  return { sdp: pc.localDescription?.sdp ?? "", session };
+}
+
 export interface LanHost {
   /** show this to the other player (the "invite" code) */
   offerCode: string;
@@ -113,20 +155,14 @@ export interface LanHost {
 }
 
 export async function createHost(): Promise<LanHost> {
-  const pc = newPeer();
-  const dc = pc.createDataChannel(CHANNEL, { ordered: true });
-  const session = wire("host", pc, dc);
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  await whenGathered(pc);
-  const offerCode = pack({ v: 1, kind: "offer", sdp: pc.localDescription?.sdp ?? "" });
+  const peer = await makeOffer();
   return {
-    offerCode,
-    session,
+    offerCode: pack({ v: 1, kind: "offer", sdp: peer.sdp }),
+    session: peer.session,
     accept: async (answerCode: string) => {
       const data = unpack<{ kind: string; sdp: string }>(answerCode);
       if (data.kind !== "answer") throw new Error("that is not an answer code");
-      await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+      await peer.acceptAnswer(data.sdp);
     },
   };
 }
@@ -140,16 +176,304 @@ export interface LanGuest {
 export async function joinHost(offerCode: string): Promise<LanGuest> {
   const data = unpack<{ kind: string; sdp: string }>(offerCode);
   if (data.kind !== "offer") throw new Error("that is not an invite code");
-  const pc = newPeer();
-  const channel = new Promise<RTCDataChannel>((resolve) => {
-    pc.ondatachannel = (e) => resolve(e.channel);
+  const { sdp, session } = await answerOffer(data.sdp);
+  return { answerCode: pack({ v: 1, kind: "answer", sdp }), session };
+}
+
+/* ------------------------------------------------------------------ */
+/* nearby: a live list of the phones around you, no codes to type      */
+/* ------------------------------------------------------------------ */
+/**
+ * Phones on the same hotspot share one public address, so we hash the address
+ * we learn from a STUN lookup into a "table" name and everybody on the same
+ * network lands in the same tiny presence topic on the public brokers. Names
+ * appear in a list, one player taps a name, the other accepts, and the two
+ * phones then open the same direct WebRTC link the codes build by hand.
+ * Without a STUN answer (no internet at all) every phone shares one table and
+ * the manual code path below still works.
+ */
+export interface NearbyPeer {
+  id: string;
+  name: string;
+  skin: string;
+  /** ms since the last heartbeat */
+  seen: number;
+}
+
+type NearbyMsg =
+  | { t: "ni"; k: string; id: string; name: string; skin: string; ts: number }
+  | { t: "nj"; k: string; from: string; to: string; name: string; skin: string; n: number }
+  | { t: "nja"; k: string; from: string; to: string; ok: boolean; sdp?: string; n: number }
+  | { t: "njb"; k: string; from: string; to: string; sdp: string; n: number }
+  | { t: "nx"; k: string; from: string; to: string; reason?: string; n: number };
+
+const NEARBY_TOPIC = "raven-arena/v1/nearby/";
+const NEARBY_HB_MS = 2500;
+const NEARBY_TTL_MS = 9000;
+const NEARBY_KEY_CACHE = "raven.nearby.table";
+
+const hash = (v: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < v.length; i++) {
+    h ^= v.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+};
+
+/** the address every phone on this hotspot shares, or "" when STUN is blocked */
+function sharedAddress(): Promise<string> {
+  return new Promise((resolve) => {
+    let done = false;
+    let pc: RTCPeerConnection | null = null;
+    const finish = (v: string) => {
+      if (done) return;
+      done = true;
+      try { pc?.close(); } catch { /* ignore */ }
+      resolve(v);
+    };
+    try {
+      pc = new RTCPeerConnection({
+        iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+      });
+    } catch {
+      resolve("");
+      return;
+    }
+    const timer = window.setTimeout(() => finish(""), 3200);
+    pc.onicecandidate = (e) => {
+      const c = e.candidate?.candidate || "";
+      if (!c.includes(" typ srflx") && !c.includes(" typ relay")) return;
+      const addr = c.split(" ")[4];
+      if (addr) {
+        window.clearTimeout(timer);
+        finish(addr);
+      }
+    };
+    pc.createDataChannel("probe");
+    pc.createOffer()
+      .then((o) => pc.setLocalDescription(o))
+      .catch(() => finish(""));
   });
-  await pc.setRemoteDescription({ type: "offer", sdp: data.sdp });
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-  await whenGathered(pc);
-  const dc = await channel;
-  const session = wire("guest", pc, dc);
-  const answerCode = pack({ v: 1, kind: "answer", sdp: pc.localDescription?.sdp ?? "" });
-  return { answerCode, session };
+}
+
+/** the tiny "table" name everybody on this network joins */
+export async function nearbyTable(): Promise<string> {
+  const cached = (() => {
+    try { return sessionStorage.getItem(NEARBY_KEY_CACHE) || ""; } catch { return ""; }
+  })();
+  if (cached) return cached;
+  const addr = await sharedAddress();
+  const key = addr ? hash(addr) : "open";
+  try { sessionStorage.setItem(NEARBY_KEY_CACHE, key); } catch { /* ignore */ }
+  return key;
+}
+
+export class NearbyLobby {
+  selfId = Math.random().toString(36).slice(2, 8);
+  peers: NearbyPeer[] = [];
+  table = "";
+  live = false;
+  onChange: (() => void) | null = null;
+  /** somebody tapped our name: show an accept / reject card */
+  onAsk: ((peer: NearbyPeer, reply: (ok: boolean) => void) => void) | null = null;
+  /** both sides land here with an open channel */
+  onLink: ((session: LanSession, peer: NearbyPeer) => void) | null = null;
+  onError: ((reason: string) => void) | null = null;
+
+  private name = "Player";
+  private skin = "rookie";
+  private clients = new Map<string, MqttClient>();
+  private seen = new Map<string, number>();
+  private heard = new Set<string>();
+  private hb = 0;
+  private sweep = 0;
+  private asked = new Map<string, { resolve: (v: { session: LanSession; peer: NearbyPeer }) => void; reject: (e: Error) => void; timer: number }>();
+  private offers = new Map<string, OfferPeer>();
+
+  get topic() {
+    return NEARBY_TOPIC + this.table;
+  }
+
+  private notify() {
+    try { this.onChange?.(); } catch { /* ignore */ }
+  }
+
+  async start(name: string, skin: string) {
+    this.name = name || "Player";
+    this.skin = skin || "rookie";
+    this.table = await nearbyTable();
+    const topic = this.topic;
+    for (const url of BROKERS.slice(0, 3)) {
+      let client: MqttClient;
+      try {
+        client = mqtt.connect(url, {
+          clientId: `raven_nb_${this.selfId}_${Math.random().toString(16).slice(2, 8)}`,
+          clean: true,
+          keepalive: 30,
+          connectTimeout: 6000,
+          reconnectPeriod: 4000,
+          protocolVersion: 4,
+        });
+      } catch { continue; }
+      this.clients.set(url, client);
+      client.on("connect", () => {
+        client.subscribe(topic, { qos: 0 });
+        this.live = true;
+        this.hello();
+        this.notify();
+      });
+      client.on("message", (_t, payload) => {
+        try { this.handle(JSON.parse(payload.toString()) as NearbyMsg); } catch { /* ignore */ }
+      });
+    }
+    this.hb = window.setInterval(() => this.hello(), NEARBY_HB_MS);
+    this.sweep = window.setInterval(() => this.prune(), 2000);
+    window.setTimeout(() => this.hello(), 400);
+  }
+
+  stop() {
+    window.clearInterval(this.hb);
+    window.clearInterval(this.sweep);
+    this.asked.forEach((a) => { window.clearTimeout(a.timer); a.reject(new Error("closed")); });
+    this.asked.clear();
+    this.offers.forEach((o) => o.session.close());
+    this.offers.clear();
+    this.clients.forEach((c) => { try { c.end(true); } catch { /* ignore */ } });
+    this.clients.clear();
+    this.peers = [];
+    this.live = false;
+    this.notify();
+  }
+
+  private send(m: NearbyMsg) {
+    const raw = JSON.stringify(m);
+    this.clients.forEach((c) => {
+      try { if (c.connected) c.publish(this.topic, raw, { qos: 0 }); } catch { /* ignore */ }
+    });
+  }
+
+  private hello() {
+    this.send({ t: "ni", k: this.table, id: this.selfId, name: this.name, skin: this.skin, ts: Date.now() });
+  }
+
+  private prune() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, at] of this.seen) {
+      if (now - at > NEARBY_TTL_MS) {
+        this.seen.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.peers = this.peers.filter((p) => this.seen.has(p.id));
+      this.notify();
+    }
+  }
+
+  private touch(id: string, name: string, skin: string) {
+    const known = this.seen.has(id);
+    this.seen.set(id, Date.now());
+    const peer: NearbyPeer = { id, name, skin, seen: 0 };
+    const list = this.peers.filter((p) => p.id !== id);
+    list.push(peer);
+    this.peers = list.sort((a, b) => a.name.localeCompare(b.name));
+    if (!known) this.notify();
+  }
+
+  private handle(m: NearbyMsg) {
+    if (!m || m.k !== this.table) return;
+    if (m.t === "ni") {
+      if (m.id === this.selfId) return;
+      this.touch(m.id, m.name, m.skin);
+      return;
+    }
+    const key = `${m.from}:${m.n}`;
+    if (this.heard.has(key)) return;
+    this.heard.add(key);
+    if (this.heard.size > 400) this.heard = new Set([...this.heard].slice(-200));
+    if (m.t === "nj") {
+      if (m.to !== this.selfId) return;
+      const peer: NearbyPeer = { id: m.from, name: m.name, skin: m.skin, seen: 0 };
+      this.touch(m.from, m.name, m.skin);
+      this.onAsk?.(peer, (ok) => void this.answerAsk(peer, ok));
+      return;
+    }
+    if (m.t === "nja") {
+      if (m.to !== this.selfId) return;
+      const waiting = this.asked.get(m.from);
+      if (!waiting) return;
+      this.asked.delete(m.from);
+      window.clearTimeout(waiting.timer);
+      if (!m.ok || !m.sdp) {
+        waiting.reject(new Error("declined"));
+        return;
+      }
+      void (async () => {
+        try {
+          const { sdp, session } = await answerOffer(m.sdp!);
+          this.send({ t: "njb", k: this.table, from: this.selfId, to: m.from, sdp, n: Math.random() });
+          waiting.resolve({ session, peer: this.peerOf(m.from) });
+        } catch (e) {
+          waiting.reject(e as Error);
+        }
+      })();
+      return;
+    }
+    if (m.t === "njb") {
+      if (m.to !== this.selfId) return;
+      const offer = this.offers.get(m.from);
+      if (!offer) return;
+      this.offers.delete(m.from);
+      void offer
+        .acceptAnswer(m.sdp)
+        .then(() => this.onLink?.(offer.session, this.peerOf(m.from)))
+        .catch((e) => this.onError?.(String((e as Error).message || "link failed")));
+      return;
+    }
+    if (m.t === "nx") {
+      if (m.to !== this.selfId) return;
+      const waiting = this.asked.get(m.from);
+      if (waiting) {
+        this.asked.delete(m.from);
+        window.clearTimeout(waiting.timer);
+        waiting.reject(new Error(m.reason || "cancelled"));
+      }
+    }
+  }
+
+  private peerOf(id: string): NearbyPeer {
+    return this.peers.find((p) => p.id === id) || { id, name: "nearby player", skin: "rookie", seen: 0 };
+  }
+
+  /** we asked somebody: resolves once their phone accepted and the link is up */
+  invite(target: NearbyPeer): Promise<{ session: LanSession; peer: NearbyPeer }> {
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.asked.delete(target.id);
+        reject(new Error("timeout"));
+      }, 25000);
+      this.asked.set(target.id, { resolve, reject, timer });
+      this.send({ t: "nj", k: this.table, from: this.selfId, to: target.id, name: this.name, skin: this.skin, n: Math.random() });
+    });
+  }
+
+  /** somebody asked us; the caller shows the accept card and calls this */
+  private async answerAsk(peer: NearbyPeer, ok: boolean) {
+    if (!ok) {
+      this.send({ t: "nja", k: this.table, from: this.selfId, to: peer.id, ok: false, n: Math.random() });
+      return;
+    }
+    try {
+      const offer = await makeOffer();
+      this.offers.set(peer.id, offer);
+      window.setTimeout(() => {
+        if (this.offers.delete(peer.id)) this.onError?.("link timed out");
+      }, 25000);
+      this.send({ t: "nja", k: this.table, from: this.selfId, to: peer.id, ok: true, sdp: offer.sdp, n: Math.random() });
+    } catch (e) {
+      this.onError?.(String((e as Error).message || "link failed"));
+    }
+  }
 }

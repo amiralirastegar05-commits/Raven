@@ -1,10 +1,10 @@
-import {AfterHub} from "./AfterHub";
+import {AfterHub, CHANNELS} from "./AfterHub";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
 import {StormHQ,DropMap,modify} from "./StormHQ";
 import { posters,modeArt } from "./StormArt";
 import { NightWeather, MusicToggle, nightState, division } from "./Nightfall";
-import { PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
+import { Radio, PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
 import { art, locationArt, Fullscreen, Launch, RavenMark } from "./Skyline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
@@ -1559,7 +1559,10 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
     ["characters", fa?"شخصیت‌ها":"Operators", UserRound],
     ["weapons", fa?"اسلحه‌خانه":"Armory", Crosshair],
     ["shop", fa?"فروشگاه":"Store", ShoppingBag],
+    // the creator channels live in the top bar: joining one pays a reward
+    ["channel", fa?"کانال‌ها":"Channels", Radio],
   ] as const;
+  const channelDue = CHANNELS.some(([, , url]) => !save.storm.channels?.[url]);
   const [bay,setBay]=useState("");
   const [hq,showHQ]=useState(false);
   const hideScene = covered || askName||hq;
@@ -1572,7 +1575,8 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           <div className="rv-brand"><RavenMark/><b>AFTERSHOCK <span>04</span></b></div>
           <nav aria-label={fa?"منوی اصلی":"Main menu"}>
             {tabs.map(([s,label,Glyph])=> <button key={s} data-nav={s} aria-current={s==="menu"?"page":undefined}
-              onClick={()=>s==="menu"?setGroove(false):nav(s)}><Glyph/><span>{label}</span></button>)}
+              onClick={()=>{ if(s==="menu")setGroove(false); else if(s==="channel"){sfx.click();setBay("channel");} else nav(s as Screen); }}>
+              <Glyph/><span>{label}</span>{s==="channel"&&channelDue?<i className="rv-ping"/>:null}</button>)}
           </nav>
           <div className="rv-funds">
             <button title={fa?"سکه‌ها":"Coins"} onClick={()=>nav("shop")}><Coin/><b>{save.coins.toLocaleString("en-US")}</b><Plus/></button>

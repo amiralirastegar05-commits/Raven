@@ -1862,8 +1862,11 @@ export class Engine {
     // a reload is animated: the rifle dips, rolls and comes back up
     const rl = this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0;
     const dip = this.reloadT > 0 ? Math.sin(Math.min(1, Math.max(0, rl)) * Math.PI) : 0;
-    vm.gun.position.z = -0.3 + this.vmRecoil * 0.09 + dip * 0.16;
-    vm.gun.position.y = -dip * 0.22;
+    // the rifle keeps its fitted resting place (see createViewmodel) and only
+    // the recoil / reload dip moves it from there
+    vm.gun.position.z = vm.home.z + this.vmRecoil * 0.07 + dip * 0.14;
+    vm.gun.position.y = vm.home.y - dip * 0.2;
+    vm.gun.position.x = vm.home.x;
     vm.gun.rotation.x = this.vmRecoil * 0.1 + dip * 0.55;
     vm.gun.rotation.z = dip * 0.4;
     if (this.vmFlashT > 0) {

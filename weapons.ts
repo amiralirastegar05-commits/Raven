@@ -1,5 +1,5 @@
 /** Sniper rifle definitions. All of them kill in one shot — they differ in feel. */
-export type WeaponId = "atlas" | "seer" | "sirocco" | "reef" | "cinder" | "prism" | "snowfall" | "rukh" | "lotusx" | "harrier" | "comet" | "dynamo" | "umbra" | "zenith" | "surge" | "karambit" | "balisong" | "sabre" | "katana" | "axe" | "machete" | "hammer" | "knuckle" | "rift" | "trident" | "lynx" | "solstice" | "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "ghost" | "falcon" | "tundra" | "drake" | "knife";
+export type WeaponId = "smg" | "ar" | "sg" | "pistol" | "atlas" | "seer" | "sirocco" | "reef" | "cinder" | "prism" | "snowfall" | "rukh" | "lotusx" | "harrier" | "comet" | "dynamo" | "umbra" | "zenith" | "surge" | "karambit" | "balisong" | "sabre" | "katana" | "axe" | "machete" | "hammer" | "knuckle" | "rift" | "trident" | "lynx" | "solstice" | "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "ghost" | "falcon" | "tundra" | "drake" | "knife";
 export type WeaponRarity = "Mythic" | "Uncommon" | "Common" | "Rare" | "Epic" | "Legendary";
 
 export interface WeaponDef {
@@ -103,13 +103,36 @@ export const WEAPONS: WeaponDef[] = [
     mag: 10, reserve: 50, reload: 2.1,
   },
 
+  /* ---- automatic weapons: they fire while the trigger is held ---- */
+  {
+    id: "smg", icon: "rifle", name: "Wasp SMG", fa: "زنبور", tagline: "Full auto · close quarters", taglineFa: "رگبار · نبرد نزدیک",
+    cooldown: 0.085, scopeFov: 26, recoil: 0.5, accent: "#3ef5c4", price: 1500, rarity: "Rare",
+    damage: 21, headDamage: 34, mag: 32, reserve: 160, reload: 1.5, spread: 0.026,
+  },
+  {
+    id: "ar", icon: "rifle", name: "Aegis AR", fa: "آیجیس", tagline: "Full auto · all round", taglineFa: "رگبار · همه‌کاره",
+    cooldown: 0.115, scopeFov: 20, recoil: 0.6, accent: "#ffb54a", price: 4800, rarity: "Epic",
+    damage: 31, headDamage: 52, mag: 30, reserve: 150, reload: 2.0, spread: 0.02,
+  },
+  {
+    id: "sg", icon: "shotgun", name: "Breaker", fa: "شکافنده", tagline: "Pump · eight pellets", taglineFa: "تک‌شلیک · هشت ساچمه",
+    cooldown: 0.78, scopeFov: 26, recoil: 1.25, accent: "#ff7a3c", price: 2600, rarity: "Rare",
+    damage: 15, headDamage: 22, pellets: 8, spread: 0.085, mag: 6, reserve: 30, reload: 2.5,
+  },
+  {
+    id: "pistol", icon: "rifle", name: "Sidewinder", fa: "سایدوایندر", tagline: "Sidearm · quick draw", taglineFa: "سلاح کمری · سریع",
+    cooldown: 0.19, scopeFov: 30, recoil: 0.42, accent: "#5cf0ff", price: 800, rarity: "Uncommon",
+    damage: 36, headDamage: 62, mag: 12, reserve: 72, reload: 1.3, spread: 0.018,
+  },
+
 ];
 
 /** ranks used by the shop, cheapest first */
 export const WEAPON_ORDER: WeaponId[] = WEAPONS.slice().sort((a, b) => a.price - b.price).map((w) => w.id);
 
 /** weapons every player starts with */
-export const FREE_WEAPONS: WeaponId[] = ["awm", "lynx", "rail", "heavy", "atlas","karambit","knife"];
+/** the new automatics are handed out so every player can try them at once */
+export const FREE_WEAPONS: WeaponId[] = ["awm", "lynx", "rail", "heavy", "atlas","karambit","knife","smg","pistol"];
 
 export const getWeapon = (id?: string | null): WeaponDef => WEAPONS.find((w) => w.id === id) || WEAPONS[0];
 
@@ -132,7 +155,7 @@ export function ammoSpec(w: WeaponDef) {
   return { mag: Math.max(1, w.mag ?? 5), reserve: Math.max(0, w.reserve ?? 20), reload: Math.max(0.6, w.reload ?? 2.2) };
 }
 
-export const AUTO=new Set<string>();
+export const AUTO=new Set<string>(["smg","ar"]);
 export const LADDER=["lynx","awm","falcon","atlas","titan","drake","solstice","tundra","surge","knife"];
 export const REACH:Record<string,number>={"knife":2.7,"karambit":2.45,"balisong":2.52,"sabre":3.2,"katana":3.45,"axe":2.96,"machete":2.88,"hammer":3.1,"knuckle":2.07,"rift":3.36,"trident":3.65};
 export const isMelee=(id?:string)=>!!id && Object.prototype.hasOwnProperty.call(REACH,id);

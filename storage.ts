@@ -117,6 +117,8 @@ export interface StormData {
  size?:1|2|4; drop?:{x:number,z:number}|null; checkin?:string;days?:number;prestige?:number;clan?:string;accessory?:number;mastery?:Record<string,number>;evolution?:Record<string,number>; lobby?:number; frame?:number; spin?:string;
  week?:string; claims?:number[]; wins?:number; kills?:number; runs?:number; blackout?:number;
  scale?:number; shadows?:boolean; shake?:boolean; grip?:boolean; barrel?:boolean; magazine?:boolean;
+ /** creator channels the player has joined and taken the reward for */
+ channels?:Record<string,number>;
 }
 export interface SaveData {
  storm: StormData;

@@ -56,6 +56,10 @@ trident:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#4affff"},
   tundra:{"body":"rail","metal":"#83cfff","dark":"#1d3134","accent":"#83cfff"},
   drake:{"body":"rail","metal":"#ff485d","dark":"#22344b","accent":"#ff485d"},
   knife:{"body":"pistol","metal":"#82f0ed","dark":"#1d3134","accent":"#82f0ed"},
+  smg: { body: "rifle", metal: "#3d4753", dark: "#1c2430", accent: "#3ef5c4" },
+  ar: { body: "rifle", metal: "#4a5361", dark: "#20262f", accent: "#ffb54a" },
+  sg: { body: "pump", metal: "#4f5866", dark: "#221c16", wood: "#5a3f26", accent: "#ff7a3c" },
+  pistol: { body: "pistol", metal: "#59636f", dark: "#191f27", accent: "#5cf0ff" },
 };
 
 /** length of the barrel per silhouette, in viewBox units */
