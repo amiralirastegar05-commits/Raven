@@ -132,6 +132,9 @@ export const isObjective = (m?: string | null) =>
   isRoyale(m) || m === "zombie" || m === "point" || m === "bounty" || m === "bomb" || m === "rescue" || m === "speed" || m === "build" || m === "deliver" || m === "story";
 
 /** every mode where dying ends your run instead of respawning you */
+/** the only ladders that are published: duel, battle royale and free for all */
+export const BOARD_MODES = ["duel", "br", "ffa"] as const;
+
 export const isLastStand = (m?: string | null) => isRoyale(m) || ["extraction","tournament","juggernaut","cityz"].includes(m||"") || m === "survival" || m === "prop" || m === "zombie";
 
 export const asMode = (v: unknown): MatchMode => (typeof v === "string" && LIVE_MODES.includes(v as MatchMode) ? (v as MatchMode) : "ffa");

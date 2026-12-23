@@ -1,5 +1,6 @@
-import { takePendingMatch } from "./RoomsScreen";
-import {isRoyale,isLastStand} from "./modes";
+import { clearPendingMatch, peekPendingMatch } from "./RoomsScreen";
+import {BOARD_MODES,isRoyale,isLastStand} from "./modes";
+import {submitRun} from "./cloud";
 import {isMelee} from "./weapons";
 import {FieldHUD} from "./StormHUD";
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
@@ -640,7 +641,8 @@ export default function GameScreen({
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
   // "random" is resolved once per match so the arena never changes mid-game
-  const netMatch = useRef(takePendingMatch());
+  // peek (not take): StrictMode and any re-render must find the same room again
+  const netMatch = useRef(peekPendingMatch());
   const mapIdRef = useRef(netMatch.current?.map ?? (isRoyale(save.mode)?"island":pickMapId(save.map)));
   const map = getMap(mapIdRef.current);
 
@@ -663,6 +665,15 @@ export default function GameScreen({
       onEnd: (r) => {
         setShowDeath(false);
         setResult(r);
+        // publish to the cloud ladder — only the three ranked modes are listed
+        if ((BOARD_MODES as readonly string[]).includes(r.mode)) {
+          const s2 = getSave();
+          void submitRun(
+            { mode: r.mode, value: r.kills * 100 + (r.won ? 30 : 0) + Math.min(99, r.bestStreak), kills: r.kills, headshots: r.headshots, coins: r.coins },
+            s2.name || "Player",
+            s2.skin || "rookie"
+          ).catch(() => {});
+        }
       },
       onPopup: (text, kind) => {
         const id = ++ids.current.pop;
@@ -712,17 +723,22 @@ export default function GameScreen({
           cb,
         });
         engine.setOverlayEls(scopeRef.current, hipRef.current);
+        clearPendingMatch();
         (window as unknown as { __bs?: Engine }).__bs = engine; // debug handle
         engineRef.current = engine;
         setLoading(false);
       } catch (e) {
         console.error(e);
-        setError(e instanceof Error ? e.message : String(e));
+        // keep the real reason on screen: "engine failed" alone is impossible to act on
+        const msg = e instanceof Error ? e.message : String(e);
+        const at = e instanceof Error && e.stack ? (e.stack.split("\n")[1] || "").trim().slice(0, 90) : "";
+        setError((msg || "unknown error") + (at ? " · " + at : ""));
         setLoading(false);
       }
     }, 680);
     return () => {
       cancelled = true;
+      clearPendingMatch();
       window.clearTimeout(t);
       window.clearTimeout(deathTimer.current);
       engine?.dispose();
@@ -941,8 +957,13 @@ export default function GameScreen({
       {loading&&!error&&<Insertion mapId={map.id}/>}
       {error&&<div className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-[#090f19]">
           <div className="font-display text-2xl text-red-300">{t("game.engineError")}</div>
-              <div className="max-w-[80%] text-center text-xs text-white/60">{error}</div>
-          <Btn variant="dark" className="px-6 py-2" onClick={onExit}>{fa?"بازگشت":"Back"}</Btn>
+              <div className="max-w-[88%] select-text text-center text-[11px] leading-relaxed text-white/60" dir="ltr">{error}</div>
+          <div className="flex gap-2">
+            <Btn variant="dark" className="px-4 py-2 text-[12px]" onClick={() => { void navigator.clipboard?.writeText(error).catch(() => {}); }}>
+              {fa?"کپی خطا":"copy error"}
+            </Btn>
+            <Btn variant="dark" className="px-6 py-2" onClick={onExit}>{fa?"بازگشت":"Back"}</Btn>
+          </div>
       </div>}
     </div>
   );

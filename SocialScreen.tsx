@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Panel, PanelHead, TabStrip, Btn } from "./common";
+import { Panel, PanelHead, TabStrip, Btn, Pick } from "./common";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
 import { useSave } from "./storage";
-import { MODES } from "./modes";
+import { BOARD_MODES, MODES } from "./modes";
 import {
   addFriend, authUser, chatInbox, chatList, chatSend, claimPeriodPrize, cloudMe, fetchPeriodBoard,
   formatBoardValue, friendList, removeFriend,
@@ -35,7 +35,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   const [user, setUser] = useState(authUser());
 
   const [board, setBoard] = useState<BoardRow[]>([]);
-  const [mode, setMode] = useState(MODES[0]?.id ?? "ffa");
+  const [mode, setMode] = useState<string>(BOARD_MODES[0]);
   const [period, setPeriod] = useState<BoardPeriod>("day");
 
   const [me, setMe] = useState<MeInfo | null>(null);
@@ -48,7 +48,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => { if (MODES.length && !MODES.some((m) => m.id === mode)) setMode(MODES[0].id); }, [mode]);
+  useEffect(() => { if (!BOARD_MODES.includes(mode as (typeof BOARD_MODES)[number])) setMode(BOARD_MODES[0]); }, [mode]);
 
   const loadBoard = useCallback(async () => {
     setBusy(true);
@@ -120,9 +120,8 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
           {tab === "board" && (
             <>
               <div className="flex items-center gap-1.5">
-                <select value={mode} onChange={(e) => setMode(e.target.value)} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px] text-white">
-                  {MODES.map((m) => <option key={m.id} value={m.id}>{fa ? m.fa : m.name}</option>)}
-                </select>
+                <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
+                  options={MODES.filter((m) => (BOARD_MODES as readonly string[]).includes(m.id)).map((m) => ({ v: m.id, label: fa ? m.fa : m.name }))} />
                 <button type="button" onClick={() => void loadBoard()} className="rounded-[8px] border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-black text-white/70">
                   {busy ? "…" : t("بازخوانی", "refresh")}
                 </button>

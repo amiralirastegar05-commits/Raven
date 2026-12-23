@@ -12,7 +12,7 @@
  * screen treat a Wi-Fi peer exactly like an online one.
  */
 import mqtt, { type MqttClient } from "mqtt";
-import { BROKERS } from "./net";
+import { BROKERS, NetSession } from "./net";
 import { openPresence, type PresenceLink } from "./realtime";
 import type { NetMsg } from "./net";
 
@@ -208,7 +208,7 @@ export interface NearbyPeer {
 type NearbyMsg =
   | { t: "ni"; k: string; id: string; name: string; skin: string; ts: number }
   | { t: "nj"; k: string; from: string; to: string; name: string; skin: string; n: number }
-  | { t: "nja"; k: string; from: string; to: string; ok: boolean; sdp?: string; n: number }
+  | { t: "nja"; k: string; from: string; to: string; ok: boolean; sdp?: string; code?: string; n: number }
   | { t: "njb"; k: string; from: string; to: string; sdp: string; n: number }
   | { t: "nx"; k: string; from: string; to: string; reason?: string; n: number };
 
@@ -274,6 +274,15 @@ export async function nearbyTable(): Promise<string> {
   return key;
 }
 
+/** what an accepted invite hands back */
+export interface NearbyLink {
+  peer: NearbyPeer;
+  /** the cloud room (preferred: no NAT to fight) */
+  net?: NetSession;
+  /** the old direct data channel, kept for the manual code path */
+  session?: LanSession;
+}
+
 export class NearbyLobby {
   selfId = Math.random().toString(36).slice(2, 8);
   peers: NearbyPeer[] = [];
@@ -285,6 +294,8 @@ export class NearbyLobby {
   /** both sides land here with an open channel */
   onLink: ((session: LanSession, peer: NearbyPeer) => void) | null = null;
   onError: ((reason: string) => void) | null = null;
+  /** somebody accepted our invite: here is the cloud room for the match */
+  onRoom: ((net: NetSession, peer: NearbyPeer, role: "host" | "guest") => void) | null = null;
 
   private name = "Player";
   private skin = "rookie";
@@ -294,7 +305,9 @@ export class NearbyLobby {
   private heard = new Set<string>();
   private hb = 0;
   private sweep = 0;
-  private asked = new Map<string, { resolve: (v: { session: LanSession; peer: NearbyPeer }) => void; reject: (e: Error) => void; timer: number }>();
+  private asked = new Map<string, { resolve: (v: NearbyLink) => void; reject: (e: Error) => void; timer: number }>();
+  /** cloud rooms opened by this lobby (host or guest side) */
+  private rooms = new Map<string, NetSession>();
   private offers = new Map<string, OfferPeer>();
 
   get topic() {
@@ -378,6 +391,8 @@ export class NearbyLobby {
     this.asked.clear();
     this.offers.forEach((o) => o.session.close());
     this.offers.clear();
+    this.rooms.forEach((r) => { try { r.leave(); } catch { /* ignore */ } });
+    this.rooms.clear();
     this.clients.forEach((c) => { try { c.end(true); } catch { /* ignore */ } });
     this.clients.clear();
     try { this.pres?.stop(); } catch { /* ignore */ }
@@ -449,9 +464,25 @@ export class NearbyLobby {
       if (m.to !== this.selfId) return;
       const waiting = this.asked.get(m.from);
       if (!waiting) return;
+      if (!m.ok) {
+        this.asked.delete(m.from);
+        window.clearTimeout(waiting.timer);
+        waiting.reject(new Error("declined"));
+        return;
+      }
+      // the accepter opened a cloud room: join it, no NAT traversal needed
+      if (m.code) {
+        this.asked.delete(m.from);
+        window.clearTimeout(waiting.timer);
+        const net = new NetSession();
+        net.join(m.code, this.name, this.skin);
+        this.rooms.set(m.from, net);
+        waiting.resolve({ net, peer: this.peerOf(m.from) });
+        return;
+      }
       this.asked.delete(m.from);
       window.clearTimeout(waiting.timer);
-      if (!m.ok || !m.sdp) {
+      if (!m.sdp) {
         waiting.reject(new Error("declined"));
         return;
       }
@@ -493,7 +524,7 @@ export class NearbyLobby {
   }
 
   /** we asked somebody: resolves once their phone accepted and the link is up */
-  invite(target: NearbyPeer): Promise<{ session: LanSession; peer: NearbyPeer }> {
+  invite(target: NearbyPeer): Promise<NearbyLink> {
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.asked.delete(target.id);
@@ -509,6 +540,22 @@ export class NearbyLobby {
     if (!ok) {
       this.send({ t: "nja", k: this.table, from: this.selfId, to: peer.id, ok: false, n: Math.random() });
       return;
+    }
+    /**
+     * Accepting opens a cloud room and posts its short code back with the
+     * answer. The old WebRTC offer/answer dance is still here as the fallback
+     * for the manual (no-internet) path, but a room needs no ICE at all — which
+     * is why "accept" now always ends in a playable match.
+     */
+    try {
+      const net = new NetSession();
+      net.host(this.name, this.skin);
+      this.rooms.set(peer.id, net);
+      this.send({ t: "nja", k: this.table, from: this.selfId, to: peer.id, ok: true, code: net.code, n: Math.random() });
+      this.onRoom?.(net, peer, "host");
+      return;
+    } catch {
+      /* fall through to the direct channel */
     }
     try {
       const offer = await makeOffer();

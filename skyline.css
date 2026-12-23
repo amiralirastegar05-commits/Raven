@@ -546,3 +546,31 @@ html[dir=ltr] [data-screen=wheel] .rv-frame::before{transform:scaleX(-1)}
 
 /* focus ring that reads on the new frames */
 .rv-lobby button:focus-visible{outline:2px solid #ffd267a6;outline-offset:2px}
+
+/* ================================================================== */
+/* Pick — the styled dropdown that replaced the native <select> popup  */
+/* ================================================================== */
+.rv-pick{position:relative;min-width:0}
+.rv-pick-face{display:flex;align-items:center;gap:.5em;width:100%;justify-content:space-between;
+  padding:.34em .6em;border-radius:.55em;border:1px solid #7fd4ff3d;
+  background:linear-gradient(180deg,#102038f2,#081321f2);color:#eaf6ff;
+  box-shadow:inset 0 1px 0 #ffffff14,0 .3em .9em #0007;touch-action:manipulation}
+.rv-pick[data-open] .rv-pick-face{border-color:#ffd267a6;box-shadow:inset 0 1px 0 #ffffff1f,0 0 16px #ffd26733}
+.rv-pick-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.15}
+.rv-pick-text small{font-size:.72em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#9fb6cd}
+.rv-pick-text b{font-size:1em;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rv-pick-arrow{width:1.05em;height:1.05em;flex:none;fill:none;stroke:#ffd267;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
+  transition:transform .16s ease}
+.rv-pick[data-open] .rv-pick-arrow{transform:rotate(180deg)}
+.rv-pick-menu{position:absolute;z-index:30;top:calc(100% + 4px);inset-inline:0;min-width:110%;
+  max-height:min(46vh,260px);overflow-y:auto;overscroll-behavior:contain;
+  border-radius:.7em;border:1px solid #ffd26759;background:linear-gradient(180deg,#0b1930fa,#050b16fa);
+  box-shadow:0 1em 2.4em #000c,0 0 24px #ffd2671f;padding:.25em}
+.rv-pick-opt{display:flex;align-items:center;justify-content:space-between;gap:.6em;width:100%;
+  padding:.42em .6em;border-radius:.45em;color:#dbe9f7;font-size:1em;font-weight:800;text-align:start;
+  border:1px solid transparent;touch-action:manipulation}
+.rv-pick-opt:hover{background:#ffffff0f}
+.rv-pick-opt[data-on]{background:linear-gradient(90deg,#ffd2672e,#ffd26708);border-color:#ffd26759;color:#ffe6a6}
+.rv-pick-opt small{display:block;font-size:.78em;font-weight:700;color:#9fb6cd}
+.rv-pick-tick{width:1em;height:1em;flex:none;fill:none;stroke:#ffd267;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.rv-weapon-select .rv-pick{flex:1;min-width:0}

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Icon } from "./icons";
-import { Btn, Coin, Gem, Panel, PanelHead, TabStrip } from "./common";
+import { Btn, Coin, Gem, Panel, PanelHead, Pick, TabStrip } from "./common";
 import { SKINS } from "./skins";
 import { WEAPONS } from "./weapons";
 import { DANCES } from "./dances";
-import { MODES } from "./modes";
+import { BOARD_MODES, MODES } from "./modes";
 import { addCoins, addGems, addXp, getSave, levelInfo, updateSave, updateSettings, useSave, WEAPON_MAX_LEVEL } from "./storage";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
@@ -45,7 +45,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
   const [grantCoin, setGrantCoin] = useState("10000");
   const [grantGem, setGrantGem] = useState("500");
   const [board, setBoard] = useState<BoardRow[]>([]);
-  const [mode, setMode] = useState("ffa");
+  const [mode, setMode] = useState<string>(BOARD_MODES[0]);
   const [period, setPeriod] = useState<BoardPeriod>("day");
   const [net, setNet] = useState<{ ok: boolean; ms: number; via: string; links: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -176,9 +176,8 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
             {tab === "board" && (
               <>
                 <div className="flex items-center gap-1.5">
-                  <select value={mode} onChange={(e) => setMode(e.target.value)} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px] text-white">
-                    {MODES.map((m) => <option key={m.id} value={m.id}>{fa ? m.fa : m.name}</option>)}
-                  </select>
+                  <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
+                    options={MODES.filter((m) => (BOARD_MODES as readonly string[]).includes(m.id)).map((m) => ({ v: m.id, label: fa ? m.fa : m.name }))} />
                   <Btn variant="dark" silent onClick={() => void loadBoard()} className="px-2 py-1 text-[11px]">{busy ? "…" : t("بازخوانی", "reload")}</Btn>
                 </div>
                 <div className="flex gap-1">
