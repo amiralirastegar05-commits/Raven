@@ -97,14 +97,18 @@ function whenGathered(pc: RTCPeerConnection): Promise<void> {
       }
     };
     pc.addEventListener("icegatheringstatechange", done);
-    window.setTimeout(resolve, 4000); // never hang the lobby
+    window.setTimeout(resolve, 6500); // never hang the lobby
   });
 }
 
 function newPeer(): RTCPeerConnection {
-  // no STUN/TURN on purpose: only local/LAN candidates, which is what a shared
-  // Wi-Fi or a phone hotspot gives us. The code carries the rest.
-  return new RTCPeerConnection({ iceServers: [] });
+  // host candidates cover a shared Wi-Fi / hotspot; the STUN servers only add
+  // srflx candidates so two phones on different networks still have a chance.
+  // No TURN: nothing is relayed through a third party.
+  return new RTCPeerConnection({
+    iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+    iceCandidatePoolSize: 2,
+  });
 }
 
 export interface OfferPeer {
