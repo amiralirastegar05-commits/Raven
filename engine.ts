@@ -78,6 +78,8 @@ export interface HudState {
   reload: number;
   /** playing from behind the shoulder */
   thirdPerson: boolean;
+  /** seconds left in the "watch the survivors" camera after a royale death */
+  spectate?: number;
 }
 
 export interface FeedEntry {
@@ -1866,6 +1868,26 @@ export class Engine {
       cam.rotation.z += (Math.random() - 0.5) * k * 0.09;
     }
 
+    // --- spectator: a dead royale player rides the last survivors ---
+    if (this.spectateOn) {
+      this.spectateT -= dt;
+      const alive = this.fighters.filter((f) => f.alive && !f.isPlayer);
+      const target = alive.length ? alive[Math.floor(this.time * 0.11) % alive.length] : null;
+      if (target) {
+        const ang = this.time * 0.32;
+        const dist = 6.4;
+        const gy = this.world.standY(target.pos.x, target.pos.z, 0.6, target.pos.y + 2.2);
+        const baseY = Number.isNaN(gy) ? target.pos.y : Math.max(target.pos.y, gy);
+        cam.position.set(target.pos.x + Math.sin(ang) * dist, baseY + 3.2, target.pos.z + Math.cos(ang) * dist);
+        cam.lookAt(target.pos.x, baseY + 1.15, target.pos.z);
+      }
+      this.vm.group.visible = false;
+      if (this.spectateT <= 0 || alive.length <= 1) {
+        this.endSpectate();
+        return;
+      }
+    }
+
     // --- viewmodel ---
     this.vmRecoil = Math.max(0, this.vmRecoil - dt * 5);
     const vm = this.vm;
@@ -2450,8 +2472,12 @@ export class Engine {
     if (victim.isPlayer) {
       this.killer = killer;
       addStats({ deaths: 1 });
-      // battle royale / zombie: one life, so death ends the run
-      if (isLastStand(this.mode)&&!this.after.sites.some(v=>v.owner===victim)) this.finish();
+      // battle royale / zombie: one life, so death ends the run. In royale the
+      // survivors get watched for a moment first instead of a hard cut.
+      if (isLastStand(this.mode)&&!this.after.sites.some(v=>v.owner===victim)) {
+        if (isRoyale(this.mode) && this.fighters.filter((f) => f.alive && !f.isPlayer).length > 1) this.beginSpectate();
+        else this.finish();
+      }
       this.fire.held = false;
       this.fire.zoomed = false;
       this.fire.pending = false;
@@ -3460,6 +3486,15 @@ export class Engine {
   /** the spot the player tapped on the tactical map (null = no marker) */
   waypoint: { x: number; z: number } | null = null;
 
+  /** after a royale death the camera rides the survivors for a while */
+  private spectateOn = false;
+  private spectateT = 0;
+
+  /** cut the spectator camera short and go to the results */
+  skipSpectate() {
+    if (this.spectateOn) this.endSpectate();
+  }
+
   /** drop a marker on the map; the HUD then guides the player to it */
   setWaypoint(x: number, z: number) {
     const b = this.world.bounds;
@@ -3498,7 +3533,24 @@ export class Engine {
       reserve: this.rounds.reserve,
       reload: this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0,
       thirdPerson: this.thirdPerson,
+      spectate: this.spectateOn ? Math.max(0, Math.ceil(this.spectateT)) : undefined,
     };
+  }
+
+  /** watch the survivors instead of cutting straight to the results */
+  private beginSpectate() {
+    if (this.spectateOn || this.phase === "ended") return;
+    this.spectateOn = true;
+    this.spectateT = 20;
+    this.vm.group.visible = false;
+    this.cb.onPopup(getSave().lang === "fa" ? "تماشای بازمانده‌ها" : "WATCHING THE SURVIVORS", "info");
+  }
+
+  private endSpectate() {
+    if (!this.spectateOn) return;
+    this.spectateOn = false;
+    this.spectateT = 0;
+    this.finish();
   }
 
   finish() {

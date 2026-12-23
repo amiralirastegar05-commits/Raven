@@ -52,6 +52,59 @@ function maxStats(a: Stats | undefined, b: unknown): Stats {
   };
 }
 
+const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+const big = (a: unknown, b: unknown) => Math.max(num(a, 0), num(b, 0));
+const stamp = (a: unknown, b: unknown) => (String(b || "") > String(a || "") ? String(b) : String(a || ""));
+
+/** battle-pass card, rank rating and the seasonal counters travel too */
+function mergeStorm(local: SaveData["storm"], remote: unknown): SaveData["storm"] {
+  const r = (remote && typeof remote === "object" ? remote : {}) as Record<string, unknown>;
+  const drop = local.drop ?? ((r.drop && typeof r.drop === "object" ? r.drop : null) as SaveData["storm"]["drop"]);
+  return {
+    ...local,
+    size: (big(local.size || 1, r.size) || 1) as 1 | 2 | 4,
+    mastery: maxMap(local.mastery, r.mastery),
+    evolution: maxMap(local.evolution, r.evolution),
+    channels: maxMap(local.channels, r.channels),
+    prestige: big(local.prestige, r.prestige),
+    days: big(local.days, r.days),
+    wins: big(local.wins, r.wins),
+    kills: big(local.kills, r.kills),
+    runs: big(local.runs, r.runs),
+    blackout: big(local.blackout, r.blackout),
+    checkin: stamp(local.checkin, r.checkin),
+    spin: stamp(local.spin, r.spin),
+    week: stamp(local.week, r.week),
+    claims: Array.from(new Set([...(local.claims || []), ...nums(r.claims)])).sort((a, b) => a - b),
+    clan: local.clan || (typeof r.clan === "string" ? r.clan : undefined),
+    drop,
+  };
+}
+
+function mergeNight(local: SaveData["night"], remote: unknown): SaveData["night"] {
+  const base = local ?? { tiers: [] as number[], crates: 0, opened: 0, rating: 0, lastPoints: 0 };
+  const r = (remote && typeof remote === "object" ? remote : {}) as Record<string, unknown>;
+  return {
+    ...base,
+    tiers: Array.from(new Set([...(base.tiers || []), ...nums(r.tiers)])).sort((a, b) => a - b),
+    crates: big(base.crates, r.crates),
+    opened: big(base.opened, r.opened),
+    rating: big(base.rating, r.rating),
+    music: base.music,
+  };
+}
+
+/** scopes, charms and stickers: the local set wins, the cloud fills the gaps */
+function mergeAttachments(local: SaveData["attachments"], remote: unknown): SaveData["attachments"] {
+  const out: SaveData["attachments"] = { ...(local || {}) };
+  if (remote && typeof remote === "object") {
+    for (const [id, set] of Object.entries(remote as Record<string, unknown>)) {
+      if (!out[id] && set && typeof set === "object") out[id] = set as SaveData["attachments"][string];
+    }
+  }
+  return out;
+}
+
 /** what actually goes up to the server */
 function uploadable(s: SaveData): Record<string, unknown> {
   const out: Record<string, unknown> = { ...s };
@@ -91,6 +144,9 @@ function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
     finishes: textMap(local.finishes, remote.finishes),
     stats: maxStats(local.stats, remote.stats),
     records: maxMap(local.records, remote.records),
+    storm: mergeStorm(local.storm, remote.storm),
+    night: mergeNight(local.night, remote.night),
+    attachments: mergeAttachments(local.attachments, remote.attachments),
     pass: Math.max(local.pass, num(remote.pass)),
     lastDaily: Math.max(local.lastDaily, num(remote.lastDaily)),
     wheelDay: String(remote.wheelDay || "") > local.wheelDay ? String(remote.wheelDay) : local.wheelDay,

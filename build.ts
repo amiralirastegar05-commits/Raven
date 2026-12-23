@@ -1,1 +1,1 @@
-export const BUILD_TAG = "R12-SOCIAL-2";
+export const BUILD_TAG = "R12-SOCIAL-3";

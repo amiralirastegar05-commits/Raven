@@ -945,11 +945,13 @@ export default function GameScreen({
         </button>
       )}
 
-      {showDeath && death && !result && hud?.phase!=="ended" && (
+      {showDeath && death && !result && hud?.phase!=="ended" && hud?.spectate===undefined && (
         <DeathScreen info={death} score={hud?.kills ?? death.kills} oneLife={isLastStand(hud?.mode ?? getSave().mode)}
           onRespawn={() => engineRef.current?.respawn()} />
       )}
-      {result && <Results r={result} mapId={map.id} onReplay={onReplay} onExit={onExit} />}
+      {result && <Results r={result} mapId={map.id}
+        onReplay={() => { netMatch.current?.leave(); onReplay(); }}
+        onExit={() => { netMatch.current?.leave(); onExit(); }} />}
       {paused && !result && (
         <PauseMenu onResume={() => setPaused(false)} onQuit={onExit} engineRef={engineRef} />
       )}

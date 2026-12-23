@@ -46,8 +46,9 @@ export function useDevDoor() {
   return { pct, ask, setAsk, open, setOpen, begin, stop };
 }
 
-export function DevDoor({ pct, ask, setAsk, open, setOpen }: {
-  pct: number;
+export function DevDoor({ ask, setAsk, open, setOpen }: {
+  /** kept for the hook's shape; nothing is drawn while holding */
+  pct?: number;
   ask: boolean;
   setAsk: (v: boolean) => void;
   open: boolean;
@@ -56,14 +57,7 @@ export function DevDoor({ pct, ask, setAsk, open, setOpen }: {
   const fa = useLang() === "fa";
   return (
     <>
-      {pct > 0.02 && pct < 1 && !ask && (
-        <span className="rv-latch" aria-hidden>
-          <svg viewBox="0 0 36 36">
-            <circle cx="18" cy="18" r="15" />
-            <circle cx="18" cy="18" r="15" style={{ strokeDashoffset: 94.2 * (1 - pct) }} />
-          </svg>
-        </span>
-      )}
+      {/* deliberately silent: no ring, no hint that anything is being held */}
       {ask && (
         <Keypad
           fa={fa}

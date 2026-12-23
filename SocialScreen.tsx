@@ -4,6 +4,7 @@ import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
 import { useSave } from "./storage";
+import { useGlobalChat } from "./globalChat";
 import { BOARD_MODES, MODES } from "./modes";
 import {
   addFriend, authUser, chatInbox, chatList, chatSend, claimPeriodPrize, cloudMe, fetchPeriodBoard,
@@ -43,7 +44,9 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   const [inbox, setInbox] = useState<Record<string, ChatPing>>({});
   const [code, setCode] = useState("");
 
-  const [with_, setWith] = useState<string | null>(null);
+  /** "global" is the public lobby channel; any other value is a friend's name */
+  const [chan, setChan] = useState<string>("global");
+  const gc = useGlobalChat();
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -71,6 +74,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   useEffect(() => { if (tab === "board") void loadBoard(); }, [tab, loadBoard]);
   useEffect(() => { if (tab !== "board") void loadFriends(); }, [tab, loadFriends]);
 
+  const with_ = chan === "global" ? null : chan;
   useEffect(() => {
     if (!with_) return;
     let alive = true;
@@ -86,12 +90,15 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [chat.length]);
 
   const unread = useMemo(() => Object.entries(inbox).reduce((n, [, p]) => n + (p.unread || 0), 0), [inbox]);
+  /* opening the lobby channel clears its badge */
+  useEffect(() => { if (tab === "chat" && chan === "global") gc.clear(); }, [tab, chan, gc]);
   const myName = me?.name || save.name;
 
   const send = async () => {
     if (!with_ || !draft.trim()) return;
     const body = draft.trim();
     setDraft("");
+    if (chan === "global") { gc.send(body); return; }
     const r = await chatSend(with_, body);
     if (!r.ok) { setMsg(r.reason || "error"); sfx.error(); return; }
     sfx.click();
@@ -112,7 +119,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
           options={[
             { v: "board", label: t("رتبه‌بندی", "ranking") },
             { v: "friends", label: t("دوستان", "friends") },
-            { v: "chat", label: unread ? `${t("گفتگو", "chat")} (${unread})` : t("گفتگو", "chat") },
+            { v: "chat", label: unread + gc.unread ? `${t("گفتگو", "chat")} (${unread + gc.unread})` : t("گفتگو", "chat") },
           ]}
         />
 
@@ -199,7 +206,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: f.online ? "#34d399" : "#475569", boxShadow: f.online ? "0 0 6px #34d399" : "none" }} />
                     <span className="min-w-0 flex-1 truncate font-bold text-white/85">{f.name}</span>
                     {!!inbox[f.name]?.unread && <b className="rounded-full bg-cyan-500 px-1.5 text-[10px] font-black text-black">{inbox[f.name].unread}</b>}
-                    <button type="button" onClick={() => { sfx.click(); setWith(f.name); setTab("chat"); }} className="rounded-[6px] border border-cyan-400/40 px-1.5 py-[2px] text-[10px] text-cyan-200">{t("چت", "chat")}</button>
+                    <button type="button" onClick={() => { sfx.click(); setChan(f.name); setTab("chat"); }} className="rounded-[6px] border border-cyan-400/40 px-1.5 py-[2px] text-[10px] text-cyan-200">{t("چت", "chat")}</button>
                     <button type="button" onClick={async () => { await removeFriend(f.name); sfx.back(); await loadFriends(); }} className="rounded-[6px] border border-red-400/40 px-1.5 py-[2px] text-[10px] text-red-200">{t("حذف", "del")}</button>
                   </div>
                 ))}
@@ -208,49 +215,57 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
           )}
 
           {tab === "chat" && (
-            !user ? (
-              <div className="py-6 text-center text-[11px] text-white/45">{t("اول وارد حساب شو", "sign in first")}</div>
-            ) : (
-              <>
-                <div className="flex gap-1 overflow-x-auto pb-1">
-                  {friends.map((f) => (
-                    <button key={f.name} type="button" onClick={() => { sfx.click(); setWith(f.name); }}
-                      className="shrink-0 rounded-full border px-2 py-[3px] text-[10px] font-black"
-                      style={{ borderColor: with_ === f.name ? "rgba(34,211,238,.8)" : "rgba(255,255,255,.14)", color: with_ === f.name ? "#a5f3fc" : "rgba(255,255,255,.6)" }}>
-                      {f.name}{inbox[f.name]?.unread ? " •" : ""}
-                    </button>
-                  ))}
-                  {friends.length === 0 && <span className="text-[11px] text-white/40">{t("دوستانت را در تب «دوستان» اضافه کن", "add friends in the friends tab")}</span>}
+            <>
+              <div className="flex gap-1 overflow-x-auto pb-1">
+                <button type="button" onClick={() => { sfx.click(); setChan("global"); }}
+                  className="shrink-0 rounded-full border px-2 py-[3px] text-[10px] font-black"
+                  style={{ borderColor: chan === "global" ? "rgba(251,191,36,.85)" : "rgba(255,255,255,.14)", color: chan === "global" ? "#fde68a" : "rgba(255,255,255,.6)" }}>
+                  {t("گفتگوی عمومی", "lobby chat")}
+                </button>
+                {user && friends.map((f) => (
+                  <button key={f.name} type="button" onClick={() => { sfx.click(); setChan(f.name); }}
+                    className="shrink-0 rounded-full border px-2 py-[3px] text-[10px] font-black"
+                    style={{ borderColor: chan === f.name ? "rgba(34,211,238,.8)" : "rgba(255,255,255,.14)", color: chan === f.name ? "#a5f3fc" : "rgba(255,255,255,.6)" }}>
+                    {f.name}{inbox[f.name]?.unread ? " •" : ""}
+                  </button>
+                ))}
+              </div>
+              <div className="rounded-[10px] border border-white/10 bg-black/40 p-1.5">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-black text-cyan-200">
+                  <span>{chan === "global" ? t("همهٔ بازیکن‌های آنلاین", "everyone online") : chan}</span>
+                  <span className="text-white/35">
+                    {chan === "global"
+                      ? t("فقط برای کسانی که همین حالا باز کرده‌اند", "seen by whoever is online now")
+                      : t("پیام‌ها بعد از ۲۴ ساعت پاک می‌شوند", "messages expire after 24h")}
+                  </span>
                 </div>
-                {with_ ? (
-                  <>
-                    <div className="rounded-[10px] border border-white/10 bg-black/40 p-1.5">
-                      <div className="mb-1 flex items-center justify-between text-[10px] font-black text-cyan-200">
-                        <span>{with_}</span>
-                        <span className="text-white/35">{t("پیام‌ها بعد از ۲۴ ساعت پاک می‌شوند", "messages expire after 24h")}</span>
-                      </div>
-                      <div className="scroll-y max-h-[38vh] min-h-[120px] space-y-1">
-                        {chat.length === 0 && <div className="py-4 text-center text-[10px] text-white/35">{t("اولین پیام را بفرست", "say hi")}</div>}
-                        {chat.map((m, i) => (
-                          <div key={m.id ?? i} className={`max-w-[85%] rounded-[8px] px-2 py-[3px] text-[11px] ${m.mine ? "ms-auto bg-cyan-500/25 text-cyan-50" : "bg-white/8 text-white/80"}`}>
-                            {m.body}
-                          </div>
-                        ))}
-                        <div ref={endRef} />
-                      </div>
-                      <div className="mt-1 flex items-center gap-1">
-                        <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
-                          maxLength={300} placeholder={t("پیام…", "message…")}
-                          className="flex-1 rounded-[7px] border border-white/15 bg-black/40 px-2 py-1 text-[11px]" />
-                        <button type="button" onClick={() => void send()} className="rounded-[7px] bg-cyan-500 px-2 py-1 text-[11px] font-black text-black">{t("بفرست", "send")}</button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="py-6 text-center text-[11px] text-white/40">{t("یک دوست را انتخاب کن", "pick a friend")}</div>
+                <div className="scroll-y max-h-[38vh] min-h-[120px] space-y-1">
+                  {(chan === "global" ? gc.msgs : chat).length === 0 && (
+                    <div className="py-4 text-center text-[10px] text-white/35">{t("اولین پیام را بفرست", "say hi")}</div>
+                  )}
+                  {chan === "global"
+                    ? gc.msgs.map((m) => (
+                        <div key={m.id} className={`max-w-[85%] rounded-[8px] px-2 py-[3px] text-[11px] ${m.mine ? "ms-auto bg-cyan-500/25 text-cyan-50" : "bg-white/8 text-white/80"}`}>
+                          {!m.mine && <b className="me-1 text-[9px] font-black text-amber-200/80">{m.name}</b>}{m.body}
+                        </div>
+                      ))
+                    : chat.map((m, i) => (
+                        <div key={m.id ?? i} className={`max-w-[85%] rounded-[8px] px-2 py-[3px] text-[11px] ${m.mine ? "ms-auto bg-cyan-500/25 text-cyan-50" : "bg-white/8 text-white/80"}`}>
+                          {m.body}
+                        </div>
+                      ))}
+                  <div ref={endRef} />
+                </div>
+                {(chan === "global" || user) && (
+                  <div className="mt-1 flex items-center gap-1">
+                    <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
+                      maxLength={220} placeholder={t("پیام…", "message…")}
+                      className="flex-1 rounded-[7px] border border-white/15 bg-black/40 px-2 py-1 text-[11px]" />
+                    <button type="button" onClick={() => void send()} className="rounded-[7px] bg-cyan-500 px-2 py-1 text-[11px] font-black text-black">{t("بفرست", "send")}</button>
+                  </div>
                 )}
-              </>
-            )
+              </div>
+            </>
           )}
           <div className="h-4 text-[11px] font-bold text-[#fde68a]">{msg}</div>
         </div>

@@ -4,6 +4,7 @@ import CloudAccount from "./CloudAccount";
 import SocialScreen from "./SocialScreen";
 import RoomsScreen from "./RoomsScreen";
 import { startCloudSync } from "./sync";
+import { startGlobalChat } from "./globalChat";
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import { MissionsScreen, WheelScreen } from "./Extras";
@@ -133,6 +134,11 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [matchKey, setMatchKey] = useState(0);
   useEffect(() => startCloudSync(), []);
+  /* the lobby channel lives for the whole session so unread counts work anywhere */
+  useEffect(() => {
+    const s = getSave();
+    startGlobalChat(s.name, s.skin);
+  }, []);
   const [warp, setWarp] = useState(false);
   const [splash, setSplash] = useState(() => {
     try {
@@ -218,9 +224,9 @@ export default function App() {
 
               {screen === "missions" && <MissionsScreen back={toMenu} />}
               {screen === "wheel" && <WheelScreen back={toMenu} />}
-              {screen === "account" && <CloudAccount back={toMenu} start="account" />}
+              {screen === "account" && <CloudAccount back={toMenu} start="account" onSocial={() => go("social")} />}
               {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} />}
-              {screen === "board" && <CloudAccount back={toMenu} start="board" />}
+              {screen === "board" && <SocialScreen back={toMenu} start="board" />}
               {screen === "social" && <SocialScreen back={toMenu} start="board" />}
               {screen === "friends" && <SocialScreen back={toMenu} start="friends" />}
               {(screen==="pass"||screen==="crate") && <LocalHub page={screen} back={toMenu} go={go}/>}
