@@ -1,3 +1,7 @@
 node_modules
 dist
 .DS_Store
+aftershock/node_modules
+aftershock/dist
+aftershock/index.html
+aftershock/version.json
