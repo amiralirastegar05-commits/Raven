@@ -41,6 +41,20 @@ export class Crowd {
         continue;
       }
       if(f.car)continue;
+      /* three levels of detail. Dropping out of the plane puts every pilot in
+         one tight cluster right next to the camera, and building ~30 boxes for
+         each of them was the hitch that made the fall look like a slideshow. */
+      const near=d<(low?44*44:92*92), fine=d<(low?20*20:44*44);
+      if(d>(low?78*78:230*230)){
+        limb(0,1.05,0,.5,1.72,.42,s.shirt);
+        limb(0,1.76,0,.44,.46,.42,s.skin);
+        if(f.landing&&f.pos.y-f.landing.y<57){
+          ob.position.set(u.x,u.y+4.2,u.z);ob.scale.set(2.85,1.21,1.85);
+          ob.rotation.set(0,f.yaw,.06*Math.sin(u.x+t));ob.updateMatrix();
+          caps.setMatrixAt(k,ob.matrix);caps.setColorAt(k++,this.color.set(s.accent));
+        }
+        continue;
+      }
       const stride=Math.min(1,Math.hypot(f.vel.x,f.vel.z)/4)*Math.sin(t*10+u.x*.1)*.46;
       limb(0,1.04,0,s.build==="female"?.448:.56,.73,.34,s.shirt);limb(0,1.64,0,.54,.55,.53,s.skin);
       limb(0,1.88,.02,.59,.22,.59,s.gear.length?s.gearColor:s.hair);
@@ -49,7 +63,7 @@ export class Crowd {
         limb(.34*sign,1.27,-.19,.225,.242,.63,s.shirt);
       }
       limb(0,1.29,-.78,.105,.13,1.05,"#14212b");
-      if(d<112*112){
+      if(near&&!low){
         const gear=s.gear;
         if(gear.includes("cape"))limb(0,1.01,.31,.674,1.17,.075,s.gearColor,-.27);
         if(gear.includes("backpack"))limb(0,1.13,.345,.48,.635,.21,s.gearColor);
@@ -70,7 +84,7 @@ export class Crowd {
         limb(0,1.15,.19,.41,.48,.22,"#243343");
         limb(0,1.47,-.55,.086,.096,.32,s.accent);
       }
-      if(d<42*42){
+      if(fine){
         for(const sign of [-1,1]){
           limb(sign*.349,1.32,-.067,.235,.21,.28,s.gearColor);
           limb(sign*.341,1.31,-.417,.23,.08,.053,s.accent);

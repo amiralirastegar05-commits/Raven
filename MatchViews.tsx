@@ -44,7 +44,10 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
   const me = h.meta.me || { x: h.meta.radar?.x ?? 0, z: h.meta.radar?.z ?? 0, heading: h.meta.radar?.heading ?? 0 };
   const wp = h.meta.wp;
   const radar = h.meta.radar;
-  const src = mapPreviewURL(getMap("island"));
+  /* the island preview belongs to the royale map only — every other map
+     uses its own terrain art so nothing stacks under the real minimap */
+  const mapDef = getMap(h.mapId || "island");
+  const src = mapPreviewURL(mapDef);
   const pin = (x: number, z: number) => ({
     left: toPct(x, box.x0, box.x1) + "%",
     top: toPct(z, box.z0, box.z1) + "%",

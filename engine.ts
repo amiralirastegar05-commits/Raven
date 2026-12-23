@@ -67,6 +67,8 @@ export interface HudState {
   /** per-mode extras (waves, zones, bounty, zone radius) */
   meta: ModeMeta;
   fps: number;
+  /** id of the map being played (drives the minimap artwork) */
+  mapId: string;
   weaponId:string;
   /** rounds in the magazine right now */
   mag: number;
@@ -500,6 +502,10 @@ export class Engine {
   killer: Fighter | null = null;
 
   private frameClock=0;
+  /** pixel ratio this device could use, before the adaptive governor trims it */
+  private baseDpr = 1;
+  private fastRuns = 1;
+  private dropQuality = false;
   private raf = 0;
   private last = 0;
   private ro: ResizeObserver | null = null;
@@ -520,13 +526,18 @@ export class Engine {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: q !== "low", powerPreference: "high-performance" });
     const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio((getSave().storm.scale||1)*Math.min(dpr,q==="low"?1:isRoyale(this.mode)?1.25:q==="medium"?1.5:2));
+    /* the sharpest ratio this device can ask for; the governor below trims it
+       whenever a frame budget is missed, so a quality bump never turns into lag */
+    this.baseDpr = (getSave().storm.scale || 1) * Math.min(dpr,
+      q === "low" ? 1 : isRoyale(this.mode) ? (q === "ultra" ? 1.75 : q === "medium" ? 1.25 : 1.5)
+        : q === "ultra" ? 2.5 : q === "medium" ? 1.5 : 2);
+    this.renderer.setPixelRatio(this.baseDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = def.exposure;
     const vivid = cfg.settings.vivid !== false;
     this.renderer.shadowMap.enabled = q !== "low"&&getSave().storm.shadows!==false;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = q === "low" || q === "medium" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     const cv = this.renderer.domElement;
     cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;";
     cfg.container.appendChild(cv);
@@ -558,6 +569,11 @@ export class Engine {
     sc.far = 160;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
+    if (q === "high" || q === "ultra") {
+      /* soft contact shadows instead of hard stair-stepped edges */
+      this.sun.shadow.radius = 2.4;
+      this.sun.shadow.blurSamples = 12;
+    }
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
@@ -1295,6 +1311,27 @@ export class Engine {
   /** "vivid" colour grade – punchy saturation like a stylised poster */
   private vividState: boolean | null = null;
 
+  /** render at the sharpest ratio that still fits the frame budget */
+  private applyResolution() {
+    let f = this.perfZoomedOut ? 0.66 : 1;
+    if (this.dropQuality) f = Math.min(f, 0.7);
+    this.renderer.setPixelRatio(Math.max(0.55, this.baseDpr * f));
+  }
+
+  /** the plane / chute segment covers the whole island, so shadows and pixels
+   *  are frozen for its few seconds and restored the moment boots hit dirt.
+   *  That is what keeps the drop gliding instead of stuttering frame by frame. */
+  private syncDropQuality() {
+    const busy = this.dropBusy;
+    if (busy === this.dropQuality) return;
+    this.dropQuality = busy;
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.autoUpdate = !busy;
+      if (!busy) this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.applyResolution();
+  }
+
   private applyGrade() {
     const vivid = this.cfg.settings.vivid !== false;
     if (vivid === this.vividState) return;
@@ -1331,16 +1368,18 @@ export class Engine {
       // adaptive resolution: a phone that cannot hold ~45 fps renders at 1x
       // no matter what preset was picked, which is the single biggest win
       if (this.fps < 45) this.slowRuns++;
-      else if (this.fps > 56 && this.slowRuns > 0) this.slowRuns--;
-      if (!this.perfZoomedOut && this.slowRuns >= 4) {
+      else if (this.fps > 55 && this.slowRuns > 0) this.slowRuns--; else if (this.fps > 58) this.fastRuns++; else this.fastRuns = 0;
+      if (!this.perfZoomedOut && this.slowRuns >= 3) {
         this.perfZoomedOut = true;
-        this.renderer.setPixelRatio(this.crowd ? .8 : .95);
-      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 58) {
+        this.fastRuns = 0;
+        this.applyResolution();
+      } else if (this.perfZoomedOut && this.fastRuns >= 6) {
         this.perfZoomedOut = false;
-        const q = this.cfg.settings.quality;
-        this.renderer.setPixelRatio((getSave().storm.scale||1)*Math.min(window.devicePixelRatio||1,q==="low"?1:this.crowd?1.25:q==="medium"?1.5:2));
+        this.fastRuns = 0;
+        this.applyResolution();
       }
     }
+    this.syncDropQuality();
     if (!this.paused) this.update(dt);
     this.applyGrade();
     this.renderer.render(this.scene, this.camera);
@@ -1399,11 +1438,11 @@ export class Engine {
     this.updateBlasts(dt);
     this.weather.update(dt, this.camera.position);
     this.sky.update(dt, this.camera.position);
-    this.updateSun();
+    if (!this.dropQuality) this.updateSun();
 
     this.hudT -= dt;
     if (this.hudT <= 0) {
-      this.hudT = 0.1;
+      this.hudT = 0.12;
       this.cb.onHud(this.hudState());
     }
   }
@@ -3371,7 +3410,7 @@ export class Engine {
 
   private syncCharacters(dt: number) {
     const cam = this.camera.position;
-    this.crowd?.draw(this.fighters,cam,this.time,this.cfg.settings.quality==="low");
+    this.crowd?.draw(this.fighters,cam,this.time,this.cfg.settings.quality==="low"||this.dropQuality);
     for (const f of this.fighters) {
       const c = f.char;
       if (!c) continue;
@@ -3528,6 +3567,7 @@ export class Engine {
       teamKills: this.teamKills(),
       meta: this.modeMeta(),
       fps: this.fps,
+      mapId: this.cfg.map.id,
       mag: this.rounds.mag,
       magSize: this.rounds.size,
       reserve: this.rounds.reserve,

@@ -13,7 +13,6 @@ import "./after.css";
 export const CHANNELS:[string,string,string][]=[
  ["علی گراف","Ali Grapph","https://eitaa.com/Ali_Grapph"],
  ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
- ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
 ];
 export function AfterHub({start,close}:{start:string;close:()=>void}){
  const s=useSave(),st=s.storm,fa=s.lang==="fa",t=(a:string,b:string)=>fa?a:b;
@@ -47,8 +46,8 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <span>{t("برد","Range")} <bdi>{REACH[w.id]} m</bdi></span><span>{t("قدرت","Damage")} {w.damage||108}</span><span>{t("فاصله ضربه","Cycle")} <bdi>{w.cooldown}s</bdi></span></div>
  <button className="s-gold" data-buy={w.id} disabled={w.id===s.secondary} onClick={()=>{if(owned||buy(w.id,w.price)){updateSave({secondary:w.id});sfx.armor()}}}>{msg||(owned?w.id===s.secondary?t("مجهز","Equipped"):t("مجهز کن","Equip"):t("خرید و تجهیز","Buy & equip")+"    ◈ "+w.price.toLocaleString())}</button></div>
  </div>:<div className="s-hqcontent">
- <div className="s-card"><img alt="" src={tab==="channel"?posters.gulfdock:tab==="club"?posters.extraction:posters.oneshot}/><small>{tab==="channel"?"EITAA":"RAVEN  /  OFFLINE"}</small><h1>{tab==="channel"?"LIGHT GRAPH":tab==="club"?st.clan||t("گروه شب","Night patrol"):t("جایزهٔ ورود","Check-in")}</h1>
- <b>{tab==="channel"?t("لایت گراف","Light Graph"):tab==="club"?members.join("  ·  "):t("روز ","Day ")+(got?st.days:streak)+" / 7"}</b></div>
+ <div className="s-card"><img alt="" src={tab==="channel"?posters.gulfdock:tab==="club"?posters.extraction:posters.oneshot}/><small>{tab==="channel"?"EITAA":"RAVEN  /  OFFLINE"}</small><h1>{tab==="channel"?"ALI GRAPH":tab==="club"?st.clan||t("گروه شب","Night patrol"):t("جایزهٔ ورود","Check-in")}</h1>
+ <b>{tab==="channel"?t("علی گراف","Ali Graph"):tab==="club"?members.join("  ·  "):t("روز ","Day ")+(got?st.days:streak)+" / 7"}</b></div>
  <section className="as-panel scroll-y">
  {tab==="rewards"?<>
  <h3>{t("هفت روز پیاپی","7-day streak")}</h3>

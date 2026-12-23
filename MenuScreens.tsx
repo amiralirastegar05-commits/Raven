@@ -5,7 +5,7 @@ import {StormHQ,DropMap,modify} from "./StormHQ";
 import { posters,modeArt } from "./StormArt";
 import { NightWeather, MusicToggle, nightState, division } from "./Nightfall";
 import { Radio, PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronLeft, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
-import { art, locationArt, Fullscreen, Launch, RavenMark } from "./Skyline";
+import { art, locationArt, Launch, RavenMark } from "./Skyline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { SCENE_OF } from "./skinScene";
@@ -1623,7 +1623,6 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             </div>
           </div>
           <MusicToggle/>
-          <Fullscreen fa={fa}/>
           <button data-nav="settings" className="rv-icon" title={fa?"تنظیمات":"Settings"} onClick={()=>nav("settings")}><Settings/></button>
         </header>
         <div className="rv-hero">
@@ -1658,7 +1657,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         <aside className="rv-match">
           <button data-nav="storm" className="s-command" onClick={()=>showHQ(true)}><Settings/>{fa?"ستاد فرماندهی":"Headquarters"}<small>04</small><ChevronRight/></button>
           <button data-nav="blades" onClick={()=>setBay("blades")} className="nf-royale as-bay"><img alt="" src={posters.melee}/><span><small>MELEE</small><b>{fa?"سلاح سرد":"Cold steel"}</b></span><ChevronRight/></button>
-          <button data-nav="club" onClick={()=>setBay("club")} className="nf-royale as-bay"><img alt="" src={posters.exfil}/><span><small>AFTERSHOCK</small><b>{fa?"باشگاه و کانال‌ها":"Club & channels"}</b></span><ChevronRight/></button>
+          <button data-nav="social" onClick={()=>nav("social")} className="nf-royale as-bay"><img alt="" src={posters.exfil}/><span><small>RANKED</small><b>{fa?"رتبه‌بندی و دوستان":"Ranking & friends"}</b></span><ChevronRight/></button>
           <div className="rv-sortie">
             <button className="rv-intel" data-nav="play" onClick={()=>nav("play")} title={fa?"تنظیم مسابقه":"Match setup"}>
               <img src={locationArt(save.map)} alt="" draggable={false}/>

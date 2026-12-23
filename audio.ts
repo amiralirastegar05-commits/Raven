@@ -130,127 +130,191 @@ class Sfx {
     src.stop(t + dur + 0.05);
   }
 
+  /* ---------- sound primitives ---------- */
+  /** resonant metal: magazine bodies, bolts, rails, buckles, plate hits */
+  metal(freq: number, dur: number, vol: number, delay = 0, pan = 0, q = 14) {
+    this.noise(dur, "bandpass", freq, freq * 0.72, vol, delay, pan, 0.05, q);
+    this.tone(freq * 1.02, freq * 0.93, dur * 1.7, "triangle", vol * 0.3, delay, pan, 0.08);
+    this.tone(freq * 1.71, freq * 1.58, dur * 1.2, "sine", vol * 0.16, delay, pan);
+  }
+  /** broadband transient followed by a short body: taps, boots, impacts, fabric */
+  impact(attack: number, body: number, f0: number, f1: number, vol: number, delay = 0, pan = 0) {
+    this.noise(Math.max(0.008, attack), "highpass", 6400, 3800, vol * 0.55, delay, pan, 0, 0.9);
+    this.noise(body, "lowpass", f0, f1, vol, delay + 0.003, pan, 0.16, 1.1);
+    this.tone(f1 * 2.1, f1 * 0.85, body * 1.6, "sine", vol * 0.45, delay, pan);
+  }
+  /** filtered analogue voice — round and warm instead of a bare sine beep */
+  warm(freq: number, end: number, dur: number, vol: number, delay = 0, pan = 0, reverb = 0, cutoff = 2200) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const o = this.out(pan, reverb);
+    if (!o) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, end), t + dur);
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 0.9;
+    lp.frequency.setValueAtTime(cutoff, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(140, cutoff * 0.32), t + dur);
+    const g = o.node as GainNode;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(lp);
+    lp.connect(g);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
   /* ---------- game sounds ---------- */
   /** a rifle shot: crack, body, sub thump and a long tail in the space around you */
   shot(dist = 0, pan = 0, own = false, heavy = 0) {
     if (!this.ctx) return;
-    const v = own ? 1 : Math.max(0.04, 1 - dist / 90) * 0.8;
+    const far = Math.max(0, Math.min(1, dist / 95));
+    const v = own ? 1 : Math.max(0.05, 1 - dist / 95) * 0.8;
     const p = pan;
-    // 1. the crack that hurts the ears up close
-    this.noise(0.045, "highpass", 7200, 3200, 0.55 * v, 0, p, 0.15, 0.8);
-    // 2. the body of the report
-    this.noise(0.16 + heavy * 0.1, "lowpass", 4200, 280, 0.95 * v, 0, p, 0.3, 0.9);
+    // 1. muzzle crack — a real report loses its top end with distance
+    this.noise(0.028 + heavy * 0.01, "highpass", 8200 - far * 2600, 3100 - far * 1500, 0.5 * v * (1 - far * 0.5), 0, p, 0.1, 0.7);
+    this.noise(0.07, "bandpass", 2400, 900, 0.4 * v, 0.004, p, 0.18, 1.4);
+    // 2. the body of the report, muffled by distance
+    this.noise(0.15 + heavy * 0.09, "lowpass", 4600 - far * 3100, 240, 0.9 * v, 0.006, p, 0.3, 0.9);
     // 3. chest thump
-    this.tone(150 + heavy * 20, 38, 0.3 + heavy * 0.15, "sine", 0.85 * v, 0, p, 0.15);
-    // 4. mechanical action (bolt / slide) — only for your own rifle
+    this.tone(142 + heavy * 24 - far * 40, 34, 0.33 + heavy * 0.14, "sine", 0.8 * v, 0, p, 0.16);
+    this.tone(94, 29, 0.42, "triangle", 0.34 * v, 0.006, p, 0.1);
+    // 4. mechanical action — only for your own rifle
     if (own) {
-      this.noise(0.035, "bandpass", 2600, 2200, 0.22, 0.16 + heavy * 0.06, p, 0, 6);
-      this.noise(0.045, "bandpass", 1500, 1100, 0.26, 0.3 + heavy * 0.08, p, 0, 5);
-      this.noise(0.03, "highpass", 4200, 3600, 0.12, 0.5 + heavy * 0.08, p, 0, 1);
+      this.metal(2300 - heavy * 300, 0.05, 0.17, 0.11 + heavy * 0.06, p, 9);
+      this.metal(1450, 0.06, 0.14, 0.29 + heavy * 0.08, p, 7);
+      this.metal(3100, 0.035, 0.09, 0.5, p, 11);
     }
-    // 5. the room answers back
-    this.noise(0.85, "lowpass", 1400, 90, 0.22 * v, 0.05, p, 1.4, 0.7);
+    // 5. the space answers back
+    this.noise(1.1, "lowpass", 1600 - far * 700, 80, (0.15 + far * 0.13) * v, 0.05, p, 1.5, 0.7);
   }
   /** little supersonic snap when a round passes near your head */
   whiz(pan = 0) {
-    this.noise(0.09, "bandpass", 3200, 900, 0.3, 0, pan, 0.2, 2.2);
-    this.tone(1800, 500, 0.07, "sine", 0.07, 0, pan);
+    this.noise(0.11, "bandpass", 4200, 700, 0.26, 0, pan, 0.22, 2.6);
+    this.tone(2200, 620, 0.08, "sine", 0.06, 0, pan);
+    this.noise(0.05, "highpass", 6200, 3600, 0.1, 0.03, pan, 0.2, 0.8);
   }
   scopeIn() {
-    this.noise(0.2, "bandpass", 700, 2900, 0.16, 0, 0, 0.15, 2.2);
-    this.tone(700, 950, 0.05, "sine", 0.06);
+    this.noise(0.2, "bandpass", 620, 2600, 0.14, 0, 0, 0.15, 2.4);
+    this.metal(1200, 0.03, 0.08, 0.02, 0.1, 10);
   }
   scopeOut() {
-    this.noise(0.16, "bandpass", 2600, 600, 0.13, 0, 0, 0.1, 2.2);
+    this.noise(0.16, "bandpass", 2600, 560, 0.12, 0, 0, 0.1, 2.4);
+    this.metal(900, 0.03, 0.06, 0, -0.1, 9);
   }
   /** magazine work: out, in, bolt */
   reload(kind: "out" | "in" | "bolt" = "in") {
     if (kind === "out") {
-      this.noise(0.05, "bandpass", 2200, 1500, 0.3, 0, 0, 0, 5);
-      this.tone(320, 190, 0.08, "sine", 0.16);
-      this.noise(0.09, "lowpass", 900, 300, 0.18, 0.03, 0, 0.2, 1);
+      this.metal(2050, 0.05, 0.2, 0, 0, 12);
+      this.noise(0.1, "lowpass", 1100, 300, 0.16, 0.035, 0, 0.2, 1);
     } else if (kind === "in") {
-      this.noise(0.035, "bandpass", 1800, 1200, 0.34, 0, 0, 0, 5);
-      this.noise(0.12, "lowpass", 700, 200, 0.3, 0.02, 0, 0.25, 1);
-      this.tone(180, 90, 0.14, "sine", 0.24, 0.01);
+      this.metal(1650, 0.045, 0.24, 0, 0, 13);
+      this.noise(0.13, "lowpass", 800, 190, 0.28, 0.02, 0, 0.25, 1);
+      this.tone(170, 85, 0.15, "sine", 0.2, 0.012);
     } else {
-      this.noise(0.04, "bandpass", 2800, 2000, 0.26, 0, 0, 0, 7);
-      this.noise(0.05, "bandpass", 1600, 1200, 0.22, 0.08, 0, 0, 6);
+      this.metal(2750, 0.045, 0.19, 0, 0, 15);
+      this.metal(1750, 0.05, 0.17, 0.085, 0, 12);
+      this.noise(0.06, "bandpass", 1300, 900, 0.1, 0.11, 0, 0, 4);
     }
   }
   hitMarker(head = false) {
-    this.noise(0.03, "bandpass", head ? 3600 : 2400, head ? 2600 : 1700, 0.3, 0, 0, 0.1, 3);
-    this.tone(head ? 2100 : 1400, head ? 1900 : 1250, 0.07, "sine", 0.14);
-    if (head) this.tone(2900, 2600, 0.1, "sine", 0.08, 0.04);
+    const f = head ? 2600 : 1750;
+    this.noise(0.045, "bandpass", f, f * 0.7, 0.26, 0, 0, 0.08, 4);
+    this.tone(f * 0.62, f * 0.55, 0.09, "triangle", 0.1, 0.004);
+    this.noise(0.03, "highpass", 5200, 3600, 0.13, 0, 0, 0.06, 1);
+    if (head) this.metal(3300, 0.06, 0.11, 0.03, 0, 14);
   }
   kill() {
-    this.tone(880, 860, 0.14, "sine", 0.26, 0, 0, 0.4);
-    this.tone(1320, 1310, 0.2, "sine", 0.22, 0.07, 0, 0.4);
-    this.noise(0.25, "lowpass", 1200, 200, 0.16, 0, 0, 0.5, 1);
+    this.noise(0.18, "lowpass", 1500, 240, 0.16, 0, 0, 0.4, 1);
+    this.metal(1250, 0.07, 0.15, 0, 0, 10);
+    this.tone(560, 545, 0.16, "triangle", 0.15, 0, 0, 0.4);
+    this.tone(840, 830, 0.22, "sine", 0.11, 0.06, 0, 0.45);
   }
   coin() {
-    this.tone(1568, 1560, 0.09, "sine", 0.14, 0.02, 0, 0.3);
-    this.tone(2093, 2080, 0.22, "sine", 0.11, 0.09, 0, 0.4);
+    this.metal(2350, 0.05, 0.13, 0, 0, 18);
+    this.tone(1760, 1750, 0.1, "triangle", 0.09, 0.015, 0, 0.3);
+    this.metal(3140, 0.06, 0.09, 0.07, 0, 20);
   }
-  /** grenade blast: sub drop, wall of noise, debris rain */
+  /** grenade blast: crack, sub drop, wall of noise, debris rain */
   boom() {
     if (!this.ctx) return;
-    this.tone(95, 22, 1.3, "sine", 0.9, 0, 0, 0.2);
-    this.tone(160, 45, 0.5, "triangle", 0.4, 0, 0, 0.1);
-    this.noise(1.0, "lowpass", 3000, 55, 0.95, 0, 0, 0.5, 0.8);
-    this.noise(0.3, "highpass", 3000, 900, 0.35, 0, 0, 0.6, 0.9);
-    for (let i = 0; i < 7; i++) {
-      const d = 0.12 + Math.random() * 0.65;
-      this.noise(0.05, "bandpass", 1800 + Math.random() * 2200, 900, 0.12 + Math.random() * 0.12, d, (Math.random() - 0.5) * 0.9, 0.5, 3);
+    this.noise(0.06, "highpass", 5200, 1800, 0.5, 0, 0, 0.3, 0.7);
+    this.tone(104, 21, 1.35, "sine", 0.9, 0, 0, 0.2);
+    this.tone(168, 42, 0.5, "triangle", 0.38, 0, 0, 0.1);
+    this.noise(1.1, "lowpass", 3400, 50, 0.95, 0, 0, 0.5, 0.8);
+    this.noise(0.35, "bandpass", 1500, 400, 0.28, 0.02, 0, 0.5, 1.2);
+    for (let i = 0; i < 9; i++) {
+      const d = 0.14 + Math.random() * 0.7;
+      this.noise(0.05, "bandpass", 1800 + Math.random() * 2200, 900, 0.1 + Math.random() * 0.12, d, (Math.random() - 0.5) * 0.9, 0.5, 3);
+      if (i % 3 === 0) this.tone(420 + Math.random() * 300, 240, 0.06, "triangle", 0.05, d + 0.02, (Math.random() - 0.5) * 0.8, 0.4);
     }
   }
   /** armor plate soaks a bullet */
   clank() {
-    this.noise(0.05, "bandpass", 2600, 1500, 0.24, 0, 0, 0.2, 6);
-    this.tone(1400, 700, 0.1, "sine", 0.1);
+    this.metal(2600, 0.06, 0.2, 0, 0.1, 16);
+    this.noise(0.04, "highpass", 5000, 3200, 0.1, 0, -0.1, 0.1, 1);
   }
   /** armor pickup */
   armor() {
-    this.noise(0.08, "bandpass", 900, 400, 0.2, 0, 0, 0.1, 2);
-    this.tone(420, 700, 0.18, "sine", 0.18, 0.02, 0, 0.3);
+    this.noise(0.09, "bandpass", 950, 420, 0.18, 0, 0, 0.1, 2);
+    this.metal(880, 0.06, 0.12, 0.02, 0, 8);
+    this.warm(430, 660, 0.2, 0.14, 0.02, 0, 0.3, 1600);
   }
   hurt() {
     this.noise(0.25, "lowpass", 1100, 160, 0.5, 0, 0, 0.2, 0.9);
     this.tone(110, 55, 0.28, "sine", 0.4);
     this.tone(70, 40, 0.4, "triangle", 0.22, 0.02);
+    this.noise(0.07, "bandpass", 700, 380, 0.16, 0.02, 0.15, 0.1, 1.6);
   }
   die() {
     this.tone(220, 38, 1.2, "sine", 0.34, 0, 0, 0.6);
     this.noise(0.9, "lowpass", 1600, 70, 0.4, 0, 0, 0.7, 0.7);
+    this.noise(0.5, "bandpass", 3000, 900, 0.14, 0.05, 0.2, 0.4, 1.2);
+    this.tone(62, 44, 0.5, "sine", 0.2, 0.42, 0, 0.3);
   }
   respawn() {
-    this.tone(220, 620, 0.3, "sine", 0.22, 0, 0, 0.3);
-    this.noise(0.2, "bandpass", 600, 2000, 0.1, 0, 0, 0.2, 1.5);
+    this.impact(0.02, 0.07, 1400, 320, 0.2);
+    this.warm(220, 620, 0.32, 0.16, 0.02, 0, 0.3, 1400);
+    this.noise(0.2, "bandpass", 600, 2000, 0.09, 0.02, 0, 0.2, 1.5);
   }
   jump() {
-    this.noise(0.09, "lowpass", 900, 300, 0.16, 0, 0, 0, 1);
-    this.tone(180, 260, 0.1, "sine", 0.09);
+    this.noise(0.1, "lowpass", 950, 320, 0.16, 0, 0, 0, 1.1);
+    this.tone(180, 250, 0.1, "sine", 0.08);
+    this.noise(0.07, "bandpass", 2400, 1400, 0.06, 0.02, 0.1, 0.05, 1.4);
   }
   land(heavy = false) {
-    this.noise(heavy ? 0.18 : 0.1, "lowpass", heavy ? 900 : 700, 120, heavy ? 0.4 : 0.22, 0, 0, 0.1, 1);
-    if (heavy) this.tone(90, 50, 0.2, "sine", 0.3);
+    this.impact(heavy ? 0.03 : 0.02, heavy ? 0.2 : 0.11, heavy ? 950 : 780, 130, heavy ? 0.38 : 0.2);
+    if (heavy) {
+      this.tone(90, 50, 0.22, "sine", 0.28);
+      this.noise(0.14, "bandpass", 1900, 800, 0.1, 0.01, 0, 0.1, 1.5);
+    }
   }
   step(run: boolean) {
     const now = performance.now();
     if (now - this.lastStep < 55) return;
     this.lastStep = now;
     const pan = (Math.random() - 0.5) * 0.3;
-    this.noise(0.055, "lowpass", run ? 1300 : 900, 220, run ? 0.15 : 0.1, 0, pan, 0.08, 1.1);
-    this.tone(70 + Math.random() * 25, 55, 0.06, "sine", run ? 0.1 : 0.06, 0, pan);
+    // grit of gravel / pavement under the boot, then the small body thump
+    this.noise(0.06, "bandpass", 2600 + Math.random() * 900, 1200, run ? 0.11 : 0.075, 0, pan, 0.08, 1.4);
+    this.noise(0.055, "lowpass", run ? 1300 : 900, 220, run ? 0.14 : 0.095, 0, pan, 0.08, 1.1);
+    this.tone(68 + Math.random() * 22, 52, 0.06, "sine", run ? 0.09 : 0.055, 0, pan);
   }
   botStep(dist: number, pan: number) {
     if (dist > 34) return;
-    this.noise(0.05, "lowpass", 700, 200, 0.07 * (1 - dist / 34), 0, pan, 0.06, 1);
+    const k = 1 - dist / 34;
+    this.noise(0.05, "lowpass", 700, 200, 0.07 * k, 0, pan, 0.06, 1);
+    this.noise(0.04, "bandpass", 2200, 1300, 0.03 * k, 0, pan, 0.05, 1.5);
   }
   /** parachute snaps open */
   chute() {
-    this.noise(0.5, "lowpass", 1600, 200, 0.45, 0, 0, 0.4, 0.7);
+    this.noise(0.5, "lowpass", 1600, 200, 0.42, 0, 0, 0.4, 0.7);
     this.noise(0.14, "highpass", 2400, 1200, 0.2, 0.02, 0, 0.3, 1);
+    for (let i = 0; i < 5; i++) this.noise(0.1, "bandpass", 1200 + Math.random() * 1400, 700, 0.09, 0.05 + i * 0.07, (Math.random() - 0.5) * 0.8, 0.3, 1.6);
   }
   /** the plane door / engine bed while you ride */
   planeBed() {
@@ -281,49 +345,74 @@ class Sfx {
     hum.connect(hg);
     hg.connect(lp);
     hum.start();
-    this.ambientNodes.push(src, lp, hum, hg);
+    // prop wash: a thin airy band over the engine so it reads as a real aircraft
+    const air = ctx.createBufferSource();
+    air.buffer = this.noiseBuf;
+    air.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1500;
+    bp.Q.value = 0.6;
+    const ag = ctx.createGain();
+    ag.gain.value = 0.12;
+    air.connect(bp);
+    bp.connect(ag);
+    ag.connect(g);
+    air.start();
+    this.ambientNodes.push(src, lp, hum, hg, air, bp, ag);
   }
   click() {
-    this.tone(760, 620, 0.05, "sine", 0.09);
-    this.noise(0.02, "highpass", 3200, 2400, 0.05, 0, 0, 0, 1);
+    this.impact(0.012, 0.03, 1600, 520, 0.15);
+    this.metal(1750, 0.025, 0.05, 0, 0, 9);
   }
   back() {
-    this.tone(420, 300, 0.07, "sine", 0.09);
+    this.impact(0.012, 0.04, 1200, 400, 0.13);
+    this.metal(1250, 0.025, 0.04, 0, 0, 8);
   }
   buy() {
-    this.tone(523, 523, 0.12, "sine", 0.24);
-    this.tone(659, 659, 0.12, "sine", 0.24, 0.08);
-    this.tone(784, 784, 0.12, "sine", 0.24, 0.16);
-    this.tone(1046, 1046, 0.32, "sine", 0.22, 0.24, 0, 0.4);
+    this.metal(2600, 0.05, 0.12, 0, 0, 16);
+    [523, 659, 784].forEach((f, i) => this.warm(f, f, 0.16, 0.16, i * 0.08, 0, 0.32, 2000));
+    this.warm(1046, 1040, 0.4, 0.15, 0.24, 0, 0.45, 2600);
   }
   error() {
-    this.tone(180, 120, 0.18, "sawtooth", 0.12);
+    this.warm(180, 118, 0.2, 0.12, 0, 0, 0.1, 700);
     this.noise(0.1, "lowpass", 500, 120, 0.1);
   }
   beep(final = false) {
-    this.tone(final ? 1100 : 760, final ? 1080 : 740, final ? 0.45 : 0.13, "sine", 0.16, 0, 0, 0.2);
+    this.impact(0.008, 0.02, 2000, 900, 0.07);
+    this.warm(final ? 880 : 660, final ? 872 : 652, final ? 0.42 : 0.13, 0.17, 0.004, 0, 0.32, final ? 2600 : 2000);
   }
   tick() {
-    this.tone(980, 940, 0.05, "sine", 0.09);
+    this.metal(2600, 0.02, 0.11, 0, 0, 16);
+    this.noise(0.012, "highpass", 7000, 5000, 0.07, 0, 0, 0, 1);
   }
   /** bomb plant / countdown / explosion */
   bombPlant() {
-    this.noise(0.08, "bandpass", 1400, 900, 0.22, 0, 0, 0.2, 4);
-    this.tone(200, 140, 0.12, "sine", 0.14, 0.04);
+    this.metal(1400, 0.06, 0.2, 0, 0, 11);
+    this.noise(0.1, "lowpass", 900, 260, 0.16, 0.03, 0, 0.2, 1);
   }
   bombBeep(urgency = 0) {
-    this.tone(1200 + urgency * 500, 1150 + urgency * 450, 0.08, "sine", 0.16, 0, 0, 0.35);
+    this.warm(1140 + urgency * 460, 1120 + urgency * 430, 0.09, 0.14, 0, 0, 0.35, 2400);
+    this.metal(2500, 0.02, 0.05, 0, 0, 12);
   }
   targetHit(score = 1) {
-    this.noise(0.04, "bandpass", 2600, 1800, 0.3, 0, 0, 0.1, 4);
-    this.tone(900 + score * 260, 860 + score * 240, 0.09, "sine", 0.14, 0.02, 0, 0.3);
+    this.metal(2200 + score * 300, 0.05, 0.16, 0, 0, 12);
+    this.noise(0.04, "bandpass", 2600, 1800, 0.16, 0, 0, 0.1, 4);
+    this.tone(700 + score * 200, 660 + score * 180, 0.1, "triangle", 0.1, 0.02, 0, 0.3);
   }
   win() {
-    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.3, "sine", 0.26, i * 0.12, 0, 0.4));
-    this.tone(1318, 1318, 0.7, "sine", 0.24, 0.5, 0, 0.6);
+    [523, 659, 784, 1046].forEach((f, i) => {
+      this.warm(f, f, 0.3, 0.14, i * 0.12, 0, 0.4, 2400);
+      this.tone(f * 2, f * 2, 0.26, "sine", 0.05, i * 0.12, 0, 0.4);
+    });
+    this.warm(1318, 1310, 0.75, 0.12, 0.5, 0, 0.6, 3000);
+    this.noise(0.6, "bandpass", 5000, 2200, 0.05, 0.48, 0, 0.5, 1);
   }
   lose() {
-    [392, 330, 262].forEach((f, i) => this.tone(f, f * 0.99, 0.38, "sine", 0.24, i * 0.2, 0, 0.4));
+    [392, 330, 262].forEach((f, i) => {
+      this.warm(f, f * 0.985, 0.4, 0.13, i * 0.2, 0, 0.4, 1500);
+      this.noise(0.3, "lowpass", 900, 200, 0.06, i * 0.2, 0, 0.4, 1);
+    });
   }
 
   /* ---------- ambience ---------- */
