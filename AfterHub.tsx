@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {ArrowRight,Swords,Radio,Copy,Shield,Check,BadgeCheck} from "lucide-react";
+import {ArrowRight,Swords,Radio,Copy,Shield,Check,BadgeCheck,Gift} from "lucide-react";
 import {useSave,updateSave,unlockWeapon,levelInfo} from "./storage";
 import {modify} from "./StormHQ";
 import {posters} from "./StormArt";
@@ -9,6 +9,12 @@ import WeaponArt from "./WeaponArt";
 import GunPreview from "./GunPreview";
 import {sfx} from "./audio";
 import "./after.css";
+/** the creator channels; joining one pays once (see storm.channels) */
+export const CHANNELS:[string,string,string][]=[
+ ["علی گراف","Ali Grapph","https://eitaa.com/Ali_Grapph"],
+ ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
+ ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
+];
 export function AfterHub({start,close}:{start:string;close:()=>void}){
  const s=useSave(),st=s.storm,fa=s.lang==="fa",t=(a:string,b:string)=>fa?a:b;
  const [tab,go]=useState(start),[focus,select]=useState(s.secondary),[msg,show]=useState("");
@@ -18,6 +24,17 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  const tasks=[[t("دیده‌بان","Spotter"),s.stats.headshots,15],[t("جان‌سخت","Veteran"),s.stats.matches,30],[t("تک‌تیرانداز","Sniper"),s.stats.kills,100],[t("فاتح","Victor"),st.wins||0,5]] as const;
  const buy=(item:string,cost:number)=>{if(!unlockWeapon(item,cost)){show(t("سکه کافی نیست","Need more coins"));return false}show("");sfx.coin();return true};
  const members=[s.name,"Shadow","Nika","Ramin"];
+ const claim=(url:string)=>{
+  if(st.channels?.[url])return;
+  updateSave({coins:s.coins+400,gems:s.gems+2,storm:{...st,channels:{...(st.channels||{}),[url]:1}}});
+  sfx.coin();show(t("جایزه اضافه شد: ۴۰۰ سکه و ۲ جم","reward added: 400 coins + 2 gems"));
+ };
+ const copyText=async(url:string)=>{
+  let ok=false;
+  try{ok=document.execCommand("copy")}catch{}
+  if(!ok){try{await navigator.clipboard.writeText(url);ok=true}catch{}}
+  show(ok?t("کپی شد","copied"):t("آدرس را لمس و کپی کن","select & copy"));
+ };
  return <section className="s-hq as-hub" dir={fa?"rtl":"ltr"}>
  <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">04 / AFTERSHOCK</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
  <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("کانال‌ها","Channels"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
@@ -44,22 +61,26 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <button disabled={level<(prestige+1)*10} onClick={()=>{updateSave({storm:{...st,prestige:prestige+1},gems:s.gems+20});sfx.coin()}}>{t("پرستیژ","Prestige")} {prestige+1} · {t("سطح","Level")} {level}/{(prestige+1)*10} · +20 ◆</button>
  </>:<>
  <h3>{t("کانال‌های سازنده","Creator channels")}</h3>
- {[
-   ["علی گراف","Ali Grapph","https://eitaa.com/Ali_Grapph"],
-   ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
-   ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
- ].map(([faName,enName,url])=>(
-   <div key={url}>
+ <div className="as-join">
+  <b>{t("جایزهٔ عضویت","Join reward")}</b>
+  <span>{t("هر کانال ۴۰۰ سکه و ۲ جم، یک‌بار","400 coins + 2 gems per channel, once")}</span>
+  <em>{CHANNELS.filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length} · ◈ {(CHANNELS.filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {CHANNELS.filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
+ </div>
+ {CHANNELS.map(([faName,enName,url])=>{
+   const joined=!!st.channels?.[url];
+   return <div key={url} className="as-channel">
      <input readOnly dir="ltr" onClick={e=>e.currentTarget.select()} value={url}/>
-     <button className="s-gold" onClick={async()=>{
-       let ok=false;
-       try{ok=document.execCommand("copy");}catch{}
-       if(!ok){try{await navigator.clipboard.writeText(url);ok=true}catch{}}
-       show(ok?t("کپی شد","Copied"):t("آدرس را لمس و کپی کن","Select & copy"))}
-     }><Copy/>{msg||(fa?faName:enName)}</button>
+     <b>{fa?faName:enName}</b>
+     <div>
+      <button className={joined?"":"s-gold"} disabled={joined} onClick={()=>claim(url)}>
+        {joined?<><Check/>{t("جایزه گرفته شد","reward claimed")}</>:<><Gift/>{t("عضو شدم · دریافت جایزه","joined · claim reward")}</>}
+      </button>
+      <button aria-label={t("باز کردن","open")} onClick={()=>{try{window.open(url,"_blank","noopener,noreferrer")}catch{}show(t("در مرورگر باز شد","opened in browser"));sfx.click()}}><Radio/></button>
+      <button aria-label={t("کپی","copy")} onClick={()=>void copyText(url)}><Copy/></button>
+     </div>
    </div>
- ))}
- <p>{t("بازی آفلاین است. برای دیدن کانال، آدرس را در ایتا باز کن.","Open the copied address in Eitaa. Raven stays offline.")}</p></>}
+ })}
+ <p>{t("داخل ایتا عضو کانال شو، بعد این‌جا «عضو شدم» را بزن تا سکه و جم اضافه شود.","join inside Eitaa, then press «joined» here to collect the coins and gems.")}</p></>}
  </section></div>}
  </section>
 }

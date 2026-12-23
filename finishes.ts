@@ -40,9 +40,18 @@ export function applyFinish(root: THREE.Object3D, f: FinishDef | string | undefi
   const fin = typeof f === "string" || f === undefined ? getFinish(f) : f;
   if (fin.blend <= 0 && !fin.emissive && fin.metal === undefined && fin.rough === undefined) return;
   const tint = new THREE.Color(fin.color);
+  // A finish paints the furniture only — stock, handguard, grip — never the
+  // whole rifle. Models that mark no parts fall back to the old whole-body tint.
+  let parts = false;
+  root.traverse((o) => {
+    if (parts) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.userData?.paint === true) parts = true;
+  });
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
+    if (parts && m.userData?.paint !== true) return;
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     const out = mats.map((mat) => {
       const s = mat as THREE.MeshStandardMaterial;
