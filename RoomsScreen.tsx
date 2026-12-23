@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Btn, Panel, PanelHead, TabStrip } from "./common";
+import { Btn, Panel, PanelHead, Pick, TabStrip } from "./common";
 import { sfx } from "./audio";
 import { getSave } from "./storage";
 import { MAPS } from "./maps";
@@ -20,6 +20,10 @@ export interface PendingMatch {
 
 let pending: PendingMatch | null = null;
 export const setPendingMatch = (m: PendingMatch) => { pending = m; };
+/** peek without consuming: a re-render must still see the room it is joining */
+export const peekPendingMatch = (): PendingMatch | null => pending;
+/** only drop it once the engine has actually taken it */
+export const clearPendingMatch = () => { pending = null; };
 export const takePendingMatch = (): PendingMatch | null => {
   const p = pending;
   pending = null;
@@ -60,6 +64,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   const [answer, setAnswer] = useState("");
   const [paste, setPaste] = useState("");
   const hostRef = useRef<{ offerCode: string; session: LanSession; accept: (c: string) => Promise<void> } | null>(null);
+  /** the accepting phone owns the cloud room, so it starts the duel by itself */
+  const autoStart = useRef(false);
 
   const say = (s: string) => setMsg(s);
 
@@ -104,17 +110,41 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     setMsg(t("در حال اتصال…", "connecting…"));
   };
 
+  /** the waiting side watches the roster and fires the duel itself */
+  useEffect(() => {
+    if (!autoStart.current || started.current) return;
+    const s = sess.current;
+    if (!s || s.role !== "host" || s.phase !== "lobby" || s.players.length < 2) return;
+    autoStart.current = false;
+    const id = window.setTimeout(() => {
+      const now = sess.current;
+      if (!now || now.role !== "host" || started.current) return;
+      sfx.buy();
+      now.startMatch(map, 180, "duel");
+      begin(now.players, map, 180, "duel");
+    }, 700);
+    return () => window.clearTimeout(id);
+  }, [players, phase, map]);
+
   /** wire the live socket into the engine and jump into the match */
   const begin = (plist: NetPlayerInfo[], m: string, dur: number, md: string) => {
     const s = sess.current;
     if (!s) return;
     started.current = true;
+    // the room roster can arrive half-filled: scrub it, and make sure I am in it
+    const raw = plist.length ? plist : s.players;
+    const roster: NetPlayerInfo[] = raw
+      .filter((p) => p && typeof p.id === "string" && p.id)
+      .map((p) => ({ ...p, name: String(p.name || "Player").slice(0, 18), skin: String(p.skin || "rookie") }));
+    if (!roster.some((p) => p.id === s.selfId)) {
+      roster.unshift({ id: s.selfId, name: getSave().name || "Player", skin: getSave().skin || "rookie" });
+    }
     setPendingMatch({
       map: m || map,
       duration: dur || 180,
       mode: md || mode,
       self: s.selfId,
-      players: plist.length ? plist : s.players,
+      players: roster,
       send: (m2) => s.sendGame(m2),
       on: (cb) => {
         s.onGame = (from, m3) => { void from; cb(from, m3); };
@@ -147,6 +177,9 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
       sfx.tick();
     };
     l.onLink = (session, peer) => link(session, peer.name);
+    // the accepter opens the room: as soon as the other phone is in the roster
+    // the duel starts on both sides with no extra taps
+    l.onRoom = (net, peer, role) => adopt(net, peer.name, role === "host");
     l.onError = (reason) => setMsg(t("اتصال نزدیک برقرار نشد: ", "nearby link failed: ") + reason);
     void l.start(getSave().name, getSave().skin).then(() => {
       if (!stopped) {
@@ -162,6 +195,21 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
       setNearby([]);
     };
   }, [tab]);
+
+  /** a nearby pair linked through a cloud room (no WebRTC, no codes) */
+  const adopt = (net: NetSession, name: string, hostSide: boolean) => {
+    sess.current?.leave();
+    sess.current = net;
+    net.subscribe(syncRoom);
+    net.onStart = (cfg: MatchConfig) => begin(cfg.players, cfg.map, cfg.duration, cfg.mode);
+    autoStart.current = hostSide;
+    setPeerName(name);
+    setAsking(null);
+    replyAsk.current = null;
+    setLanState("connected");
+    setMsg(t("به ", "linked to ") + name + t(" وصل شدی — مسابقه شروع می‌شود", " — starting the match"));
+    sfx.buy();
+  };
 
   /** both phones end up here with an open channel: no server, direct link */
   const link = (session: LanSession, name: string) => {
@@ -189,8 +237,9 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     sfx.click();
     setMsg(t("در انتظار پذیرش ", "waiting for ") + peer.name + " …");
     try {
-      const { session, peer: other } = await l.invite(peer);
-      link(session, other.name);
+      const r = await l.invite(peer);
+      if (r.net) adopt(r.net, r.peer.name, false);
+      else if (r.session) link(r.session, r.peer.name);
     } catch (e) {
       const why = String((e as Error).message || "");
       setMsg(why === "declined" ? t("دعوت رد شد", "invite declined") : t("پاسخی نیامد؛ دوباره امتحان کن", "no answer — try again"));
@@ -229,6 +278,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   const startNearby = () => {
+    // linked through a cloud room: the normal room start does the job
+    if (sess.current && sess.current.role === "host") { start(); return; }
     const session = lan.current;
     if (!session) { say(t("اول به یک بازیکن وصل شو", "link with a player first")); sfx.error(); return; }
     if (session.state() !== "connected") { say(t("اتصال کامل نشده؛ یک لحظه صبر کن", "the link is still opening — one moment")); sfx.error(); return; }
@@ -328,14 +379,14 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
               </div>
               <div className={card}>
                 <div className="mb-1 flex items-center gap-1.5">
-                  <select value={mode} onChange={(e) => setMode(e.target.value as "ffa" | "tdm" | "duel")} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[11px] text-white">
-                    <option value="ffa">{t("همه با همه", "free for all")}</option>
-                    <option value="tdm">{t("تیمی", "team")}</option>
-                    <option value="duel">{t("دوئل", "duel")}</option>
-                  </select>
-                  <select value={map} onChange={(e) => setMap(e.target.value)} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[11px] text-white">
-                    {MAPS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
+                  <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
+                    options={[
+                      { v: "ffa", label: t("همه با همه", "free for all") },
+                      { v: "tdm", label: t("تیمی", "team") },
+                      { v: "duel", label: t("دوئل", "duel") },
+                    ]} />
+                  <Pick value={map} className="flex-1" onChange={(v) => setMap(v)}
+                    options={MAPS.map((m) => ({ v: m.id, label: m.name }))} />
                 </div>
                 <Btn variant="orange" silent onClick={() => void start()} className="w-full py-1.5 text-[12px]">{t("شروع مسابقه", "start match")}</Btn>
               </div>
@@ -421,9 +472,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-[11px] text-white/60">
                     <span>{t("نقشه", "map")}</span>
-                    <select value={map} onChange={(e) => setMap(e.target.value)} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[11px] text-white">
-                      {MAPS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
+                    <Pick value={map} className="flex-1" onChange={(v) => setMap(v)}
+                      options={MAPS.map((m) => ({ v: m.id, label: m.name }))} />
                   </div>
                 </div>
               )}

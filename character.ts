@@ -490,6 +490,17 @@ export class Character {
     // gun
     const gun = buildGun(weapon||s.gun);
     fitCarried(gun.group, isMelee(weapon||s.gun) ? 0.82 : 1.12);
+    // every body is authored around its own origin, so the rifle is seated on
+    // the pivot from its real bounding box: stock at the shoulder, body centred
+    // between the gloves. Fixed offsets left the new rifles floating.
+    gun.group.updateMatrixWorld(true);
+    const gb = new THREE.Box3().setFromObject(gun.group);
+    const gs = gb.getSize(new THREE.Vector3());
+    gun.group.position.set(
+      -(gb.min.x + gs.x / 2),
+      -(gb.min.y + gs.y * 0.35),
+      -(gb.max.z - 0.1)
+    );
     this.gunPivot.position.set(0.07, 0.62, -0.55);
     this.gunPivot.add(gun.group);
     this.upper.add(this.gunPivot);
@@ -978,16 +989,35 @@ function fitViewmodel(gun: THREE.Group, model: THREE.Object3D, melee: boolean) {
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());
   const length = Math.max(0.2, size.z);
-  const k = Math.max(0.42, Math.min(1.15, (melee ? 0.52 : 0.74) / length));
+  const k = Math.max(0.4, Math.min(1, (melee ? 0.52 : 0.7) / length));
   gun.scale.setScalar(k);
   // rear-most point of the weapon, in camera space
-  const rear = 0.22;
+  const rear = 0.3;
   gun.position.set(
-    (melee ? 0.15 : 0.165) - centre.x * k,
-    (melee ? -0.16 : -0.225) - centre.y * k,
+    (melee ? 0.15 : 0.155) - centre.x * k,
+    (melee ? -0.16 : -0.235) - centre.y * k,
     -(rear + box.max.z * k)
   );
-  return k;
+  return { k, box };
+}
+
+/**
+ * Where the hands belong on the fitted weapon, in camera space. The arms used
+ * to be parked at fixed guesses, so any body with a different silhouette left
+ * the glove floating beside the rifle; these two points are read off the real
+ * bounding box of whatever model is fitted.
+ */
+function handTargets(gun: THREE.Group, box: THREE.Box3) {
+  gun.updateMatrixWorld(true);
+  const size = box.getSize(new THREE.Vector3());
+  const at = (fy: number, fz: number) =>
+    new THREE.Vector3(
+      box.min.x + size.x * 0.5,
+      box.min.y + size.y * fy,
+      box.min.z + size.z * fz
+    ).applyMatrix4(gun.matrixWorld);
+  // rear-bottom is the pistol grip, the forward third is the handguard
+  return { rear: at(0.2, 0.8), front: at(0.42, 0.28) };
 }
 
 /** park an arm so the glove lands on a point of the weapon */
@@ -1005,8 +1035,9 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   if (melee) g.group.rotation.set(0.42, -0.18, 0.62);
   gun.add(g.group);
   gun.rotation.set(melee ? 0 : -0.02, melee ? -0.12 : 0.105, 0);
-  fitViewmodel(gun, g.group, melee);
+  const fitted = fitViewmodel(gun, g.group, melee);
   group.add(gun);
+  const hands = handTargets(gun, fitted.box);
   const sleeve = std(skin.shirt);
   const skinMat = std(skin.skin);
   // right arm — the hand on the grip
@@ -1019,7 +1050,7 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   mesh(ar,.095,.06,.11,0,-.018,-.215,glove,false);
   // the arm is placed by its hand: the sleeve then runs back out of frame
   ar.rotation.set(0.55, 0.34, 0);
-  handAt(ar, new THREE.Vector3(0, -0.018, -0.215), new THREE.Vector3(0.185, -0.2, -0.44));
+  handAt(ar, new THREE.Vector3(0, -0.018, -0.215), melee ? new THREE.Vector3(0.185, -0.2, -0.44) : hands.rear);
   group.add(ar);
   // left arm — the support hand under the handguard
   const al = new THREE.Group();
@@ -1031,7 +1062,7 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   mesh(al,.06,.024,.065,0,.062,-.196,glove,false);
   mesh(al,.048,.01,.042,0,.075,-.196,trim,false);
   al.rotation.set(0.5, -0.22, 0);
-  handAt(al, new THREE.Vector3(0, 0, -0.2), new THREE.Vector3(0.09, -0.19, -0.62));
+  handAt(al, new THREE.Vector3(0, 0, -0.2), melee ? new THREE.Vector3(0.09, -0.19, -0.62) : hands.front);
   if(!melee)group.add(al);
   g.group.traverse((o) => {
     o.castShadow = false;

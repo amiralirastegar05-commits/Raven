@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useLang } from "./i18n";
 import { Icon } from "./icons";
@@ -322,3 +322,75 @@ export const fmtTime = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
+
+/* ------------------------------------------------------------------ */
+/* Pick — a styled dropdown (the native <select> popup was a white slab) */
+/* ------------------------------------------------------------------ */
+export function Pick<T extends string>({
+  value, options, onChange, className = "", label, disabled,
+}: {
+  value: T;
+  options: { v: T; label: string; hint?: string }[];
+  onChange: (v: T) => void;
+  className?: string;
+  /** small caption above the chosen value */
+  label?: string;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.v === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className={`rv-pick ${className}`} data-open={open || undefined}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => { sfx.click(); setOpen((v) => !v); }}
+        className="rv-pick-face"
+      >
+        <span className="rv-pick-text">
+          {label && <small>{label}</small>}
+          <b>{current?.label ?? "—"}</b>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden className="rv-pick-arrow"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div role="listbox" className="rv-pick-menu">
+          {options.map((o) => (
+            <button
+              key={o.v}
+              type="button"
+              role="option"
+              aria-selected={o.v === value}
+              onClick={() => { sfx.click(); onChange(o.v); setOpen(false); }}
+              className="rv-pick-opt"
+              data-on={o.v === value || undefined}
+            >
+              <span>{o.label}{o.hint && <small>{o.hint}</small>}</span>
+              {o.v === value && (
+                <svg viewBox="0 0 24 24" aria-hidden className="rv-pick-tick"><path d="M4 12.5l5 5L20 6.5" /></svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

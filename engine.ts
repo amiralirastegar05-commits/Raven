@@ -625,16 +625,22 @@ export class Engine {
       this.netSelf = cfg.net.self;
       this.netSend = cfg.net.send;
       for (const p of cfg.net.players) {
-        if (p.id === cfg.net.self) continue;
-        const pskin = getSkin(p.skin);
-        const f = new Fighter(`net:${p.id}`, p.name, pskin, false);
-        f.team = isTeamMode(this.mode) ? (p.team === 1 ? 1 : 0) : -1;
-        f.remote = true;
-        f.char = new Character(pskin, p.name, q !== "low");
-        f.char.root.visible = false;
-        this.scene.add(f.char.root);
-        this.fighters.push(f);
-        this.netPeers.set(p.id, f);
+        if (!p || !p.id || p.id === cfg.net.self) continue;
+        // one malformed roster entry must never take the whole match down
+        try {
+          const pskin = getSkin(String(p.skin || ""));
+          const pname = String(p.name || "Player").slice(0, 18);
+          const f = new Fighter(`net:${p.id}`, pname, pskin, false);
+          f.team = isTeamMode(this.mode) ? (p.team === 1 ? 1 : 0) : -1;
+          f.remote = true;
+          f.char = new Character(pskin, pname, q !== "low");
+          f.char.root.visible = false;
+          this.scene.add(f.char.root);
+          this.fighters.push(f);
+          this.netPeers.set(p.id, f);
+        } catch (err) {
+          console.warn("net player skipped", p, err);
+        }
       }
       this.netOff = cfg.net.on((from, m) => this.applyNet(from, m));
     }
