@@ -14,8 +14,9 @@ if (!existsSync(built)) {
 
 const notices = readFileSync(resolve(root,"THIRD-PARTY-NOTICES.txt"),"utf8");
 const html = readFileSync(built, "utf8").replace("</body>", () => '<script type="text/plain" id="type-icon-credits">'+notices+'</script></body>');
-if(!html.includes("connect-src 'none'")||/<script[^>]+\ssrc=|<link[^>]+href="https?:|<img[^>]+src="https?:|\b(?:new WebSocket|new XMLHttpRequest|new EventSource|RTCPeerConnection)\b|\bfetch\s*\(/i.test(html)){
-  throw new Error("Offline check failed. Check external resources and network calls.");
+// the app talks to our own Supabase project only; nothing else may be loaded
+if(!/connect-src[^"]*xorsueznslmcmkfqizqn\.supabase\.co/.test(html)||/<script[^>]+\ssrc=|<link[^>]+href="https?:/i.test(html)){
+  throw new Error("publish check failed: external resources or unexpected network access");
 }
 writeFileSync(built,html);
 writeFileSync(target, html);

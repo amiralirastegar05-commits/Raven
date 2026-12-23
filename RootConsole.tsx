@@ -8,20 +8,41 @@ import { addCoins, addGems, getSave, updateSave, updateSettings, useSave } from 
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
 import { BUILD_TAG } from "./build";
+import {
+  rootBoard, rootBoardClear, rootBoardDelete, rootLog, rootSearch, rootUpdate,
+  type RootLogRow, type RootPlayerRow, type RootScoreRow,
+} from "./cloud";
 
 /** the second, deeper key — never the same as the developer panel */
 export const ROOT_PASSWORD = "14051984";
 
-type Tab = "board" | "player" | "world" | "danger";
+type Tab = "cloud" | "board" | "player" | "world" | "danger";
 
 export default function RootConsole({ onClose }: { onClose: () => void }) {
   const fa = useLang() === "fa";
   const save = useSave();
-  const [tab, setTab] = useState<Tab>("board");
+  const [tab, setTab] = useState<Tab>("cloud");
   const [msg, setMsg] = useState("");
   const [coins, setCoins] = useState(String(save.coins));
   const [gems, setGems] = useState(String(save.gems));
   const [bots, setBots] = useState(String(save.botCount ?? 7));
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<RootPlayerRow[]>([]);
+  const [rows, setRows] = useState<RootScoreRow[]>([]);
+  const [log, setLog] = useState<RootLogRow[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const search = async () => {
+    setBusy(true);
+    setFound(await rootSearch(ROOT_PASSWORD, q, 60));
+    setBusy(false);
+  };
+  const loadBoard = async () => {
+    setBusy(true);
+    setRows(await rootBoard(ROOT_PASSWORD, null, "all", 40));
+    setLog(await rootLog(ROOT_PASSWORD, 20));
+    setBusy(false);
+  };
 
   const ok = (s: string) => { setMsg(s); sfx.click(); };
 
@@ -44,6 +65,51 @@ export default function RootConsole({ onClose }: { onClose: () => void }) {
             ]}
           />
           <div className="scroll-y mt-2 min-h-0 flex-1 space-y-2 text-[12px] text-white/80">
+            {tab === "cloud" && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <input value={q} onChange={(e) => setQ(e.target.value)} dir="ltr" placeholder={fa ? "نام یا ایمیل" : "name or email"} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />
+                  <Btn variant="dark" silent onClick={() => void search()} className="px-2 py-1 text-[11px]">{busy ? "…" : fa ? "جست‌وجو" : "search"}</Btn>
+                </div>
+                <div className="max-h-32 space-y-1 overflow-y-auto">
+                  {found.map((pl) => (
+                    <div key={pl.id} className="flex items-center justify-between gap-1 rounded-[8px] border border-white/10 bg-white/5 px-2 py-[4px] text-[11px]">
+                      <span className="min-w-0 flex-1 truncate" dir="ltr">{pl.name} <span className="text-white/40">{pl.email || "—"}</span></span>
+                      <span className="shrink-0 text-white/60">{pl.coins.toLocaleString()} · {pl.gems.toLocaleString()}◆</span>
+                      <button type="button" className="shrink-0 rounded-[6px] border border-purple-400/50 px-1.5 text-[10px] text-purple-200"
+                        onClick={async () => {
+                          const coins = Number(window.prompt(fa ? "سکه" : "coins", "0") || 0);
+                          const stamp = Date.now();
+                          const r = await rootUpdate(ROOT_PASSWORD, pl.pkey, { data: { coins, rootStamp: stamp } });
+                          ok(r.ok ? (fa ? "به‌روزرسانی شد" : "updated") : r.reason || "error");
+                          await search();
+                        }}>
+                        {fa ? "ست کیف پول" : "set wallet"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <Btn variant="dark" silent onClick={() => void loadBoard()} className="w-full py-1.5 text-[12px]">{fa ? "رکوردها و لاگ" : "scores + log"}</Btn>
+                <div className="max-h-32 space-y-1 overflow-y-auto">
+                  {rows.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between gap-1 rounded-[8px] border border-white/10 bg-white/5 px-2 py-[4px] text-[11px]">
+                      <span className="min-w-0 flex-1 truncate" dir="ltr">#{r.id} {r.name} · {r.mode}</span>
+                      <b className="shrink-0 text-cyan-300">{r.value.toLocaleString()}</b>
+                      <button type="button" className="shrink-0 rounded-[6px] border border-red-400/40 px-1.5 text-[10px] text-red-200"
+                        onClick={async () => { await rootBoardDelete(ROOT_PASSWORD, r.id); await loadBoard(); }}>
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <Btn variant="orange" silent onClick={async () => { const m = window.prompt(fa ? "حالت برای پاک‌سازی" : "mode to clear", "ffa"); if (m) { const n = await rootBoardClear(ROOT_PASSWORD, m); ok(`${n} ${fa ? "رکورد پاک شد" : "wiped"}`); await loadBoard(); } }} className="w-full py-1.5 text-[12px]">
+                  {fa ? "پاک کردن رکوردهای یک حالت" : "clear one mode"}
+                </Btn>
+                <div className="space-y-0.5 text-[10px] text-white/45">
+                  {log.slice(0, 8).map((l, i) => <div key={i} dir="ltr" className="truncate">{l.created_at} · {l.action} · {l.detail || ""}</div>)}
+                </div>
+              </>
+            )}
             {tab === "board" && (
               <>
                 <div className="rounded-[9px] border border-white/10 bg-white/5 px-2 py-1.5" dir="ltr">

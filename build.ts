@@ -1,2 +1,1 @@
-/** visible build stamp — bump on every release so the deployed page can be verified */
-export const BUILD_TAG = "R8.5";
+export const BUILD_TAG = "R9-AFTERSHOCK";

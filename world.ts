@@ -84,14 +84,32 @@ export class World {
   bounds = { x0: -30, x1: 30, z0: -30, z1: 30 };
   private _hit: RayHit = { t: 0, nx: 0, ny: 1, nz: 0 };
 
+  // Only the large island needs a broad phase. Each bucket includes a four
+  // metre guard band, wider than a movement step or a steering probe.
+  private cells?:Map<number,AABB[]>;
+  private near(x:number,z:number,pad=1){
+    if(!this.cells||pad>4)return this.solids;
+    return this.cells.get(Math.floor(x/12)*2048+Math.floor(z/12))||this.solids;
+  }
   constructor(solids: AABB[], bounds: { x0: number; x1: number; z0: number; z1: number }) {
     this.solids = solids;
     this.bounds = bounds;
+    if(bounds.x1-bounds.x0>300){
+      this.cells=new Map();
+      for(const o of solids){
+        for(let x=Math.floor((o.minX-4)/12);x<=Math.floor((o.maxX+4)/12);x++)
+          for(let z=Math.floor((o.minZ-4)/12);z<=Math.floor((o.maxZ+4)/12);z++){
+            const key=x*2048+z;
+            if(!this.cells.has(key))this.cells.set(key,[]);
+            this.cells.get(key)!.push(o);
+          }
+      }
+    }
   }
 
   /** Is the capsule-ish AABB free of solids? */
   isFree(x: number, y: number, z: number, r = 0.32, h = 1.85, margin = 0): boolean {
-    for (const b of this.solids) {
+    for (const b of this.near(x,z,r)) {
       if (
         x + r + margin > b.minX && x - r - margin < b.maxX &&
         z + r + margin > b.minZ && z - r - margin < b.maxZ &&
@@ -107,7 +125,7 @@ export class World {
     const h = e.height;
     const p = e.pos;
     const v = e.vel;
-    const solids = this.solids;
+    const solids = this.near(p.x,p.z,r+dt*Math.max(Math.abs(v.x),Math.abs(v.z)));
 
     // ---- X ----
     let dx = v.x * dt;
@@ -171,8 +189,9 @@ export class World {
     let found = false;
     const out = this._hit;
     const tmp: RayHit = { t: 0, nx: 0, ny: 0, nz: 0 };
-    for (let i = 0; i < this.solids.length; i++) {
-      const t = rayAABB(ox, oy, oz, dx, dy, dz, this.solids[i], best, tmp);
+    const list=this.near(ox,oz,maxT);
+    for (let i = 0; i < list.length; i++) {
+      const t = rayAABB(ox, oy, oz, dx, dy, dz, list[i], best, tmp);
       if (t >= 0 && t < best) {
         best = t;
         out.t = t;
@@ -191,8 +210,29 @@ export class World {
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.01) return true;
     const ndx = dx / len, ndy = dy / len, ndz = dz / len;
+    const x0=Math.min(ax,bx),x1=Math.max(ax,bx),z0=Math.min(az,bz),z1=Math.max(az,bz);
+    // Each grid bucket is padded by four metres. Samples are at most
+    // seven metres apart so a thin obstacle between samples cannot be skipped.
+    if(this.cells&&len<275){
+      const samples=Math.ceil(Math.max(x1-x0,z1-z0)/7)||1;
+      let last=Infinity;
+      for(let j=0;j<=samples;j++){
+        const key=Math.floor((ax+dx*j/samples)/12)*2048+Math.floor((az+dz*j/samples)/12);
+        if(key===last)continue;last=key;
+        const bucket=this.cells.get(key);
+        if(!bucket)continue;
+        for(const o of bucket){
+          if(o.maxX<x0||o.minX>x1||o.maxZ<z0||o.minZ>z1)continue;
+          const t=rayAABB(ax,ay,az,ndx,ndy,ndz,o,len-.05);
+          if(t>=0&&t<len-.05)return false;
+        }
+      }
+      return true;
+    }
     for (let i = 0; i < this.solids.length; i++) {
-      const t = rayAABB(ax, ay, az, ndx, ndy, ndz, this.solids[i], len - 0.05);
+      const o=this.solids[i];
+      if(o.maxX<x0||o.minX>x1||o.maxZ<z0||o.minZ>z1)continue;
+      const t = rayAABB(ax, ay, az, ndx, ndy, ndz, o, len - 0.05);
       if (t >= 0 && t < len - 0.05) return false;
     }
     return true;
@@ -201,7 +241,7 @@ export class World {
   /** Lowest standable surface at (x,z) where a body of given size fits. Returns NaN if none. */
   standY(x: number, z: number, r = 0.4, maxY = 8): number {
     const tops: number[] = [0];
-    for (const b of this.solids) {
+    for (const b of this.near(x,z,r)) {
       if (x > b.minX - 0.01 && x < b.maxX + 0.01 && z > b.minZ - 0.01 && z < b.maxZ + 0.01 && b.maxY >= 0 && b.maxY < maxY) tops.push(b.maxY);
     }
     tops.sort((a, b) => a - b);

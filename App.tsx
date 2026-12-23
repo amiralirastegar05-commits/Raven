@@ -1,20 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { LocalHub, MenuSound } from "./Nightfall";
+import CloudAccount from "./CloudAccount";
+import { startCloudSync } from "./sync";
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
-import OnlineScreen from "./OnlineScreen";
-import Leaderboard from "./Leaderboard";
-import { AccountScreen, FriendsScreen, MissionsScreen, WheelScreen } from "./Extras";
+import { MissionsScreen, WheelScreen } from "./Extras";
 import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
-import { addCoins, addGems, getSave } from "./storage";
-import { chatWipe, claimGrants } from "./cloud";
-import { startProgressSync } from "./sync";
+import { getSave } from "./storage";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
-import { Icon } from "./icons";
-import { NetSession, type MatchConfig } from "./net";
-import { InviteBanner, useRoomInvites } from "./Rooms";
 import { setStageGeometry, toStageDelta } from "./stage";
 
 const SPLASH_KEY = "blockstrike.intro.v1";
@@ -102,12 +98,17 @@ function Stage({ children }: { children: ReactNode }) {
         const el = scroller(e.target);
         if (!el) return;
         drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, el, sl: el.scrollLeft, st: el.scrollTop };
-        e.currentTarget.setPointerCapture(e.pointerId);
+        // Do not redirect taps on scrollable menu buttons to the stage.
+        if (!el.closest(".rv-page")) e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || d.id !== e.pointerId) return;
         const dl = toStageDelta(e.clientX - d.x, e.clientY - d.y);
+        if (d.el.closest(".rv-page")) {
+          if (Math.hypot(dl.x,dl.y)<6) return;
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
+        }
         d.el.scrollLeft = d.sl - dl.x;
         d.el.scrollTop = d.st - dl.y;
       }}
@@ -129,6 +130,7 @@ function Stage({ children }: { children: ReactNode }) {
 export default function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [matchKey, setMatchKey] = useState(0);
+  useEffect(() => startCloudSync(), []);
   const [warp, setWarp] = useState(false);
   const [splash, setSplash] = useState(() => {
     try {
@@ -137,16 +139,7 @@ export default function App() {
       return true;
     }
   });
-  const [netMatch, setNetMatch] = useState<MatchConfig | null>(null);
-  const netRef = useRef<NetSession | null>(null);
-  if (!netRef.current) netRef.current = new NetSession();
-  const net = netRef.current;
-  const lang = useLang();
-
-  /* room invites land as a banner: tap join and the room opens by itself */
-  const [joinCode, setJoinCode] = useState<string | null>(null);
-  const { list: invites, drop: dropInvite } = useRoomInvites(screen !== "game");
-
+  const lang=useLang();
   /* language direction */
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -154,59 +147,7 @@ export default function App() {
     document.body.setAttribute("data-lang", lang);
   }, [lang]);
 
-  /* admin gifts land on boot, when the tab wakes up, after a match and every 90 s */
-  const [gift, setGift] = useState<{ coins: number; gems: number; id: number } | null>(null);
-  const drainGrants = useCallback(() => {
-    void claimGrants().then((g) => {
-      if (!g.coins && !g.gems) return;
-      if (g.coins) addCoins(g.coins);
-      if (g.gems) addGems(g.gems);
-      setGift({ coins: g.coins, gems: g.gems, id: Date.now() });
-    });
-  }, []);
-
-  /* wallet + inventory follow the signed-in account */
-  useEffect(() => startProgressSync(), []);
-
-  /* once a day ask the server to drop chat rows older than 24 hours */
-  useEffect(() => {
-    try {
-      const day = new Date().toISOString().slice(0, 10);
-      if (localStorage.getItem("raven.chatwipe.v1") === day) return;
-      localStorage.setItem("raven.chatwipe.v1", day);
-      void chatWipe();
-    } catch {
-      /* private mode */
-    }
-  }, []);
-
-  useEffect(() => {
-    syncDay();
-    drainGrants();
-    const wake = () => {
-      if (document.visibilityState === "visible") drainGrants();
-    };
-    document.addEventListener("visibilitychange", wake);
-    window.addEventListener("focus", drainGrants);
-    const timer = window.setInterval(drainGrants, 90000);
-    return () => {
-      document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("focus", drainGrants);
-      window.clearInterval(timer);
-    };
-  }, [drainGrants]);
-
-  /* a match just finished: collect anything the admin sent meanwhile */
-  useEffect(() => {
-    if (screen === "menu") drainGrants();
-  }, [screen, drainGrants]);
-
-  useEffect(() => {
-    if (!gift) return;
-    const id = window.setTimeout(() => setGift(null), 5000);
-    return () => window.clearTimeout(id);
-  }, [gift]);
-
+  useEffect(()=>syncDay(),[]);
   /* unlock WebAudio on the first user gesture */
   useEffect(() => {
     const unlock = () => {
@@ -243,57 +184,28 @@ export default function App() {
   }, []);
 
   const start = useCallback(() => {
-    setNetMatch(null);
+
     spinInto(() => {
       setMatchKey((k) => k + 1);
       setScreen("game");
     });
   }, [spinInto]);
 
-  const startNet = useCallback(
-    (cfg: MatchConfig) => {
-      setNetMatch(cfg);
-      spinInto(() => {
-        setMatchKey((k) => k + 1);
-        setScreen("game");
-      });
-    },
-    [spinInto]
-  );
-
-  const exitGame = useCallback(() => {
-    if (netMatch) {
-      net.leave();
-      setNetMatch(null);
-    }
-    setScreen("menu");
-  }, [net, netMatch]);
-
-  const replay = useCallback(() => {
-    if (netMatch) {
-      net.leave();
-      setNetMatch(null);
-      setScreen("menu");
-      return;
-    }
-    setMatchKey((k) => k + 1);
-  }, [net, netMatch]);
+  const exitGame = useCallback(()=>setScreen("menu"),[]);
+  const replay = useCallback(()=>setMatchKey(k=>k+1),[]);
 
   return (
     <Stage>
+      <MenuSound active={screen!=="game"&&!warp}/>
       <div className="absolute inset-0 overflow-hidden bg-[#070b16] text-white" style={{ fontFamily: "var(--font-body)" }}>
-        {/* the lobby stays on screen; every other page opens as a card on top of it */}
+        {/* the lobby stays on screen; it pauses under every full-screen menu */}
         <div className={screen === "menu" || screen === "game" ? "absolute inset-0" : "pointer-events-none absolute inset-0"}>
           {screen !== "game" && <MainMenu go={go} covered={screen !== "menu"} />}
         </div>
 
         {screen !== "menu" && screen !== "game" && (
-          <div className="absolute inset-0 z-40 flex items-stretch justify-center p-[clamp(6px,2.2vh,18px)] anim-fade">
-            <div className="absolute inset-0" style={{ background: "rgba(3,7,18,.62)" }} />
-            <div
-              className="relative h-full w-full overflow-hidden rounded-[20px] border border-white/15"
-              style={{ background: "#070b16", boxShadow: "0 26px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(120,160,255,.22), inset 0 1px 0 rgba(255,255,255,.16)" }}
-            >
+          <div className="rv-page absolute inset-0 z-40" data-screen={screen}>
+            <div className="relative h-full w-full overflow-hidden">
               {screen === "play" && <PlaySetupScreen back={toMenu} start={start} />}
               {screen === "maps" && <MapSelectScreen back={toMenu} />}
               {screen === "characters" && <SkinScreen mode="characters" back={toMenu} />}
@@ -301,24 +213,12 @@ export default function App() {
               {screen === "shop" && <SkinScreen mode="shop" back={toMenu} />}
               {screen === "settings" && <SettingsScreen back={toMenu} />}
               {screen === "profile" && <ProfileScreen back={toMenu} />}
-              {screen === "board" && <Leaderboard back={toMenu} />}
+
               {screen === "missions" && <MissionsScreen back={toMenu} />}
               {screen === "wheel" && <WheelScreen back={toMenu} />}
-              {screen === "friends" && <FriendsScreen back={toMenu} />}
-              {screen === "account" && <AccountScreen back={toMenu} />}
-              {screen === "online" && (
-                <OnlineScreen
-                  session={net}
-                  onBack={toMenu}
-                  onLeave={() => {
-                    setJoinCode(null);
-                    toMenu();
-                  }}
-                  onStarted={startNet}
-                  initialCode={joinCode || undefined}
-                  autoJoin={!!joinCode}
-                />
-              )}
+              {(screen === "account" || screen === "online") && <CloudAccount back={toMenu} start="account" />}
+              {screen === "board" && <CloudAccount back={toMenu} start="board" />}
+              {(screen==="pass"||screen==="crate") && <LocalHub page={screen} back={toMenu} go={go}/>}
             </div>
           </div>
         )}
@@ -328,35 +228,7 @@ export default function App() {
             <GameScreen
               onExit={exitGame}
               onReplay={replay}
-              net={netMatch ? net : null}
-              match={netMatch}
             />
-          </div>
-        )}
-        {screen !== "game" && invites[0] && (
-          <InviteBanner
-            invite={invites[0]}
-            onJoin={() => {
-              const c = invites[0].code;
-              dropInvite(invites[0].id);
-              setJoinCode(c);
-              setScreen("online");
-            }}
-            onSkip={() => dropInvite(invites[0].id)}
-          />
-        )}
-        {gift && (
-          <div
-            key={gift.id}
-            className="glass anim-pop safe-pad pointer-events-none absolute inset-x-0 top-1 z-[80] mx-auto flex w-fit items-center gap-2 rounded-xl px-3 py-1.5"
-            style={{ borderColor: "#fbbf24aa" }}
-          >
-            <Icon name="gift" size={16} color="#ffd54f" />
-            <span className="text-[11px] font-black text-white">
-              {lang === "fa" ? "از طرف مدیر:" : "From the admin:"}
-              {gift.coins > 0 && <span className="ms-1 text-[#ffe27a]">{gift.coins.toLocaleString()} {lang === "fa" ? "سکه" : "coins"}</span>}
-              {gift.gems > 0 && <span className="ms-1 text-[#ddd6fe]">{gift.gems.toLocaleString()} {lang === "fa" ? "الماس" : "gems"}</span>}
-            </span>
           </div>
         )}
         {warp && <WarpTransition />}

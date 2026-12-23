@@ -392,6 +392,40 @@ export class MapBuilder {
   }
 
   build(): BuiltMap {
+    // Ground contact shadows on existing architecture. Batch them by material.
+    this.mat("_ao",{color:"#293a54",tex:"none",opacity:.15});
+    this.mat("_edge",{color:"#e1dabc",tex:"metal",tile:4,rough:.55});
+    this.mat("_foot",{color:"#293a49",tex:"metal",tile:3,rough:.82});
+    const original=this.boxes.length;
+    for(let i=0;i<original;i++){
+      const o=this.boxes[i];
+      if(!o.solid||o.y<-.02||o.y>.12||o.h<.85||o.w>32||o.d>32)continue;
+      if(this.hx<180 && o.h>=2.1&&o.w>=1.8&&o.d>=1.4&&o.w<22){
+        for(const z of [-1,1]){
+          const edge=o.z+z*(o.d*.5+.013);
+          this.deco(o.x,o.h-.19,edge,o.w+.09,.072,.089,"_edge");
+          this.deco(o.x,.04,edge,o.w+.035,.24,.055,"_foot");
+          this.deco(o.x-o.w*.43,1.08,edge,.24,.59,.056,"_foot");
+          for(let j=0;j<3;j++)this.deco(o.x-o.w*.43,1.22+.125*j,edge+z*.035,.172,.03,.04,"_edge");
+        }
+      }
+      const pad=Math.min(.68,o.h*.13);
+      this.deco(o.x,.012,o.z,o.w+pad,.009,o.d+pad,"_ao");
+      const surface=this.mats[o.mat]?.tex;
+      if((surface==="metal"||surface==="tile"||surface==="windows")&&o.w>1&&o.d>1&&o.h>=1.55){
+        this.deco(o.x,.027,o.z,o.w+.085,.148,o.d+.085,"_foot");
+        if(o.w>3.4&&o.h<6&&o.d<=5&&surface==="metal"){
+          for(const sign of [-1,1]){
+            this.deco(o.x+sign*(o.w*.5-.155),o.y+.11,o.z,.082,o.h-.12,o.d+.037,"_foot");
+            this.deco(o.x+sign*(o.w*.5-.28),o.y+o.h*.76,o.z,.16,.24,o.d+.052,"_edge");
+          }
+          this.deco(o.x,o.h-.11,o.z,o.w+.015,.077,o.d+.041,"_edge");
+        }
+      }
+      if(o.h>3 && Math.min(o.w,o.d)>2.5 && this.mats[o.mat]?.tex==="windows"){
+        this.deco(o.x,o.h+o.y-.12,o.z,o.w+.18,.14,o.d+.18,"_edge");
+      }
+    }
     const group = new THREE.Group();
     const texCache = new Map<TexKind, TexSet | null>();
     const getTex = (k: TexKind) => {
@@ -412,6 +446,7 @@ export class MapBuilder {
       }
       const ts = s.tex && s.tex !== "none" ? getTex(s.tex) : null;
       const m = new THREE.MeshStandardMaterial({
+        vertexColors: true,
         color: s.color,
         map: ts ? ts.map : null,
         roughness: s.rough ?? 0.8,
@@ -426,6 +461,7 @@ export class MapBuilder {
         m.emissive = new THREE.Color("#ffffff");
         m.emissiveIntensity = s.emissiveIntensity ?? 0.9;
       }
+      if(ts?.map)ts.map.anisotropy=4;
       materials[name] = m;
     }
 
@@ -449,6 +485,17 @@ export class MapBuilder {
           uv.setXY(i, uv.getX(i) * su + ou, uv.getY(i) * sv + ov);
         }
       }
+      // Bake edge shading into existing vertices. No extra passes or lights.
+      const rgb = new Float32Array(72);
+      const detail = (b.solid && !spec.emissive && !spec.additive && b.h>.45 && b.y>=-.1);
+      const grad = detail ? Math.min(.31,.135+b.h*.026) : 0;
+      const tone=detail?.986+.034*Math.sin(b.x*16.73+b.z*8.51):1;
+      for(let i=0;i<24;i++) {
+        const y=geo.attributes.position.getY(i),face=i>>2;
+        const v=tone-(y<0?grad:0)-(detail ? face===5?.071:face===1?.052:face===4?.028:0 :0);
+        rgb[i*3]=v;rgb[i*3+1]=v+.016*(1-v);rgb[i*3+2]=v+.135*(1-v);
+      }
+      geo.setAttribute("color",new THREE.BufferAttribute(rgb,3));
       geo.translate(b.x, b.y + b.h / 2, b.z);
       const key = b.mat + "|" + (b.cast ? 1 : 0);
       let g = groups.get(key);

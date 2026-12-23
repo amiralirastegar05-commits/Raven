@@ -1,6 +1,6 @@
 /** every match type the game knows about */
 
-export type MatchMode = "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story" | "duel" | "range";
+export type MatchMode = "infection" | "extraction" | "melee" | "tournament" | "juggernaut" | "oneshot" | "cityz" | "lastsignal" | "ffa" | "tdm" | "br" | "zombie" | "point" | "bounty" | "bomb" | "rescue" | "speed" | "build" | "deliver" | "story" | "duel" | "blackout" | "survival" | "gungame" | "prop" | "range";
 
 export interface ModeDef {
   id: MatchMode | string;
@@ -20,12 +20,20 @@ export interface ModeDef {
 }
 
 export const MODES: ModeDef[] = [
-  {
-    id: "range", live: true, map: "range", name: "Training Range", fa: "میدان تمرین", icon: "target", color: "#22d3ee",
-    desc: "Steel targets at known distances. Test every rifle, optic and grenade with unlimited ammo — nothing shoots back.",
-    faDesc: "هدف‌های فولادی در فاصله‌های مشخص. هر تفنگ، اسکوپ و نارنجک را با مهمات بی‌نهایت تست کن؛ کسی به تو شلیک نمی‌کند.",
-    rule: "practice · free ammo", faRule: "تمرین · مهمات آزاد",
-  },
+  {"id":"infection","name":"Infection","fa":"سرایت","map":"city","icon":"virus","color":"#a2ec45","faRule":"آخرین بازمانده","faDesc":"هر حذف یک نفر را آلوده می‌کند. تا پایان دوام بیاور یا تیم آلوده‌ها را به پیروزی برسان.","desc":"Each fallen survivor turns. Hold out or infect everyone.","live":true,"rule":"Each fallen survivor turns"},
+  {"id":"extraction","name":"Extraction","fa":"عملیات خروج","map":"gulf","icon":"flag","color":"#ffb650","faRule":"۳ محموله و یک پرواز","faDesc":"سه کیف رمز را بردار و خودت را زنده به بالگرد برسان.","desc":"Recover three cases and reach the chopper alive.","live":true,"rule":"Recover three cases and reach the chopper alive"},
+  {"id":"melee","name":"Cold Steel","fa":"نبرد تن‌به‌تن","map":"shipment","icon":"knife","color":"#e892ff","faRule":"فقط سلاح سرد","faDesc":"تیغه‌ات را در فروشگاه انتخاب کن و زودتر از همه به ۱۵ حذف برس.","desc":"Choose a blade. First to 15 melee kills.","live":true,"rule":"Choose a blade"},
+  {"id":"tournament","name":"Tournament","fa":"جام شانزده","map":"shipment","icon":"trophy","color":"#ffca44","faRule":"۴ دوئل حذفی","faDesc":"از بین شانزده رقیب با چهار پیروزی پیاپی قهرمان شو. یک شکست و حذف.","desc":"Four sudden-death duels. One loss knocks you out.","live":true,"rule":"Four sudden-death duels"},
+  {"id":"juggernaut","name":"Juggernaut","fa":"غول زرهی","map":"bunker3","icon":"shield","color":"#ff6947","faRule":"یک نفر در برابر همه","faDesc":"با زره سنگین قبل از تمام شدن جانت ۲۰ دشمن را حذف کن.","desc":"One suit of armour against everyone. Score 20 kills before you fall.","live":true,"rule":"One suit of armour against everyone"},
+  {"id":"oneshot","name":"One Shot","fa":"تک‌گلوله","map":"arctic","icon":"scope","color":"#67dbff","faRule":"یک گلوله در خشاب","faDesc":"هر حذف یک گلوله می‌دهد. اگر خطا کردی از سلاح سرد کمک بگیر.","desc":"One bullet. Earn a round per kill or use your blade.","live":true,"rule":"One bullet"},
+  {"id":"cityz","name":"City of the Dead","fa":"شهر مردگان","map":"neocity","icon":"virus","color":"#c694ff","faRule":"محاصره در شب","faDesc":"هفت موج زامبی در شهر مه‌گرفته و نبرد نهایی با غول آلوده.","desc":"Survive seven waves and a final mutant in the fog.","live":true,"rule":"Survive seven waves and a final mutant in the fog"},
+  {"id":"lastsignal","name":"LAST SIGNAL","fa":"آخرین سیگنال","map":"island","icon":"radio","color":"#ff5147","faRule":"توفان سرخ و فرار","faDesc":"با ۹۹ رقیب فرود بیا. در تاریکی فرستندهٔ آزمایشگاه را روشن کن و از میان آلوده‌ها فرار کن.","desc":"Land with 99 rivals. Activate the lab transmitter and escape the red storm.","live":true,"rule":"Land with 99 rivals"},
+
+  {id:"blackout",live:true,map:"neocity",name:"BLACKOUT",fa:"خاموشی  •  BLACKOUT",icon:"scope",color:"#72ffaf",rule:"Night raid · most kills",faRule:"نبرد شبانه · بیشترین حذف",desc:"The grid fails during combat. Switch between flashlight and night vision to hunt in the dark.",faDesc:"وسط نبرد برق قطع می‌شود. با چراغ‌قوه یا دید در شب دشمن‌ها را شکار کن."},
+  {id:"gungame",live:true,map:"gulf",name:"Gun Game",fa:"نبرد سلاح‌ها",icon:"swords",color:"#ffb949",rule:"10 weapons · knife finish",faRule:"۱۰ سلاح · پایان با چاقو",desc:"Advance one weapon per elimination. Be first to get the final knife kill.",faDesc:"با هر حذف سلاح عوض می‌شود. زودتر از رقبا با چاقو به خط پایان برس."},
+  {id:"survival",live:true,map:"subway",name:"Last Train",fa:"بقای زامبی",icon:"virus",color:"#ff6562",rule:"5 waves · bosses",faRule:"۵ موج · غول آخر",desc:"Hold off five waves. Armoured bosses hunt you in waves 3 and 5.",faDesc:"پنج موج را زنده بمان. موج سوم و پنجم با غول زره‌پوش روبه‌رو می‌شوی."},
+  {id:"prop",live:true,map:"bunker3",name:"Hide & Seek",fa:"قایم‌باشک",icon:"search",color:"#32d8ff",rule:"Hide until time runs out",faRule:"تا پایان زمان پنهان بمان",desc:"Disguise yourself as scenery. Moving, firing and nearby hunters give you away.",faDesc:"به شکل وسایل دربیا و مخفی شو. حرکت، شلیک و نزدیکی شکارچی‌ها لوَت می‌دهد."},
+  {id:"range",live:true,map:"arctic",name:"Firing Range",fa:"میدان تمرین",icon:"scope",color:"#f9b95d",rule:"Targets · no opposition",faRule:"بدون دشمن · تمرین هدف‌گیری",desc:"Track moving targets, practise your aim and compare hits against shots.",faDesc:"سیبل‌های متحرک را دنبال کن و ببین چند تیرت به هدف خورده."},
   {
     id: "ffa", live: true, map: "city", name: "Free For All", fa: "همه با همه", icon: "swords", color: "#fb923c",
     desc: "Everyone against everyone. Most kills when the clock runs out wins.",
@@ -34,8 +42,8 @@ export const MODES: ModeDef[] = [
   },
   {
     id: "duel", live: true, map: "shipment", name: "Duel", fa: "دوئل", icon: "fist", color: "#e879f9",
-    desc: "One on one, first to five eliminations. Works solo against a rival or online against a friend.",
-    faDesc: "یک به یک، اولین نفر به پنج کشته. آفلاین با یک حریف یا آنلاین با دوستت.",
+    desc: "One on one, first to five eliminations. Train against one bot.",
+    faDesc: "یک به یک، اولین نفر به پنج کشته. تمرین آفلاین با یک ربات.",
     rule: "1v1 · first to 5", faRule: "یک‌به‌یک · اول به ۵",
   },
   {
@@ -45,10 +53,10 @@ export const MODES: ModeDef[] = [
     rule: "2 teams · 50 kills", faRule: "دو تیم · ۵۰ کشته",
   },
   {
-    id: "br", live: true, map: "desert", name: "Battle Royale", fa: "بتل رویال", icon: "crown", color: "#f59e0b",
-    desc: "One life each. The circle keeps shrinking — step back in or bleed out. Last one standing wins.",
-    faDesc: "هر کس یک جان. دایره مدام کوچک می‌شود؛ برگرد داخل وگرنه خون می‌دهی. آخرین نفر برنده است.",
-    rule: "one life · shrinking zone", faRule: "یک جان · دایره کوچک‌شونده",
+    id: "br", live: true, map: "island", name: "Battle Royale", fa: "بتل رویال", icon: "crown", color: "#f59e0b",
+    desc: "Jump over Caspian Island, land with 99 bots and survive the last circle.",
+    faDesc: "با ۹۹ ربات روی جزیرهٔ کاسپین فرود بیا و آخرین بازمانده باش.",
+    rule:"100 entrants · last survivor",faRule:"۱۰۰ نفر · آخرین بازمانده",
   },
   {
     id: "zombie", live: true, map: "industrial", name: "Zombie Waves", fa: "زامبی", icon: "virus", color: "#84cc16",
@@ -99,7 +107,7 @@ export const MODES: ModeDef[] = [
     rule: "carry 3 · team", faRule: "۳ تحویل · تیمی",
   },
   {
-    id: "story", live: true, map: "jungle", name: "Story Mode", fa: "حالت داستانی", icon: "book", color: "#60a5fa",
+    id: "story", live: true, map: "jungle", name: "Campaign", fa: "کمپین • آخرین پرواز", icon: "book", color: "#60a5fa",
     desc: "Three linked missions: clear the squad, reach the extraction, then hold out until the bird lands.",
     faDesc: "سه مأموریت زنجیره‌ای: پاکسازی، رسیدن به نقطه خروج و مقاومت تا رسیدن بالگرد.",
     rule: "3 missions", faRule: "۳ مأموریت",
@@ -117,13 +125,15 @@ export const isTdm = (m?: string | null) => m === "tdm";
 export const isTeamMode = (m?: string | null) => m === "tdm" || m === "bomb" || m === "rescue" || m === "deliver";
 
 /** modes where the enemies are a mindless horde */
-export const isHorde = (m?: string | null) => m === "zombie" || m === "build";
+export const isHorde = (m?: string | null) => m === "cityz" || m === "survival" || m === "zombie" || m === "build";
 
 /** the modes that bring their own objective set instead of plain kill counting */
 export const isObjective = (m?: string | null) =>
-  m === "br" || m === "zombie" || m === "point" || m === "bounty" || m === "bomb" || m === "rescue" || m === "speed" || m === "build" || m === "deliver" || m === "story";
+  isRoyale(m) || m === "zombie" || m === "point" || m === "bounty" || m === "bomb" || m === "rescue" || m === "speed" || m === "build" || m === "deliver" || m === "story";
 
 /** every mode where dying ends your run instead of respawning you */
-export const isLastStand = (m?: string | null) => m === "br" || m === "zombie";
+export const isLastStand = (m?: string | null) => isRoyale(m) || ["extraction","tournament","juggernaut","cityz"].includes(m||"") || m === "survival" || m === "prop" || m === "zombie";
 
 export const asMode = (v: unknown): MatchMode => (typeof v === "string" && LIVE_MODES.includes(v as MatchMode) ? (v as MatchMode) : "ffa");
+
+export function isRoyale(m?:string|null){return m==="br"||m==="lastsignal"}

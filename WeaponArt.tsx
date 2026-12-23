@@ -1,3 +1,5 @@
+import {profiles} from "./Forge";
+import {isMelee} from "./weapons";
 import type { WeaponId } from "./weapons";
 import { getCharm, getScope, getSticker, type AttachmentSet } from "./attachments";
 
@@ -15,16 +17,45 @@ type Parts = {
 };
 
 const LOOK: Record<WeaponId, Parts> = {
+atlas:{"body":"bolt","metal":"#ab874f","dark":"#162332","accent":"#c6edfa"},
+seer:{"body":"rail","metal":"#337286","dark":"#162332","accent":"#3df1a6"},
+sirocco:{"body":"heavy","metal":"#bca581","dark":"#162332","accent":"#fccc66"},
+reef:{"body":"bullpup","metal":"#315966","dark":"#162332","accent":"#ff7081"},
+cinder:{"body":"rifle","metal":"#673a3f","dark":"#162332","accent":"#ff8643"},
+prism:{"body":"bolt","metal":"#877acb","dark":"#162332","accent":"#c5a3ff"},
+snowfall:{"body":"rail","metal":"#e7e9ef","dark":"#162332","accent":"#77efff"},
+rukh:{"body":"heavy","metal":"#383f4c","dark":"#162332","accent":"#ffca45"},
+lotusx:{"body":"bullpup","metal":"#a16d8e","dark":"#162332","accent":"#f479bc"},
+harrier:{"body":"rifle","metal":"#617258","dark":"#162332","accent":"#99ef68"},
+comet:{"body":"bolt","metal":"#574248","dark":"#162332","accent":"#fc846c"},
+dynamo:{"body":"rail","metal":"#455884","dark":"#162332","accent":"#49aaff"},
+umbra:{"body":"heavy","metal":"#654699","dark":"#162332","accent":"#b58cff"},
+zenith:{"body":"bullpup","metal":"#ac8443","dark":"#162332","accent":"#f1c955"},
+surge:{"body":"rifle","metal":"#2c6e7c","dark":"#162332","accent":"#57fff9"},
+karambit:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#59edce"},
+balisong:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#b989fa"},
+sabre:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#f8be5e"},
+katana:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#99daff"},
+axe:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#ff9142"},
+machete:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#80d575"},
+hammer:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#ec5663"},
+knuckle:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#ffe196"},
+rift:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#a684ff"},
+trident:{"body":"bolt","metal":"#8aa7be","dark":"#13202e","accent":"#4affff"},
+
+  lynx:{body:"rifle",metal:"#94bdc7",dark:"#1c3448",accent:"#36e4f6"},
+  solstice:{body:"heavy",metal:"#e8ad66",dark:"#31262e",accent:"#ff8837"},
   awm: { body: "bolt", metal: "#6b7480", dark: "#232830", wood: "#7a5631", accent: "#6ad0ff" },
   rail: { body: "rail", metal: "#a9e2ef", dark: "#1f3b45", accent: "#7ef0ff" },
   heavy: { body: "heavy", metal: "#9a8a68", dark: "#312a20", wood: "#5b4326", accent: "#ffb12e" },
   viper: { body: "bullpup", metal: "#46614f", dark: "#16241d", accent: "#34d399" },
   nova: { body: "bolt", metal: "#9a9ee4", dark: "#22233d", accent: "#a78bfa" },
   titan: { body: "heavy", metal: "#d8b354", dark: "#362d1c", wood: "#7a5c22", accent: "#f59e0b" },
-  havoc: { body: "rifle", metal: "#8a545c", dark: "#241619", accent: "#fb7185" },
   ghost: { body: "rifle", metal: "#68784f", dark: "#1b2216", accent: "#a3e635" },
-  breacher: { body: "pump", metal: "#64686f", dark: "#1d2024", wood: "#6b4526", accent: "#fb923c" },
-  sidearm: { body: "pistol", metal: "#9aa4b4", dark: "#191c21", accent: "#cbd5e1" },
+  falcon:{"body":"bolt","metal":"#9bdd67","dark":"#1d3134","accent":"#9bdd67"},
+  tundra:{"body":"rail","metal":"#83cfff","dark":"#1d3134","accent":"#83cfff"},
+  drake:{"body":"rail","metal":"#ff485d","dark":"#22344b","accent":"#ff485d"},
+  knife:{"body":"pistol","metal":"#82f0ed","dark":"#1d3134","accent":"#82f0ed"},
 };
 
 /** length of the barrel per silhouette, in viewBox units */
@@ -54,6 +85,12 @@ export default function WeaponArt({
   /** the optic / charm / sticker currently bolted on */
   attachments?: AttachmentSet;
 }) {
+  if(isMelee(id)){
+    const c=LOOK[id].accent;
+    return <svg viewBox="-30 -26 124 54" className={className} aria-label={id} role="img">
+    <g transform="scale(1 -1)"><rect x="-26" y="-4" width="32" height="8" fill="#6a7685"/><rect x="-4" y="-8" width="4" height="16" fill={c}/>
+    {[1,2,3,4].map(i=><path key={i} d={"M"+(-6-i*4)+" -4l2 8"} stroke={c} strokeWidth="2"/>)}<polygon points={profiles[id].map(p=>p.join(",")).join(" ")} fill="#c6d8e6" stroke={c} strokeWidth="1.5"/></g></svg>
+  }
   const L = LOOK[id] ?? LOOK.awm;
   const optic = attachments ? getScope(attachments.scope) : null;
   const charm = attachments ? getCharm(attachments.charm) : null;

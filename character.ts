@@ -1,4 +1,7 @@
 import { HAT_GEAR, PACK_GEAR, type Cosmetics } from "./cosmetics";
+import {forge,furniture,uniform} from "./Forge";
+import {isMelee,MARKSMEN} from "./weapons";
+import {dressMannequin} from "./Showcase";
 import * as THREE from "three";
 import { drawFace, drawFlag, shade, type SkinDef } from "./skins";
 
@@ -62,9 +65,9 @@ function faceTexture(s: SkinDef) {
   let t = faceTexCache.get(key);
   if (!t) {
     const c = document.createElement("canvas");
-    c.width = c.height = 64;
+    c.width = c.height = 128;
     const ctx = c.getContext("2d")!;
-    drawFace(ctx, 64, s, false);
+    drawFace(ctx, 128, s, false);
     t = new THREE.CanvasTexture(c);
     t.magFilter = THREE.NearestFilter;
     t.minFilter = THREE.NearestFilter;
@@ -78,7 +81,7 @@ let flashTex: THREE.CanvasTexture | null = null;
 export function getFlashTexture() {
   if (flashTex) return flashTex;
   const c = document.createElement("canvas");
-  c.width = c.height = 64;
+  c.width = c.height = 128;
   const x = c.getContext("2d")!;
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, "rgba(255,255,255,1)");
@@ -105,15 +108,68 @@ function mesh(parent: THREE.Object3D, w: number, h: number, d: number, x: number
 }
 
 /* ---------- sniper rifle ---------- */
-export function buildGun(style: string = "awm"): { group: THREE.Group; muzzle: THREE.Object3D } {
+export function buildGun(style="awm"){
+ const {group:g,muzzle}=baseGun(style);
+ furniture(g,style);
+ const detail=std("#8695a4",{rough:.32,metal:.44,noise:false});
+ const rubber=std("#1b2230",{rough:.55,noise:false});
+ const accent=({falcon:"#9bdd67",tundra:"#83cfff",drake:"#ff485d",lynx:"#30dcff",solstice:"#f59027",ghost:"#b9da6c"} as Record<string,string>)[style];
+ const light=std(accent||"#feaa37",{metal:.22,emissive:accent,ei:.38,noise:false});
+ if(!isMelee(style)){
+  // Rear aperture, safety catch and ribbed handguard, independent of the optic.
+  for(const side of [-1,1]){
+   mesh(g,.009,.044,.142,side*.042,-.005,.145,rubber,false);
+   mesh(g,.011,.009,.075,side*.048,.004,.154,detail,false);
+  }
+  mesh(g,.063,.018,.044,0,.053,.198,detail,false);
+  mesh(g,.041,.022,.023,0,.061,.201,rubber,false);
+  mesh(g,.014,.007,.015,0,.068,.214,light,false);
+  mesh(g,.083,.023,.205,0,.035,-.04,rubber,false);
+  for(const z of [-.11,.04])mesh(g,.087,.014,.014,0,.034,z,detail,false);
+  mesh(g,.084,.01,.046,0,.015,-.08,light,false);
+  mesh(g,.081,.026,.055,0,-.05,.2,rubber,false);
+  for(let j=0;j<3;j++)mesh(g,.062,.014,.077,0,-.075-j*.026,.08,detail,false);
+  if(accent){
+   const coat=std(style==="lynx"?"#acc5cb":style==="solstice"?"#b57d47":"#303947",{metal:.28,rough:.48});
+
+   mesh(g,.088,.09,.33,0,0,-.235,coat);
+   for(let j=0;j<5;j++)mesh(g,.092,.039,.023,0,.006,-.34+.046*j,rubber,false);
+   mesh(g,.096,.011,.255,0,-.021,-.236,light,false);
+   mesh(g,.088,.13,.186,0,-.012,.4,coat);
+   mesh(g,.074,.1,.035,0,-.01,.484,light,false);
+   mesh(g,.075,.075,.22,0,.012,muzzle.position.z+.13,rubber,false);
+   mesh(g,.077,.077,.015,0,.012,muzzle.position.z+.068,light,false);
+   if(style==="falcon"){
+     mesh(g,.074,.17,.092,0,-.124,.063,coat).rotation.x=.15;
+     mesh(g,.078,.018,.102,0,-.208,.052,light,false);
+     for(let j=0;j<3;j++)mesh(g,.087,.02,.016,0,.071,-.2-j*.04,detail,false);
+   }
+   if(style==="drake"||style==="tundra")for(const sign of [-1,1]){
+     mesh(g,.024,.094,.59,sign*.052,.013,-.444,coat);mesh(g,.028,.014,.54,sign*.052,.02,-.44,light);
+   }
+   if(style==="solstice"){
+    mesh(g,.093,.092,.29,0,.122,-.104,coat);
+    mesh(g,.075,.07,.012,0,.122,.046,light,false);
+    for(let j=-1;j<=1;j+=2)mesh(g,.018,.22,.024,j*.063,-.112,-.34,detail).rotation.z=.37*j;
+   }
+  }
+ }
+ return {group:g,muzzle};
+}
+function baseGun(style: string = "awm"): { group: THREE.Group; muzzle: THREE.Object3D } {
   const g = new THREE.Group();
+  if(isMelee(style))return forge(style,g);
+  const series=MARKSMEN.indexOf(style);
+  if(series>=0)return [buildTitan,buildRail,buildHeavy,buildViper,buildNova][series%5](g);
+  if(style==="drake")return buildRail(g);
+  if(style==="tundra")return buildHeavy(g);
   if (style === "rail") return buildRail(g);
   if (style === "heavy") return buildHeavy(g);
   if (style === "viper") return buildViper(g);
   if (style === "nova") return buildNova(g);
   if (style === "titan") return buildTitan(g);
-  if (style === "breacher") return buildShotgun(g);
-  if (style === "sidearm") return buildPistol(g);
+
+
   const dark = std("#23272e", { rough: 0.4, metal: 0.7, noise: false });
   const mid = std("#3a414d", { rough: 0.45, metal: 0.6, noise: false });
   const wood = std("#5b3d24", { rough: 0.8, noise: true });
@@ -162,7 +218,7 @@ export interface AnimState {
   danceKind?: string;
   /** planted the bomb / defusing it: arms go down, knees bend */
   pose?: "plant" | "defuse" | "none";
-  /** 0..1 blend for the pose (the engine ramps it in and out) */
+  /** 0..1 blend for the pose */
   poseMix?: number;
 }
 
@@ -187,8 +243,18 @@ export class Character {
   flashT = 0;
   deadT = 0;
   skin: SkinDef;
+  private releaseKit?:()=>void;
 
-  constructor(skin: SkinDef, name: string, shadows = true, cos?: Cosmetics) {
+  equip(id:string) {
+    this.gunPivot.clear();
+    const gun=buildGun(id);
+    this.gunPivot.add(gun.group);
+    this.muzzle=gun.muzzle;
+    this.muzzle.add(this.flash);
+    return gun.group;
+  }
+
+  constructor(skin: SkinDef, name: string, shadows = true, weapon?:string, cos?: Cosmetics) {
     this.skin = skin;
     // worn gear replaces the skin's own helmet/backpack so nothing doubles up
     const s = cos
@@ -204,6 +270,8 @@ export class Character {
       leg.position.set(side * (fem ? 0.11 : 0.125), 0.7, 0);
       mesh(leg, fem ? 0.21 : 0.25, 0.5, fem ? 0.22 : 0.25, 0, -0.25, 0, std(side < 0 ? s.pants : shade(s.pants, -0.08)), sh);
       mesh(leg, fem ? 0.23 : 0.26, 0.2, 0.3, 0, -0.6, -0.025, std(s.shoes, { rough: 0.6 }), sh);
+      mesh(leg,.215,.115,.036,0,-.385,-.122,std(shade(s.pants,.1)),false);
+      mesh(leg,.225,.03,.295,0,-.685,-.03,std(shade(s.shoes,.18)),false);
       this.body.add(leg);
     }
 
@@ -216,6 +284,14 @@ export class Character {
     mesh(this.upper, 0.2, 0.2, 0.02, 0, 0.47, fw ? -0.12 : -0.135, std(s.accent), false);
     mesh(this.upper, fw ? 0.44 : 0.5, 0.1, fw ? 0.25 : 0.27, 0, 0.64, 0, std(shade(s.shirt, 0.12)), false);
 
+    // Harness follows each outfit's original palette. Keep faces, insignia and hair unobstructed.
+    const trim=std(shade(s.shirt,-.23),{metal:.18,rough:.68}),seam=std(shade(s.accent,.09),{metal:.21});
+    for(const sign of [-1,1]){
+      mesh(this.upper,.056,.51,.027,sign*(fw?.137:.163),.356,fw?-.124:-.14,trim,false);
+      mesh(this.upper,.062,.052,.034,sign*(fw?.137:.163),.5,fw?-.139:-.154,seam,false);
+      mesh(this.upper,.115,.133,.071,sign*.122,.123,-.151,std(shade(s.pants,.11)),false);
+    }
+    mesh(this.upper,.105,.069,.026,0,.055,-.155,seam,false);
     // head
     this.head.position.set(0, 0.7, 0);
     this.upper.add(this.head);
@@ -250,13 +326,21 @@ export class Character {
       arm.position.set(side * 0.37, 0.66, 0);
       mesh(arm, 0.24, 0.45, 0.24, 0, -0.225, 0, std(s.shirt), sh);
       mesh(arm, 0.22, 0.27, 0.22, 0, -0.575, 0, std(s.skin), sh);
+      mesh(arm,.237,.055,.237,0,-.51,0,std(s.accent),false);
+      mesh(arm,.226,.083,.226,0,-.642,0,std(s.shoes),false);
+      if(s.id==="dusk"){
+        mesh(arm,.277,.155,.278,0,-.11,0,std(s.gearColor,{metal:.32}),false);
+        mesh(this.upper,.098,.48,.045,side*.15,.36,-.135,std(shade(s.pants,.14)));
+        mesh(this.upper,.09,.065,.055,side*.15,.44,-.15,std(s.accent),false);
+        mesh(this.head,.08,.186,.13,side*.283,.255,.025,std(s.shoes),false);
+      }
       this.upper.add(arm);
     }
     this.armR.rotation.set(Math.PI / 2 - 0.05, 0.5, 0);
     this.armL.rotation.set(Math.PI / 2 - 0.1, -0.55, 0);
 
     // gun
-    const gun = buildGun();
+    const gun = buildGun(weapon||s.gun);
     this.gunPivot.position.set(0.07, 0.62, -0.55);
     this.gunPivot.add(gun.group);
     this.upper.add(this.gunPivot);
@@ -277,6 +361,8 @@ export class Character {
     this.tag.renderOrder = 20;
     this.root.add(this.tag);
     this.setName(name);
+    if(["glacier","flamewing","novaops","onyx","mako","solaris","lotus","forge","striker","pulse","shale","aurora"].includes(s.id))this.releaseKit=dressMannequin(this);
+    uniform(this);
   }
 
   /** "self" | "ally" | "enemy" — allies are blue and visible through walls */
@@ -376,7 +462,6 @@ export class Character {
     const dark = std("#12161f", { rough: 0.6, metal: 0.3 });
     const metal = std(shade(s.gearColor || "#8b98ab", 0.1), { rough: 0.35, metal: 0.85 });
     const glow = std("#0b1018", { rough: 0.3, metal: 0.4, emissive: s.accent, ei: 0.9 });
-
     switch (cos.hat) {
       case "cap":
         mesh(h, 0.56, 0.13, 0.56, 0, 0.52, 0, cloth);
@@ -414,7 +499,6 @@ export class Character {
       default:
         break;
     }
-
     switch (cos.mask) {
       case "balaclava":
         mesh(h, 0.54, 0.34, 0.54, 0, 0.24, 0, dark);
@@ -426,14 +510,15 @@ export class Character {
         break;
       case "gas":
         mesh(h, 0.5, 0.2, 0.16, 0, 0.26, -0.24, dark);
-        const filter = mesh(h, 0.16, 0.2, 0.16, 0, 0.16, -0.32, std("#4b5563", { metal: 0.7, rough: 0.4 }));
-        filter.rotation.x = 0.4;
+        {
+          const filter = mesh(h, 0.16, 0.2, 0.16, 0, 0.16, -0.32, std("#4b5563", { metal: 0.7, rough: 0.4 }));
+          filter.rotation.x = 0.4;
+        }
         mesh(h, 0.42, 0.1, 0.04, 0, 0.36, -0.27, std("#22d3ee", { rough: 0.2, metal: 0.3, emissive: "#0e7490", ei: 0.7 }), false);
         break;
       default:
         break;
     }
-
     const u = this.upper;
     switch (cos.pack) {
       case "backpack":
@@ -559,6 +644,7 @@ export class Character {
     this.body.position.y = 0;
     this.root.visible = true;
 
+    // emote: the chosen dance drives the whole rig, gun tucked away
     // bomb work: kneeling, both hands busy, rifle slung
     if (st.pose && st.pose !== "none") {
       const k = Math.max(0, Math.min(1, st.poseMix ?? 1));
@@ -573,7 +659,6 @@ export class Character {
       this.head.rotation.set(0.34 * k, 0, 0);
       this.legL.rotation.set(-0.95 * k, 0, 0.12 * k);
       this.legR.rotation.set(0.55 * k, 0, -0.12 * k);
-      // hands reach the ground and work
       this.armR.rotation.set(Math.PI / 2 - 0.42 + w * 0.26, 0.16, -0.3);
       this.armL.rotation.set(Math.PI / 2 - 0.42 + w2 * 0.26, -0.16, 0.3);
       this.gunPivot.position.z = -0.26;
@@ -582,7 +667,6 @@ export class Character {
       return;
     }
 
-    // emote: the chosen dance drives the whole rig, gun tucked away
     if (st.dance !== undefined && st.dance >= 0) {
       const d = st.dance;
       const kind = st.danceKind || "classic";
@@ -715,7 +799,7 @@ export class Character {
   }
 
   dispose() {
-    this.root.removeFromParent();
+    this.releaseKit?.();this.root.removeFromParent();
     this.tagMat.dispose();
     this.tagTex.dispose();
     this.flash.geometry.dispose();
@@ -738,6 +822,7 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   gun.add(g.group);
   gun.scale.setScalar(0.5);
   gun.position.set(0.17, -0.19, -0.3);
+  if(isMelee(weapon)){gun.scale.setScalar(.73);g.group.rotation.set(.42,-.18,.78)}
   gun.rotation.y = 0.06;
   group.add(gun);
   const sleeve = std(skin.shirt);
@@ -746,6 +831,10 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   const ar = new THREE.Group();
   mesh(ar, 0.11, 0.11, 0.34, 0, 0, 0, sleeve, false);
   mesh(ar, 0.1, 0.1, 0.14, 0, 0, -0.22, skinMat, false);
+  const glove=std(shade(skin.pants,-.1),{rough:.56}),trim=std(skin.accent,{metal:.34,rough:.42});
+  mesh(ar,.122,.125,.052,0,0,-.16,glove,false);
+  mesh(ar,.127,.128,.012,0,0,-.134,trim,false);
+  mesh(ar,.101,.065,.118,0,-.02,-.229,glove,false);
   ar.position.set(0.25, -0.31, -0.14);
   ar.rotation.set(0.22, 0.5, 0);
   group.add(ar);
@@ -753,9 +842,14 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   const al = new THREE.Group();
   mesh(al, 0.11, 0.11, 0.5, 0, 0, 0, sleeve, false);
   mesh(al, 0.1, 0.1, 0.14, 0, 0, -0.3, skinMat, false);
+  al.name="reload-hand";
+  mesh(al,.123,.123,.081,0,0,-.209,glove,false);
+  mesh(al,.124,.127,.018,0,0,-.189,trim,false);
+  mesh(al,.068,.027,.073,0,.07,-.205,glove,false);
+  mesh(al,.054,.011,.048,0,.085,-.205,trim,false);
   al.position.set(0.02, -0.29, -0.4);
   al.rotation.set(0.08, -0.42, 0);
-  group.add(al);
+  if(!isMelee(weapon))group.add(al);
   g.group.traverse((o) => {
     o.castShadow = false;
   });
@@ -767,64 +861,7 @@ export function createViewmodel(skin: SkinDef, weapon: string = "awm"): Viewmode
   return { group, gun, muzzle: g.muzzle, flash };
 }
 
-/* ---------- shotgun: short, fat, wooden pump ---------- */
-function buildShotgun(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
-  const steel = std("#3c4149", { rough: 0.35, metal: 0.85, noise: false });
-  const dark = std("#22262c", { rough: 0.45, metal: 0.6, noise: false });
-  const wood = std("#6b4526", { rough: 0.75, noise: true });
-  const brass = std("#d9a441", { rough: 0.3, metal: 0.9, noise: false });
-  // receiver + fat barrel
-  mesh(g, 0.1, 0.12, 0.46, 0, 0, -0.05, dark);
-  mesh(g, 0.075, 0.075, 0.86, 0, 0.028, -0.6, steel);
-  mesh(g, 0.09, 0.09, 0.09, 0, 0.028, -1.02, dark);
-  mesh(g, 0.05, 0.035, 0.5, 0, -0.035, -0.62, steel); // magazine tube
-  // wooden pump forend
-  mesh(g, 0.088, 0.075, 0.3, 0, -0.02, -0.46, wood);
-  for (let i = 0; i < 4; i++) mesh(g, 0.094, 0.014, 0.014, 0, -0.02, -0.34 - i * 0.07, dark);
-  // stock + grip
-  mesh(g, 0.07, 0.1, 0.34, 0, -0.03, 0.38, wood);
-  mesh(g, 0.06, 0.15, 0.1, 0, -0.13, 0.1, wood);
-  mesh(g, 0.055, 0.055, 0.16, 0, 0.02, 0.28, dark);
-  // bead sight
-  mesh(g, 0.016, 0.016, 0.016, 0, 0.08, -0.95, brass, false);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.028, -1.08);
-  g.add(muzzle);
-  return { group: g, muzzle };
-}
 
-/* ---------- pistol: compact sidearm ---------- */
-function buildPistol(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
-  const steel = std("#4a5160", { rough: 0.3, metal: 0.9, noise: false });
-  const dark = std("#1e2126", { rough: 0.5, metal: 0.5, noise: false });
-  const grip = std("#2b3038", { rough: 0.8, noise: true });
-  // slide
-  mesh(g, 0.075, 0.085, 0.42, 0, 0.02, -0.18, steel);
-  mesh(g, 0.062, 0.03, 0.4, 0, 0.062, -0.18, steel);
-  mesh(g, 0.07, 0.07, 0.06, 0, 0.02, -0.38, dark);
-  // frame + trigger guard
-  mesh(g, 0.066, 0.05, 0.26, 0, -0.045, -0.14, dark);
-  mesh(g, 0.05, 0.012, 0.12, 0, -0.08, -0.14, dark, false);
-  mesh(g, 0.012, 0.05, 0.05, 0, -0.065, -0.09, dark, false);
-  // grip (leaning back)
-  const gr = mesh(g, 0.062, 0.24, 0.1, 0, -0.16, 0.02, grip);
-  gr.rotation.x = -0.22;
-  mesh(g, 0.066, 0.03, 0.105, 0, -0.28, 0.05, steel, false);
-  // sights
-  mesh(g, 0.014, 0.018, 0.014, 0, 0.088, -0.35, brassDot(), false);
-  mesh(g, 0.02, 0.016, 0.012, 0, 0.088, -0.02, dark, false);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.02, -0.42);
-  g.add(muzzle);
-  return { group: g, muzzle };
-}
-
-function brassDot() {
-  return std("#ffd166", { rough: 0.2, metal: 0.7, emissive: "#ff9f1c", ei: 0.7, noise: false });
-}
-
-/* ---------- alternate weapons ---------- */
-/* compact quick-scope bullpup */
 function buildViper(g: THREE.Group): { group: THREE.Group; muzzle: THREE.Object3D } {
   const dark = std("#1c2a24", { rough: 0.45, metal: 0.6, noise: false });
   const mid = std("#2f4a3c", { rough: 0.5, metal: 0.45, noise: true });
