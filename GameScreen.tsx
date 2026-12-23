@@ -1,5 +1,5 @@
 import { takePendingMatch } from "./RoomsScreen";
-import {isRoyale} from "./modes";
+import {isRoyale,isLastStand} from "./modes";
 import {isMelee} from "./weapons";
 import {FieldHUD} from "./StormHUD";
 import { memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from "react";
@@ -475,7 +475,7 @@ function ScopeOverlay({ scopeRef, hipRef }: { scopeRef: RefObject<HTMLDivElement
   );
 }
 
-function DeathScreen({ info, onRespawn, score }: { info: DeathInfo; onRespawn: () => void; score: number }) {
+function DeathScreen({ info, onRespawn, score, oneLife = false }: { info: DeathInfo; onRespawn: () => void; score: number; oneLife?: boolean }) {
   const t = useT();
   const tiles: [string, string | number, string][] = [
     [t("game.score"), score, "#fde68a"],
@@ -502,14 +502,23 @@ function DeathScreen({ info, onRespawn, score }: { info: DeathInfo; onRespawn: (
           </div>
         ))}
       </div>
-      <Btn
-        variant="red"
-        onClick={onRespawn}
-        className="animate-[pulseGlow_1.4s_ease-in-out_infinite] px-10"
-        style={{ height: "clamp(52px,16vh,80px)", fontSize: "clamp(24px,8.5vh,42px)", minWidth: "min(360px, 70vw)" }}
-      >
-        {t("game.respawn")}
-      </Btn>
+      {oneLife ? (
+        <div className="flex flex-col items-center gap-1 anim-slide-up">
+          <div className="rounded-full bg-black/60 px-4 py-1 text-[13px] font-black text-amber-200">
+            {t("game.matchOver")}
+          </div>
+          <div className="text-[11px] font-bold text-white/45">{t("game.calculating")}</div>
+        </div>
+      ) : (
+        <Btn
+          variant="red"
+          onClick={onRespawn}
+          className="animate-[pulseGlow_1.4s_ease-in-out_infinite] px-10"
+          style={{ height: "clamp(52px,16vh,80px)", fontSize: "clamp(24px,8.5vh,42px)", minWidth: "min(360px, 70vw)" }}
+        >
+          {t("game.respawn")}
+        </Btn>
+      )}
     </div>
   );
 }
@@ -647,7 +656,9 @@ export default function GameScreen({
       onDeath: (d) => {
         setDeath(d);
         window.clearTimeout(deathTimer.current);
-        deathTimer.current = window.setTimeout(() => setShowDeath(true), 2070);
+        // one-life modes end the run instead of offering a respawn
+        const oneLife = isLastStand(engine?.mode ?? getSave().mode);
+        deathTimer.current = window.setTimeout(() => setShowDeath(true), oneLife ? 520 : 2070);
       },
       onEnd: (r) => {
         setShowDeath(false);
@@ -918,8 +929,9 @@ export default function GameScreen({
         </button>
       )}
 
-      {showDeath && death && !result && hud?.phase!=="ended" && !isRoyale(hud?.mode) && (
-        <DeathScreen info={death} score={hud?.kills ?? death.kills} onRespawn={() => engineRef.current?.respawn()} />
+      {showDeath && death && !result && hud?.phase!=="ended" && (
+        <DeathScreen info={death} score={hud?.kills ?? death.kills} oneLife={isLastStand(hud?.mode ?? getSave().mode)}
+          onRespawn={() => engineRef.current?.respawn()} />
       )}
       {result && <Results r={result} mapId={map.id} onReplay={onReplay} onExit={onExit} />}
       {paused && !result && (

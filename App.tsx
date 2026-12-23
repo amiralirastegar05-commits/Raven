@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LocalHub, MenuSound } from "./Nightfall";
 import CloudAccount from "./CloudAccount";
+import SocialScreen from "./SocialScreen";
 import RoomsScreen from "./RoomsScreen";
 import { startCloudSync } from "./sync";
 import GameScreen from "./GameScreen";
@@ -220,6 +221,8 @@ export default function App() {
               {screen === "account" && <CloudAccount back={toMenu} start="account" />}
               {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} />}
               {screen === "board" && <CloudAccount back={toMenu} start="board" />}
+              {screen === "social" && <SocialScreen back={toMenu} start="board" />}
+              {screen === "friends" && <SocialScreen back={toMenu} start="friends" />}
               {(screen==="pass"||screen==="crate") && <LocalHub page={screen} back={toMenu} go={go}/>}
             </div>
           </div>

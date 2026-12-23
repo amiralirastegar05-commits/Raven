@@ -14,6 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import mqtt, { type MqttClient } from "mqtt";
+import { openRoom, type RoomLink } from "./realtime";
 
 
 export type NetPlayerInfo = { id: string; name: string; skin: string; /** 0 blue / 1 red in team deathmatch */ team?: number };
@@ -127,7 +128,7 @@ const randCode = (n = 5) => {
 };
 
 /** quick reachability probe used by the "test connection" button */
-export async function probeServer(): Promise<{ ok: boolean; ms: number; via: "relay" | "mesh"; links: number }> {
+export async function probeServer(): Promise<{ ok: boolean; ms: number; via: "relay" | "realtime" | "mesh"; links: number }> {
   const t0 = performance.now();
   const relay = relayBaseUrl();
   if (relay) {
@@ -142,7 +143,9 @@ export async function probeServer(): Promise<{ ok: boolean; ms: number; via: "re
       /* fall back to the broker check below */
     }
   }
-  // the mesh is only as good as the fastest broker, so probe them all at once
+  // the room transport is Supabase Realtime; the brokers are only the fallback
+  const rt = await probeRealtime();
+  if (rt.ok) return { ok: true, ms: rt.ms, via: "realtime", links: 1 };
   const results = await Promise.all(BROKERS.map((url) => probeBroker(url)));
   const alive = results.filter((r) => r.ok);
   return {
@@ -151,6 +154,24 @@ export async function probeServer(): Promise<{ ok: boolean; ms: number; via: "re
     via: "mesh",
     links: alive.length,
   };
+}
+
+/** does the Supabase Realtime socket answer? (the room's first choice) */
+function probeRealtime(): Promise<{ ok: boolean; ms: number }> {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      resolve({ ok, ms: Math.round(performance.now() - t0) });
+    };
+    const link = openRoom(`probe${randCode(4)}`, () => {}, () => finish(true), () => finish(false));
+    window.setTimeout(() => {
+      link.stop();
+      finish(false);
+    }, 6500);
+  });
 }
 
 function probeBroker(url: string): Promise<{ ok: boolean; ms: number }> {
@@ -232,6 +253,8 @@ export class NetSession {
   /** bumped by reset() so late timers from an old room cannot touch a new one */
   private gen = 0;
   private ws: WebSocket | null = null;
+  /** the Supabase Realtime channel – the transport that actually gets through */
+  private rt: RoomLink | null = null;
   private brokers: string[];
   private topic = "";
   private subs = new Set<() => void>();
@@ -302,7 +325,37 @@ export class NetSession {
       this.openRelay(relay, onReady);
       return;
     }
-    this.openMesh(onReady);
+    this.openRealtime(onReady);
+  }
+
+  /**
+   * Supabase Realtime runs on the same host that serves accounts and the board,
+   * so it works wherever those work — the public brokers do not. It is tried
+   * first and the broker mesh stays as the safety net underneath.
+   */
+  private openRealtime(onReady: () => void) {
+    const gen = this.gen;
+    let fell = false;
+    const fall = () => {
+      if (fell || gen !== this.gen) return;
+      fell = true;
+      this.rt?.stop();
+      this.rt = null;
+      this.openMesh(onReady);
+    };
+    this.rt = openRoom(
+      this.code,
+      (raw) => {
+        if (gen === this.gen) this.handleWire(raw);
+      },
+      () => {
+        if (gen !== this.gen) return;
+        this.live = true;
+        this.broker = "supabase";
+        onReady();
+      },
+      fall
+    );
   }
 
   /** the relay already fans out to the whole room, so it needs no company */
@@ -517,6 +570,10 @@ export class NetSession {
       }
       return;
     }
+    if (this.rt && this.rt.status === "open") {
+      this.rt.send(out);
+      return;
+    }
     const gameplay = out.t === "st" || out.t === "sh" || out.t === "hit" || out.t === "nade" || out.t === "boom";
     this.clients.forEach((client, url) => {
       if (!this.active.has(url)) return;
@@ -532,8 +589,9 @@ export class NetSession {
   }
 
   /** which pipe the room uses right now */
-  get transport(): "relay" | "mesh" {
-    return this.ws ? "relay" : "mesh";
+  get transport(): "relay" | "realtime" | "mesh" {
+    if (this.ws) return "relay";
+    return this.rt && this.rt.status === "open" ? "realtime" : "mesh";
   }
 
   /** how many brokers we are currently joined to (1..MAX_BROKERS) */
@@ -781,6 +839,14 @@ export class NetSession {
       }
     }
     this.ws = null;
+    if (this.rt) {
+      try {
+        this.rt.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.rt = null;
     this.live = false;
     this.topic = "";
     this.peers.clear();

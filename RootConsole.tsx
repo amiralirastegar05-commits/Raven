@@ -58,7 +58,8 @@ export default function RootConsole({ onClose }: { onClose: () => void }) {
           <TabStrip<Tab>
             value={tab}
             onChange={(v) => { sfx.click(); setTab(v); setMsg(""); }}
-            options={[{ v: "board", label: fa ? "برد" : "board" },
+            options={[{ v: "cloud", label: fa ? "ابر و لاگ" : "cloud & log" },
+              { v: "board", label: fa ? "برد" : "board" },
               { v: "player", label: fa ? "بازیکن" : "player" },
               { v: "world", label: fa ? "دنیا" : "world" },
               { v: "danger", label: fa ? "خطر" : "danger" },

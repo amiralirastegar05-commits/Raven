@@ -445,3 +445,104 @@ html[dir=ltr] [data-screen=wheel] .rv-frame::before{transform:scaleX(-1)}
  :is(.rv-home,.rv-page,.rv-splash,.rv-transfer) *, .rv-transfer{animation:none!important;transition:none!important}
 }
 
+
+/* ---------------- developer latch on the raven mark (R12) ---------------- */
+.rv-brand.rv-door{position:relative;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rv-latch-bar{position:absolute;left:8%;bottom:-3px;height:3px;border-radius:3px;background:linear-gradient(90deg,#fbbf24,#fde68a,#fbbf24);
+  box-shadow:0 0 8px #fbbf24aa;transition:width .06s linear;z-index:3}
+.rv-latch{position:fixed;left:50%;top:50%;z-index:74;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none}
+.rv-latch svg{width:100%;height:100%;fill:none;stroke-width:3;transform:rotate(-90deg)}
+.rv-latch svg circle{stroke:#fbbf2477}
+.rv-latch svg circle+circle{stroke:#fbbf24;stroke-dasharray:94.2;stroke-linecap:round;filter:drop-shadow(0 0 6px #fbbf24)}
+
+/* ---------------- bigger, reachable arrows (R12) ---------------- */
+.rv-step{position:absolute;top:50%;z-index:6;display:grid;place-items:center;width:clamp(38px,12vh,54px);height:clamp(38px,12vh,54px);
+  transform:translateY(-50%);border-radius:50%;border:2px solid #ffd34a7a;background:#071522cc;color:#ffe9b0;
+  box-shadow:0 0 14px #000a, inset 0 0 12px #ffd34a22;touch-action:manipulation}
+.rv-step:active{transform:translateY(-50%) scale(.94);background:#ffd34a26}
+.rv-step svg{width:60%;height:60%;stroke-width:3}
+.rv-step.prev{left:clamp(4px,1.2vw,12px)}
+.rv-step.next{right:clamp(4px,1.2vw,12px)}
+.rv-step b{position:absolute;bottom:-14px;font:800 9px Barlow;color:#ffd34ab0;white-space:nowrap}
+
+/* ================================================================== */
+/* R12 face-lift: chunky gold-on-navy cards, glowing frames, pedestal  */
+/* (visual only — the layout, sizes and hit areas are untouched)       */
+/* ================================================================== */
+.rv-lobby{--gold:#ffd267;--gold-deep:#c98a12;--navy:#0a1526}
+.rv-lobby::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(120% 76% at 50% 104%, #ffb52a26 0%, transparent 58%),
+             radial-gradient(90% 60% at 50% -8%, #7fd4ff1f 0%, transparent 62%);
+  mix-blend-mode:screen}
+.rv-lobby>:not(.rv-scene){z-index:1}
+
+/* top bar: gold hairline + deeper glass */
+.rv-bar{background:linear-gradient(105deg,#050d18f7,#0a1a2cec 55%,#050d18f2)!important;
+  border-bottom:1px solid #ffd2673d!important;
+  box-shadow:0 .7em 2.6em #0009, inset 0 -1px 0 #ffd2671a!important;
+  backdrop-filter:blur(6px)}
+.rv-bar::after{content:"";position:absolute;inset:auto 0 -1px;height:1px;
+  background:linear-gradient(90deg,transparent,#ffd267cc 18%,transparent 46%,#7fd4ffb0 82%,transparent);
+  opacity:.85}
+.rv-bar nav button{border-radius:.55em;transition:background .15s ease,color .15s ease,transform .12s ease}
+.rv-bar nav button:active{transform:scale(.96)}
+.rv-bar nav button[aria-current]{background:linear-gradient(180deg,#ffd26722,#ffd26708);color:#ffe6a6}
+.rv-bar nav button[aria-current]::after{background:linear-gradient(90deg,transparent,#ffd267,transparent);height:2px;inset:auto .2em -1px}
+
+/* profile card: framed like the reference's player plate */
+.rv-profile{border:1px solid #ffd26745!important;border-left:.22em solid var(--gold)!important;
+  background:linear-gradient(112deg,#102338f2 0%,#081422e6 73%,#0b182699)!important;
+  box-shadow:0 .5em 1.8em #000a, inset 0 1px 0 #ffffff14, 0 0 22px #ffd2671a}
+.rv-profile strong{text-shadow:0 1px 6px #000}
+
+/* the event / promo cards: thick neon frames with an inner glow */
+.rv-promo{border-radius:.7em!important;border:1.5px solid #ffd2675c!important;
+  box-shadow:0 .6em 1.8em #000b, inset 0 0 2.2em #0a1b3099, 0 0 0 1px #00000080, 0 0 20px #ffb52a1f!important;
+  transition:transform .14s ease, box-shadow .14s ease}
+.rv-promo:active{transform:scale(.985)}
+.rv-promo::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,#fff5 0,transparent 16%),
+             radial-gradient(120% 86% at 50% 128%,#ffbf3a33,transparent 62%);
+  box-shadow:inset 0 0 0 1px #ffffff14}
+.rv-promo strong{font-size:1.3em!important;color:#fff;letter-spacing:.01em;
+  text-shadow:0 2px 8px #000,0 0 20px #ffb52a55!important}
+.rv-promo .rv-counter{border-radius:2em!important;background:#050e1ae0!important;
+  border:1px solid #ffd26766!important;color:#ffe6a6!important;padding:.1em .62em!important;
+  box-shadow:0 2px 10px #0008, inset 0 0 10px #ffd2671a}
+.rv-promo .rv-counter svg{color:#ffd267!important}
+
+/* the mode/bay buttons on the right column */
+.as-bay,.rv-multi{border-radius:.6em!important;border:1.5px solid #7fd4ff59!important;
+  box-shadow:0 .5em 1.6em #000a, inset 0 0 1.8em #0a1b3099, 0 0 18px #3ec8ff22!important;
+  transition:transform .14s ease, box-shadow .14s ease}
+.as-bay:active,.rv-multi:active{transform:scale(.985)}
+.as-bay strong,.rv-multi strong{text-shadow:0 2px 8px #000,0 0 18px #7fd4ff44}
+.s-command{border-radius:.6em!important;border:1.5px solid #ffd26759!important;
+  background:linear-gradient(100deg,#132238ee,#0a1626e8)!important;
+  box-shadow:0 .5em 1.6em #000a, inset 0 0 1.6em #ffd26714!important}
+
+/* the intel strip + the big play button */
+.rv-intel{border-radius:.6em .6em 0 0!important;border:1px solid #ffffff26!important;
+  background:linear-gradient(100deg,#0e1e31f6,#0a1526f2)!important;
+  box-shadow:0 -.2em 1.4em #0007, inset 0 1px 0 #ffffff14!important}
+.rv-launch{border-radius:0 0 .55em .55em!important;
+  background:linear-gradient(106deg,#ff8f12,#ffd267 48%,#ffab12)!important;
+  box-shadow:inset 0 -.14em #c9740d, 0 .5em 1.8em #ff9b2040, 0 0 26px #ffb52a3d!important;
+  color:#241802!important;letter-spacing:.02em}
+.rv-launch:active{transform:scale(.99)}
+
+/* hero: hook lighting and a pedestal the character actually stands on */
+.rv-hero::after{content:"";position:absolute;left:14%;right:14%;bottom:2.2%;height:9%;z-index:-1;
+  background:radial-gradient(ellipse at 50% 50%,#ffd2674d 0%,#ffb52a1f 42%,transparent 72%);
+  filter:blur(9px);border-radius:50%}
+.rv-shadow{background:radial-gradient(ellipse at center,#010612f2 0,#010812a6 34%,#0108124d 54%,transparent 70%)!important}
+
+/* dock + identity chips */
+.rv-social button{border-radius:.5em;transition:background .15s ease}
+.rv-social button:active{background:#ffffff12}
+.rv-identity button{border-radius:.55em!important;border-color:#ffd26733!important;
+  transition:border-color .15s ease,box-shadow .15s ease}
+.rv-identity button:hover{border-color:#ffd26788!important;box-shadow:0 0 14px #ffd26733}
+
+/* focus ring that reads on the new frames */
+.rv-lobby button:focus-visible{outline:2px solid #ffd267a6;outline-offset:2px}
