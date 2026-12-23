@@ -6,10 +6,11 @@
  * functions: the tables themselves are locked down, so the public key in this
  * file can only join a player, post a personal best and read the board.
  */
-const URL_BASE = "https://xorsueznslmcmkfqizqn.supabase.co";
+export const CLOUD_URL = "https://xorsueznslmcmkfqizqn.supabase.co";
+const URL_BASE = CLOUD_URL;
 
 /** public publishable-style anon key: safe to ship, RLS does the guarding */
-const ANON =
+export const CLOUD_ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhvcnN1ZXpuc2xtY21rZnFpenFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxMDAxNTksImV4cCI6MjExMDY3NjE1OX0.9SE8NIOqDJ8juZOe4w5rzTAM1SPu4OotmU87fn_Va5I";
 
 const KEY_STORE = "raven.online.key.v1";
@@ -89,8 +90,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000,
     const res = await fetch(`${URL_BASE}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: {
-        apikey: ANON,
-        Authorization: `Bearer ${token || ANON}`,
+        apikey: CLOUD_ANON,
+        Authorization: `Bearer ${token || CLOUD_ANON}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
@@ -206,7 +207,7 @@ function setAuth(u: AuthUser | null) {
 async function authCall(path: string, body: unknown): Promise<AuthUser> {
   const res = await fetch(`${URL_BASE}/auth/v1/${path}`, {
     method: "POST",
-    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+    headers: { apikey: CLOUD_ANON, Authorization: `Bearer ${CLOUD_ANON}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as {

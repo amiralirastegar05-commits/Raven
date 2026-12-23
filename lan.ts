@@ -13,6 +13,7 @@
  */
 import mqtt, { type MqttClient } from "mqtt";
 import { BROKERS } from "./net";
+import { openPresence, type PresenceLink } from "./realtime";
 import type { NetMsg } from "./net";
 
 const CHANNEL = "raven-lan";
@@ -284,6 +285,7 @@ export class NearbyLobby {
   private name = "Player";
   private skin = "rookie";
   private clients = new Map<string, MqttClient>();
+  private pres: PresenceLink | null = null;
   private seen = new Map<string, number>();
   private heard = new Set<string>();
   private hb = 0;
@@ -303,6 +305,39 @@ export class NearbyLobby {
     this.name = name || "Player";
     this.skin = skin || "rookie";
     this.table = await nearbyTable();
+    // 1st choice: the same Supabase socket the rest of the cloud uses. Presence
+    // gives us the live list for free and broadcast carries the handshake.
+    try {
+      this.pres = openPresence(
+        this.table,
+        { id: this.selfId, name: this.name, skin: this.skin },
+        (list) => {
+          this.peers = list.filter((p) => p.id !== this.selfId).map((p) => ({ id: p.id, name: p.name, skin: p.skin, seen: 0 }));
+          this.notify();
+        },
+        (_event, payload) => {
+          if (payload && typeof payload === "object") this.handle(payload as NearbyMsg);
+        },
+        () => {
+          // the cloud socket is not reachable: fall back to the public brokers
+          this.pres?.stop();
+          this.pres = null;
+          this.startBrokers();
+        }
+      );
+      this.live = this.pres.status === "open";
+      this.hb = window.setInterval(() => {
+        this.live = this.pres?.status === "open";
+        this.notify();
+      }, 2500);
+      return;
+    } catch {
+      this.pres = null;
+    }
+    this.startBrokers();
+  }
+
+  private startBrokers() {
     const topic = this.topic;
     for (const url of BROKERS.slice(0, 3)) {
       let client: MqttClient;
@@ -341,12 +376,18 @@ export class NearbyLobby {
     this.offers.clear();
     this.clients.forEach((c) => { try { c.end(true); } catch { /* ignore */ } });
     this.clients.clear();
+    try { this.pres?.stop(); } catch { /* ignore */ }
+    this.pres = null;
     this.peers = [];
     this.live = false;
     this.notify();
   }
 
   private send(m: NearbyMsg) {
+    if (this.pres && this.pres.status === "open") {
+      this.pres.broadcast(m.t, m);
+      return;
+    }
     const raw = JSON.stringify(m);
     this.clients.forEach((c) => {
       try { if (c.connected) c.publish(this.topic, raw, { qos: 0 }); } catch { /* ignore */ }

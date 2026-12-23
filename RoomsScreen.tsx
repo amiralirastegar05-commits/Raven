@@ -348,9 +348,9 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                 ))}
               </div>
               <div className="text-[10px] leading-relaxed text-white/40">
-                {t("اتاق از رلهٔ کلادفلر استفاده می‌کند؛ اگر رله در دسترس نباشد، خودکار روی شبکهٔ عمومی MQTT وصل می‌شود. آدرس رله: ",
-                   "the room uses the Cloudflare relay and falls back to a public MQTT mesh. relay: ")}
-                <span dir="ltr">{relayBaseUrl() || "auto"}</span>
+                {t("اتاق روی سوکت زندهٔ ابری Supabase وصل می‌شود و اگر در دسترس نباشد، خودکار روی رلهٔ کلادفلر و سپس شبکهٔ MQTT می‌رود. لینک فعلی: ",
+                   "the room runs on the Supabase Realtime socket and falls back to the Cloudflare relay, then the MQTT mesh. link: ")}
+                <span dir="ltr">{sess.current?.transport ?? (relayBaseUrl() ? "relay" : "auto")}</span>
               </div>
             </>
           )}

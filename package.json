@@ -12,14 +12,15 @@
     "@fontsource/barlow": "5.3.1",
     "@fontsource/barlow-condensed": "5.3.1",
     "@resvg/resvg-js": "^2.6.2",
+    "@supabase/supabase-js": "^2.121.0",
     "@types/three": "^0.187.0",
     "clsx": "2.1.1",
     "lucide-react": "1.94.0",
+    "mqtt": "^5.18.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0",
-    "three": "^0.187.0",
-    "mqtt": "^5.18.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.1.17",

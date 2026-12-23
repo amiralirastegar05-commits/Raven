@@ -1,12 +1,11 @@
 import {BestPlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
-import {RadarDetail} from "./StormHUD";
 import {posters} from "./StormArt";
 import {art} from "./Skyline";
 import type {Engine} from "./engine";
 import {useEffect,useState, useRef} from "react";
-import {ChevronsDown, Crosshair, RotateCcw, House, Shield, Timer, Trophy, UsersRound, Flame, CircleDot, HeartPulse} from "lucide-react";
+import {ChevronsDown, Crosshair, RotateCcw, House, Shield, Timer, Trophy, UsersRound, Flame, CircleDot, HeartPulse, MapPinned, Navigation, X} from "lucide-react";
 import {useLang,useT,locMap} from "./i18n";
 import {getMode} from "./modes";
 import {getWeapon} from "./weapons";
@@ -31,6 +30,71 @@ export function Insertion({mapId}:{mapId:string}){
   </section>
  </div>
 }
+/* ------------------------------------------------------------------ */
+/* tactical map + waypoint                                             */
+/* ------------------------------------------------------------------ */
+type Box = { x0: number; x1: number; z0: number; z1: number };
+const toPct = (v: number, a: number, b: number) => (b === a ? 50 : ((v - a) / (b - a)) * 100);
+
+/** the mini map in the corner: tap it for the full map and drop a marker */
+function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
+  const [big, setBig] = useState(false);
+  const fa = useLang() === "fa";
+  const box: Box = h.meta.bounds || { x0: -414, x1: 414, z0: -414, z1: 414 };
+  const me = h.meta.me || { x: h.meta.radar?.x ?? 0, z: h.meta.radar?.z ?? 0, heading: h.meta.radar?.heading ?? 0 };
+  const wp = h.meta.wp;
+  const radar = h.meta.radar;
+  const src = mapPreviewURL(getMap("island"));
+  const pin = (x: number, z: number) => ({
+    left: toPct(x, box.x0, box.x1) + "%",
+    top: toPct(z, box.z0, box.z1) + "%",
+  });
+
+  const mark = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!engine) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const fz = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    engine.setWaypoint(box.x0 + fx * (box.x1 - box.x0), box.z0 + fz * (box.z1 - box.z0));
+    sfx.click();
+  };
+
+  return (
+    <>
+      <button type="button" className={"nf-map" + (radar && !h.meta.safe ? " danger" : "")}
+        onClick={() => { sfx.click(); setBig(true); }} title={fa ? "نقشه و علامت‌گذاری" : "map & marker"}>
+        <span className="nf-map-art" style={{ backgroundImage: "url(" + src + ")" }}>
+          {radar && <i className="nf-map-zone" style={{ width: (radar.circle / Math.abs(box.x1)) * 50 + "%" }} />}
+          <i className="nf-map-me" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
+          {wp && <i className="nf-map-pin" style={pin(wp.x, wp.z)} />}
+        </span>
+        <b><MapPinned size={11} />{wp ? wp.dist + " m" : fa ? "نقشه" : "map"}</b>
+      </button>
+
+      {big && (
+        <div className="nf-bigmap" dir="ltr">
+          <header>
+            <b>{fa ? "نقشه تاکتیکی" : "TACTICAL MAP"}</b>
+            <span>{fa ? "روی نقشه بزن تا علامت بگذاری" : "tap the map to drop a marker"}</span>
+            <button type="button" onClick={() => { sfx.back(); setBig(false); }}><X size={16} /></button>
+          </header>
+          <div className="nf-bigmap-art" onPointerDown={mark}
+            style={{ backgroundImage: "url(" + src + ")", aspectRatio: Math.abs(box.x1 - box.x0) + " / " + Math.abs(box.z1 - box.z0) }}>
+            {radar && <i className="nf-map-zone" style={{ width: (radar.circle / Math.abs(box.x1)) * 50 + "%" }} />}
+            <i className="nf-map-me big" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
+            {wp && <i className="nf-map-pin big" style={pin(wp.x, wp.z)}><span>{wp.dist} m</span></i>}
+            <small className="n">N</small>
+          </div>
+          <footer>
+            <button type="button" onClick={() => { engine?.clearWaypoint(); sfx.back(); }}>{fa ? "پاک کردن علامت" : "clear marker"}</button>
+            <button type="button" onClick={() => { sfx.back(); setBig(false); }}>{fa ? "بستن" : "close"}</button>
+          </footer>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
  const fa=useLang()==="fa",r=h.meta.radar,air=h.meta.drop!=="ground";
  const t=useT();
@@ -40,14 +104,12 @@ export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
    <b data-low={h.timeLeft<11}><Timer/>{fmtTime(h.timeLeft)}</b>
    <span><Crosshair/>{h.kills}</span>
   </div>
-  {r&&<div className={"nf-radar"+(h.meta.safe?"":" danger")} dir="ltr">
-   <div><img src={mapPreviewURL(getMap("island"))} alt=""/><svg viewBox="-414 -414 828 828">
-    <path d="M-400 -88L400 88" stroke="#ffe08f" strokeWidth="6" strokeDasharray="15 10" opacity={air?1:0}/>
-    <circle r={Math.max(r.circle,2)} stroke="#9dfcff" strokeWidth={6} fill="#69e9ff1a"/>
-    <RadarDetail e={engine}/>
-    <path d="M0 -48L34 32 0 16 -34 32Z" fill="#ffb521" stroke="#182e4d" strokeWidth="6" transform={"translate("+r.x+","+r.z+") rotate("+(-r.heading*180/Math.PI)+")"}/>
-   </svg><small>N</small></div>
-   <b><CircleDot/>{h.meta.mine}m <span>{fmtTime(r.countdown)}</span></b>
+  <MapPanel h={h} engine={engine}/>
+  {r&&<div className={"nf-zone"+(h.meta.safe?"":" danger")} dir="ltr"><CircleDot/>{h.meta.mine}m <span>{fmtTime(r.countdown)}</span></div>}
+  {h.meta.wp&&<div className="nf-wp" dir="ltr">
+   <Navigation style={{transform:"rotate("+h.meta.wp.rel+"rad)"}}/>
+   <b>{h.meta.wp.dist} m</b>
+   <button type="button" onClick={()=>engine?.clearWaypoint()} title="clear"><X size={10}/></button>
   </div>}
   {air?<div className="nf-alt" dir="ltr"><ChevronsDown/><strong>{h.meta.alt} m</strong><small>{h.meta.drop==="plane"?t("br.plane"):h.meta.drop==="fall"?t("br.freefall"):t("br.chute")}</small>
     <i><u style={{width:Math.min(100,h.meta.alt/1.23)+"%"}}/></i>

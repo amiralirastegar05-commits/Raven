@@ -122,6 +122,12 @@ export interface ModeMeta {
   /** battle royale: plane → freefall → parachute → ground */
   drop: "plane" | "fall" | "chute" | "ground";
   radar?: {x:number;z:number;heading:number;circle:number;countdown:number};
+  /** where the tactical map may be tapped, in world units */
+  bounds?: {x0:number;x1:number;z0:number;z1:number};
+  /** my marker: world spot, distance in metres and the turn needed to face it */
+  wp?: {x:number;z:number;dist:number;rel:number};
+  /** my own position and heading, so the map can draw me without the radar */
+  me?: {x:number;z:number;heading:number};
   /** metres above the ground while dropping */
   alt: number;
 }
@@ -3428,6 +3434,9 @@ export class Engine {
       zone: isRoyale(this.mode) ? Math.max(1, this.zonePhase) : 0,
       drop: isRoyale(this.mode) ? this.drop : "ground",
       radar:this.crowd?{x:p.pos.x,z:p.pos.z,heading:p.yaw,circle:this.zoneR,countdown:Math.max(0,Math.ceil(this.zonePhase>=4?this.timeLeft-24:this.zoneHold))}:undefined,
+      bounds:{x0:this.world.bounds.x0,x1:this.world.bounds.x1,z0:this.world.bounds.z0,z1:this.world.bounds.z1},
+      me:{x:p.pos.x,z:p.pos.z,heading:p.yaw},
+      wp:this.waypoint?(()=>{const dx=this.waypoint!.x-p.pos.x,dz=this.waypoint!.z-p.pos.z;return {x:this.waypoint!.x,z:this.waypoint!.z,dist:Math.round(Math.hypot(dx,dz)),rel:Math.atan2(dx,-dz)+p.yaw};})():undefined,
       alt: Math.max(0, Math.round(p.pos.y - (Number.isNaN(this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)) ? 0 : this.world.standY(p.pos.x, p.pos.z, 0.4, p.pos.y)))),
     };
   }
@@ -3440,6 +3449,19 @@ export class Engine {
         id: f.id, name: f.name, kills: f.kills, deaths: f.deaths, skinId: f.skin.id, isPlayer: f.isPlayer, alive: f.alive, streak: f.streak, team: f.team,
       }))
       .sort((a,b)=>this.crowd?0:b.kills-a.kills||a.deaths-b.deaths||a.name.localeCompare(b.name));
+  }
+
+  /** the spot the player tapped on the tactical map (null = no marker) */
+  waypoint: { x: number; z: number } | null = null;
+
+  /** drop a marker on the map; the HUD then guides the player to it */
+  setWaypoint(x: number, z: number) {
+    const b = this.world.bounds;
+    this.waypoint = { x: clamp(x, b.x0, b.x1), z: clamp(z, b.z0, b.z1) };
+  }
+
+  clearWaypoint() {
+    this.waypoint = null;
   }
 
   private hudState(): HudState {
