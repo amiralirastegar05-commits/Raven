@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./icons";
 import { Btn, Coin, Gem, Panel, PanelHead, Pick, TabStrip } from "./common";
 import { SKINS } from "./skins";
@@ -11,8 +11,9 @@ import { useLang } from "./i18n";
 import { BUILD_TAG } from "./build";
 import RootConsole, { ROOT_PASSWORD } from "./RootConsole";
 import {
-  adminGrant, adminPlayers, authUser, chatWipe, claimPeriodPrize, fetchCloudStats, fetchPeriodBoard,
-  formatBoardValue, type AdminPlayerRow, type BoardPeriod, type BoardRow, type CloudStats,
+  adminDeposit, adminGrantLog, adminPlayers, authUser, chatWipe, claimPeriodPrize, fetchCloudStats,
+  fetchPeriodBoard, formatBoardValue,
+  type AdminGrantRow, type AdminPlayerRow, type BoardPeriod, type BoardRow, type CloudStats,
 } from "./cloud";
 import { probeServer } from "./net";
 
@@ -22,7 +23,7 @@ export const ADMIN_PASSWORD = "14051405";
 const row = "flex items-center justify-between rounded-[8px] border border-white/10 bg-white/5 px-2 py-[5px] text-[11px]";
 const box = "rounded-[9px] border border-white/10 bg-white/5 px-2 py-1";
 
-type Tab = "live" | "players" | "board" | "economy" | "unlocks" | "system";
+type Tab = "live" | "deposit" | "board" | "economy" | "unlocks" | "system";
 
 const PERIODS: { id: BoardPeriod; fa: string; en: string }[] = [
   { id: "day", fa: "روز", en: "day" },
@@ -44,6 +45,13 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [grantCoin, setGrantCoin] = useState("10000");
   const [grantGem, setGrantGem] = useState("500");
+  const [note, setNote] = useState("");
+  /* who the next deposit goes to: an email, a name or a friend code */
+  const [target, setTarget] = useState("");
+  const [picked, setPicked] = useState<AdminPlayerRow | null>(null);
+  const [ledger, setLedger] = useState<AdminGrantRow[]>([]);
+  const [depBusy, setDepBusy] = useState(false);
+  const [listed, setListed] = useState(false);
   const [board, setBoard] = useState<BoardRow[]>([]);
   const [mode, setMode] = useState<string>(BOARD_MODES[0]);
   const [period, setPeriod] = useState<BoardPeriod>("day");
@@ -56,11 +64,19 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
     setCloud(await fetchCloudStats());
     setBusy(false);
   };
-  const loadPlayers = async () => {
-    setBusy(true);
-    setPlayers(await adminPlayers(ADMIN_PASSWORD, 60));
-    setBusy(false);
+  /** directory + ledger in one go, so a fresh deposit shows up everywhere */
+  const refreshCredits = async () => {
+    setDepBusy(true);
+    const [rows, log] = await Promise.all([adminPlayers(ADMIN_PASSWORD, 60), adminGrantLog(ADMIN_PASSWORD, 20)]);
+    setPlayers(rows);
+    setLedger(log);
+    setListed(true);
+    setDepBusy(false);
   };
+  useEffect(() => {
+    if (tab === "deposit" && !listed) void refreshCredits();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, listed]);
   const loadBoard = async () => {
     setBusy(true);
     setBoard(await fetchPeriodBoard(mode, period, 25));
@@ -86,6 +102,62 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
     setMsg(fa ? "همهٔ اسکین‌ها، سلاح‌ها و حرکات باز شد" : "everything unlocked");
   };
 
+  /** credit the picked target; the server decides whether it is a real player */
+  const pay = async (to: string) => {
+    const coins = Number(grantCoin || 0);
+    const gems = Number(grantGem || 0);
+    if (!to.trim()) {
+      setMsg(fa ? "اول کاربر را انتخاب یا شناسه‌اش را بنویس" : "pick a player first");
+      sfx.error();
+      return;
+    }
+    if (!coins && !gems) {
+      setMsg(fa ? "مقدار سکه یا الماس را وارد کن" : "enter a coin or gem amount");
+      sfx.error();
+      return;
+    }
+    setDepBusy(true);
+    const r = await adminDeposit(ADMIN_PASSWORD, to.trim(), coins, gems, note.trim());
+    const log = await Promise.all([adminPlayers(ADMIN_PASSWORD, 60), adminGrantLog(ADMIN_PASSWORD, 20)]);
+    setPlayers(log[0]);
+    setLedger(log[1]);
+    setListed(true);
+    setDepBusy(false);
+    if (r.ok) {
+      sfx.buy();
+      const who = r.name || to;
+      setMsg(
+        fa
+          ? `برای ${who} واریز شد: ${coins ? coins.toLocaleString() + " سکه" : ""}${coins && gems ? " + " : ""}${gems ? gems.toLocaleString() + " الماس" : ""}`
+          : `deposited ${coins} coins / ${gems} gems to ${who}`,
+      );
+    } else {
+      sfx.error();
+      setMsg(
+        r.reason === "no_player"
+          ? fa ? "کاربری با این شناسه پیدا نشد" : "no player with that id"
+          : r.reason === "empty"
+            ? fa ? "مقدار صفر است" : "amount is zero"
+            : r.reason === "forbidden"
+              ? fa ? "کد ادمین پذیرفته نشد" : "admin code rejected"
+              : fa ? "واریز انجام نشد · اتصال را چک کن" : "deposit failed · check the link",
+      );
+    }
+  };
+
+  const ago = (iso: string) => {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return fa ? "همین حالا" : "now";
+    if (mins < 60) return fa ? `${mins} دقیقه پیش` : `${mins}m ago`;
+    if (mins < 1440) return fa ? `${Math.round(mins / 60)} ساعت پیش` : `${Math.round(mins / 60)}h ago`;
+    return fa ? `${Math.round(mins / 1440)} روز پیش` : `${Math.round(mins / 1440)}d ago`;
+  };
+  const COIN_STEPS = [10000, 100000, 1000000, 10000000];
+  const GEM_STEPS = [100, 1000, 10000];
+  const chip = (on: boolean) =>
+    "rounded-[7px] border px-1.5 py-[3px] text-[10px] font-black " +
+    (on ? "border-cyan-300/80 bg-cyan-300/15 text-cyan-100" : "border-white/15 text-white/55");
+
   const shown = players.filter((p) => {
     const q = query.trim().toLowerCase();
     return !q || p.name.toLowerCase().includes(q) || (p.email || "").toLowerCase().includes(q);
@@ -105,7 +177,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
             onChange={(v) => { sfx.click(); setTab(v); setMsg(""); }}
             options={[
               { v: "live", label: t("وضعیت", "live") },
-              { v: "players", label: t("بازیکن‌ها", "players") },
+              { v: "deposit", label: t("واریز", "deposit") },
               { v: "board", label: t("رتبه‌بندی", "board") },
               { v: "economy", label: t("اقتصاد", "economy") },
               { v: "unlocks", label: t("بازکردن‌ها", "unlocks") },
@@ -139,34 +211,105 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
               </>
             )}
 
-            {tab === "players" && (
+            {tab === "deposit" && (
               <>
+                {/* who gets paid: pick from the directory or type any id */}
                 <div className="flex items-center gap-1.5">
-                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("جست‌وجوی نام یا ایمیل", "name or email")} className="flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />
-                  <Btn variant="dark" silent onClick={() => void loadPlayers()} className="px-2 py-1 text-[11px]">{busy ? "…" : t("بازخوانی", "reload")}</Btn>
+                  <input value={target} onChange={(e) => { setTarget(e.target.value); setPicked(null); }}
+                    placeholder={t("ایمیل، نام یا کد دوستی", "email, name or friend code")}
+                    className="min-w-0 flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" dir="ltr" />
+                  <Btn variant="green" silent onClick={() => void pay(target)} className="shrink-0 px-2 py-1 text-[11px]">
+                    {depBusy ? "…" : t("واریز", "pay")}
+                  </Btn>
+                  <Btn variant="dark" silent onClick={() => void refreshCredits()} className="shrink-0 px-2 py-1 text-[11px]">
+                    {t("بازخوانی", "reload")}
+                  </Btn>
                 </div>
+
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className={box}><span className="text-[10px] text-white/50">{t("سکه", "coins")}</span>
-                    <input value={grantCoin} onChange={(e) => setGrantCoin(e.target.value.replace(/\D/g, ""))} dir="ltr" className="w-full bg-transparent text-[12px] font-black text-amber-200 outline-none" /></label>
+                    <input value={grantCoin} onChange={(e) => setGrantCoin(e.target.value.replace(/\D/g, ""))} dir="ltr" inputMode="numeric"
+                      className="w-full bg-transparent text-[13px] font-black text-amber-200 outline-none" /></label>
                   <label className={box}><span className="text-[10px] text-white/50">{t("الماس", "gems")}</span>
-                    <input value={grantGem} onChange={(e) => setGrantGem(e.target.value.replace(/\D/g, ""))} dir="ltr" className="w-full bg-transparent text-[12px] font-black text-fuchsia-200 outline-none" /></label>
+                    <input value={grantGem} onChange={(e) => setGrantGem(e.target.value.replace(/\D/g, ""))} dir="ltr" inputMode="numeric"
+                      className="w-full bg-transparent text-[13px] font-black text-fuchsia-200 outline-none" /></label>
                 </div>
-                {!signedIn && <div className="text-[11px] text-amber-200/80">{t("گرنت به حساب واردشدهٔ خودت می‌رسد؛ اول از صفحهٔ حساب وارد شو.", "grants go through the signed-in admin account; sign in first.")}</div>}
-                {shown.length === 0 && <div className="py-3 text-center text-[11px] text-white/40">{t("لیست را بازخوانی کن", "press reload")}</div>}
-                <div className="max-h-[42vh] space-y-1 overflow-y-auto">
-                  {shown.map((pl) => (
-                    <div key={pl.email || pl.name} className="flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/5 px-2 py-[4px] text-[11px]">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: pl.online ? "#34d399" : "#475569" }} />
-                      <span className="min-w-0 flex-1 truncate" dir="ltr">{pl.name} <span className="text-white/35">{pl.email}</span></span>
-                      <span className="shrink-0 text-white/55" dir="ltr">{pl.coins.toLocaleString()}·{pl.gems.toLocaleString()}◆</span>
-                      <button type="button" className="shrink-0 rounded-[6px] border border-emerald-400/40 px-1.5 text-[10px] text-emerald-200"
-                        onClick={async () => {
-                          const r = await adminGrant(ADMIN_PASSWORD, pl.email, Number(grantCoin || 0), Number(grantGem || 0));
-                          setMsg(r.ok ? t("گرنت شد", "granted") : r.reason || "error");
-                          await loadPlayers();
-                        }}>
-                        {t("گرنت", "grant")}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {COIN_STEPS.map((v) => (
+                      <button key={v} type="button" onClick={() => { setGrantCoin(String(v)); sfx.click(); }} className={chip(grantCoin === String(v))}>
+                        {(v / 1000).toLocaleString()}K
                       </button>
+                    ))}
+                    <button type="button" onClick={() => { setGrantCoin("0"); sfx.click(); }} className={chip(grantCoin === "0")}>{t("سکه ۰", "no coins")}</button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {GEM_STEPS.map((v) => (
+                      <button key={v} type="button" onClick={() => { setGrantGem(String(v)); sfx.click(); }} className={chip(grantGem === String(v))}>
+                        {v.toLocaleString()}◆
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => { setGrantGem("0"); sfx.click(); }} className={chip(grantGem === "0")}>{t("الماس ۰", "no gems")}</button>
+                  </div>
+                </div>
+                <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 60))}
+                  placeholder={t("یادداشت واریز (اختیاری)", "deposit note (optional)")}
+                  className="w-full rounded-[8px] border border-white/12 bg-black/40 px-2 py-1 text-[11px] text-white/70" />
+
+                {picked && (
+                  <div className="rounded-[9px] border border-emerald-400/40 bg-emerald-400/10 px-2 py-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <b className="truncate" dir="ltr">{picked.name} <span className="text-white/40">{picked.email || t("مهمان", "guest")}</span></b>
+                      <button type="button" onClick={() => { setPicked(null); setTarget(""); sfx.back(); }} className="shrink-0 text-white/50">✕</button>
+                    </div>
+                    <Btn variant="green" silent onClick={() => void pay(picked.email || picked.name)} className="mt-1 w-full py-1.5 text-[12px]">
+                      {depBusy
+                        ? "…"
+                        : t(`واریز ${grantCoin ? Number(grantCoin).toLocaleString() + " سکه" : ""}${grantCoin && grantGem ? " + " : ""}${grantGem ? Number(grantGem).toLocaleString() + " الماس" : ""} برای ${picked.name}`,
+                            `deposit to ${picked.name}`)}
+                    </Btn>
+                  </div>
+                )}
+
+                {!signedIn && <div className="text-[11px] text-amber-200/80">{t("واریز از طریق کد ادمین انجام می‌شود؛ حساب ابری لازم نیست.", "deposits go through the admin code; no cloud sign-in needed.")}</div>}
+
+                <div className="flex items-center gap-1.5">
+                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("جست‌وجوی نام یا ایمیل", "name or email")}
+                    className="min-w-0 flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />
+                  <span className="shrink-0 text-[10px] text-white/45">{t("بازیکن‌ها", "players")} · {shown.length}</span>
+                </div>
+                {shown.length === 0 && <div className="py-2 text-center text-[11px] text-white/40">{depBusy ? "…" : t("لیست خالی است؛ بازخوانی کن", "empty · press reload")}</div>}
+                <div className="max-h-[34vh] space-y-1 overflow-y-auto">
+                  {shown.map((pl) => {
+                    const id = pl.email || pl.name;
+                    const active = picked?.name === pl.name;
+                    return (
+                      <button key={id} type="button" onClick={() => { setTarget(id); setPicked(pl); sfx.click(); }}
+                        className="flex w-full items-center gap-1 rounded-[8px] border px-2 py-[4px] text-start text-[11px]"
+                        style={{ borderColor: active ? "rgba(52,211,153,.7)" : "rgba(255,255,255,.1)", background: active ? "rgba(52,211,153,.12)" : "rgba(255,255,255,.04)" }}>
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: pl.online ? "#34d399" : "#475569" }} />
+                        <span className="min-w-0 flex-1 truncate" dir="ltr">{pl.name} <span className="text-white/35">{pl.email || t("مهمان", "guest")}</span></span>
+                        <span className="shrink-0 text-white/55" dir="ltr">{pl.coins.toLocaleString()}·{pl.gems.toLocaleString()}◆</span>
+                        {pl.pending > 0 && (
+                          <span className="shrink-0 rounded-[5px] bg-amber-300/20 px-1 text-[9px] font-black text-amber-200" dir="ltr">
+                            +{pl.pending_coins.toLocaleString()}/{pl.pending_gems.toLocaleString()}◆
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="border-t border-white/10 pt-1 text-[11px] text-white/45">{t("آخرین واریزها", "recent deposits")}</div>
+                {ledger.length === 0 && <div className="py-2 text-center text-[11px] text-white/35">{t("واریزی ثبت نشده", "nothing deposited yet")}</div>}
+                <div className="space-y-1">
+                  {ledger.slice(0, 12).map((g, i) => (
+                    <div key={`${g.created_at}-${i}`} className="flex items-center gap-1 rounded-[8px] border border-white/10 bg-white/5 px-2 py-[3px] text-[10px]">
+                      <span className="min-w-0 flex-1 truncate" dir="ltr">{g.name}</span>
+                      <span className="shrink-0 text-amber-200" dir="ltr">{g.coins.toLocaleString()}</span>
+                      <span className="shrink-0 text-fuchsia-200" dir="ltr">{g.gems.toLocaleString()}◆</span>
+                      <span className="shrink-0" style={{ color: g.claimed ? "#34d399" : "#fbbf24" }}>{g.claimed ? t("دریافت شد", "taken") : t("در انتظار", "pending")}</span>
+                      <span className="shrink-0 text-white/35">{ago(g.created_at)}</span>
                     </div>
                   ))}
                 </div>

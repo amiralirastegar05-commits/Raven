@@ -455,19 +455,85 @@ export async function adminGrant(code: string, email: string, coins: number, gem
 
 export interface AdminPlayerRow {
   name: string;
-  email: string;
+  /** guests have no account yet — deposits fall back to the player name */
+  email: string | null;
   online: boolean;
   last_seen: string | null;
+  /** lifetime credits (claimed and pending) */
   coins: number;
   gems: number;
+  /** number of deposits the player has not picked up yet */
   pending: number;
+  pending_coins: number;
+  pending_gems: number;
+  deposited: number;
 }
 
 /** every player that has an account, newest activity first (admin code required) */
 export async function adminPlayers(code: string, limit = 40): Promise<AdminPlayerRow[]> {
   try {
     const rows = await rpc<AdminPlayerRow[]>("raven_admin_players", { p_code: code, p_limit: limit });
-    return (rows || []).map((r) => ({ ...r, coins: Number(r.coins), gems: Number(r.gems), pending: Number(r.pending) }));
+    return (rows || []).map((r) => ({
+      ...r,
+      coins: Number(r.coins) || 0,
+      gems: Number(r.gems) || 0,
+      pending: Number(r.pending) || 0,
+      pending_coins: Number(r.pending_coins) || 0,
+      pending_gems: Number(r.pending_gems) || 0,
+      deposited: Number(r.deposited) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export interface AdminDepositResult {
+  ok: boolean;
+  reason?: string;
+  name?: string;
+  email?: string | null;
+  coins?: number;
+  gems?: number;
+  pending_coins?: number;
+  pending_gems?: number;
+}
+
+/**
+ * credit coins/gems to one player. `target` may be an email, a player name or a
+ * friend code, so the panel can pay someone who never signed up for an account.
+ * The credits land in `raven_grants` and the client wallet picks them up on the
+ * next launch (or within a minute while the app is open).
+ */
+export async function adminDeposit(code: string, target: string, coins: number, gems: number, note = "admin"): Promise<AdminDepositResult> {
+  try {
+    return (await rpc<AdminDepositResult>("raven_admin_deposit", {
+      p_code: code,
+      p_target: target,
+      // the server clamps to 1,000,000,000 coins / 100,000,000 gems
+      p_coins: Math.min(Math.max(0, Math.round(coins)), 1000000000),
+      p_gems: Math.min(Math.max(0, Math.round(gems)), 100000000),
+      p_note: note.slice(0, 120),
+    })) || { ok: false, reason: "error" };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export interface AdminGrantRow {
+  name: string;
+  email: string | null;
+  coins: number;
+  gems: number;
+  note: string | null;
+  created_at: string;
+  claimed: boolean;
+}
+
+/** the deposit ledger, newest first (admin code required) */
+export async function adminGrantLog(code: string, limit = 20): Promise<AdminGrantRow[]> {
+  try {
+    const rows = await rpc<AdminGrantRow[]>("raven_admin_grant_log", { p_code: code, p_limit: limit });
+    return (rows || []).map((r) => ({ ...r, coins: Number(r.coins) || 0, gems: Number(r.gems) || 0 }));
   } catch {
     return [];
   }
