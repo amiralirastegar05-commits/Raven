@@ -210,7 +210,7 @@ function defaults(): SaveData {
     settings: {
       sensitivity: 1,
       volume: 0.8,
-      quality: LOW_END?"low":"medium",
+      quality: LOW_END?"low":"high",
       invertY: false,
       controlScale: 1,
       aimAssist: true,
@@ -243,6 +243,14 @@ function load(): SaveData {
     if(!WEAPONS.some(w=>w.id===p.weapon)||isMelee(p.weapon))p.weapon="atlas";
     if(!isMelee(p.secondary)||!p.weapons?.includes(p.secondary))p.secondary="knife";
     if(p.storm)delete p.storm.pet;
+    /* one-time visual upgrade for saves made before the quality pass */
+    if(p.storm&&typeof p.storm==="object"){
+      if(!p.storm.qBump){
+        p.storm.qBump=1;
+        const cur=p.settings?.quality;
+        if(cur==="medium"||cur==="low")p.settings={...(p.settings||{}),quality:LOW_END?"low":"high"};
+      }
+    }
     if(Array.isArray(p.unlocked))p.unlocked.push("arvand");
     if(Array.isArray(p.weapons))p.weapons=p.weapons.filter((id:string)=>WEAPONS.some(w=>w.id===id));
     const known=Object.fromEntries(Object.keys(d).filter(key=>Object.prototype.hasOwnProperty.call(p,key)).map(key=>[key,p[key]]));
