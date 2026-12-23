@@ -1627,7 +1627,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             <Launch label={fa?"شروع بازی":"Play"} action={()=>nav("play")}/>
           </div>
           <button data-nav="online" onClick={()=>nav("online")} className="rv-multi">
-            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین":"Online"} <small>{fa?"نمایشی":"Preview"}</small></strong><ChevronRight/>
+            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین و وای‌فای":"Online & nearby"}</strong><ChevronRight/>
           </button>
         </aside>
         <footer className="rv-dock">

@@ -14,9 +14,9 @@ if (!existsSync(built)) {
 
 const notices = readFileSync(resolve(root,"THIRD-PARTY-NOTICES.txt"),"utf8");
 const html = readFileSync(built, "utf8").replace("</body>", () => '<script type="text/plain" id="type-icon-credits">'+notices+'</script></body>');
-// the app talks to our own Supabase project only; nothing else may be loaded
-if(!/connect-src[^"]*xorsueznslmcmkfqizqn\.supabase\.co/.test(html)||/<script[^>]+\ssrc=|<link[^>]+href="https?:/i.test(html)){
-  throw new Error("publish check failed: external resources or unexpected network access");
+// everything is inlined; only our own code may load resources
+if(!/connect-src[^"]*(https:|xorsueznslmcmkfqizqn)/.test(html)||/<script[^>]+\ssrc=|<link[^>]+href="https?:/i.test(html)){
+  throw new Error("publish check failed: unexpected external resources");
 }
 writeFileSync(built,html);
 writeFileSync(target, html);

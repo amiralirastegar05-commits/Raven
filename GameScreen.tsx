@@ -1,3 +1,4 @@
+import { takePendingMatch } from "./RoomsScreen";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
 import {FieldHUD} from "./StormHUD";
@@ -630,7 +631,8 @@ export default function GameScreen({
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
   // "random" is resolved once per match so the arena never changes mid-game
-  const mapIdRef = useRef(isRoyale(save.mode)?"island":pickMapId(save.map));
+  const netMatch = useRef(takePendingMatch());
+  const mapIdRef = useRef(netMatch.current?.map ?? (isRoyale(save.mode)?"island":pickMapId(save.map)));
   const map = getMap(mapIdRef.current);
 
   useEffect(() => {
@@ -679,7 +681,7 @@ export default function GameScreen({
         engine = new Engine({
           container: hostRef.current,
           map: getMap(mapIdRef.current),
-          duration: isRoyale(s.mode)?240:s.duration,
+          duration: netMatch.current?.duration ?? (isRoyale(s.mode)?240:s.duration),
           skin: getSkin(s.skin),
           cos: s.cos,
           name: s.name,
@@ -691,8 +693,11 @@ export default function GameScreen({
           weaponLevel: s.weaponLevels?.[ownGun] ?? 1,
           attachments: attachmentsOf(s.attachments, ownGun),
           thirdPerson: s.thirdPerson === true,
-          mode: s.mode,
+          mode: (netMatch.current?.mode ?? s.mode) as typeof s.mode,
           team: 0,
+          net: netMatch.current
+            ? { self: netMatch.current.self, players: netMatch.current.players, send: netMatch.current.send, on: netMatch.current.on }
+            : undefined,
           cb,
         });
         engine.setOverlayEls(scopeRef.current, hipRef.current);

@@ -74,7 +74,7 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
    <div className="nf-kicker"><i/> RAVEN &nbsp; / &nbsp; AFTERSHOCK &nbsp; 04</div>
    {page==="board"&&<div className="nf-medal"><Shield/><Trophy/><b>{["I","II","III","IV","V","VI","VII"][d.i]}</b></div>}
    <div className="nf-caption" dir={fa?"rtl":"ltr"}>
-    {page==="online"&&<><small>LOCAL PREVIEW</small><strong>{label[tab]}</strong></>}
+    {page==="online"&&<><small>ROOMS</small><strong>{label[tab]}</strong></>}
     {page==="pass"&&<><small>SERAC &nbsp; / &nbsp; 100</small><strong>{t("یخچال","Serac")}</strong></>}
     {page==="account"&&<><Avatar size={48} skinId={s.skin}/><strong>{s.name}</strong></>}
     {page==="board"&&<><small>{n.rating} RP</small><strong>{d.name}</strong></>}
@@ -83,10 +83,10 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
   </div>
   <section className="nf-sheet scroll-y" dir={fa?"rtl":"ltr"}>
    {page==="online"&&<>
-    <h2><WifiOff/>{t("نسخهٔ نمایشی","Offline preview")}</h2>
+    <h2><WifiOff/>{t("اتاق و وای‌فای","Rooms & nearby")}</h2>
     <div className="nf-pills">{modes.map((m,i)=>{const Icon=[Shield,Crosshair,Plane][i];return <button key={m} onClick={()=>{sfx.click();select(i)}} aria-pressed={tab===i}><Icon/>{m}</button>})}</div>
     <div className="nf-slots">{[s.name,...Array(tab===0?3:1).fill(t("جای خالی","Vacant"))].map((name,i)=><div key={i}>{!i?<Avatar skinId={s.skin} size={38}/>:<Lock/>}<b>{name}</b><small>{!i?"01":("0"+(i+1))}</small></div>)}</div>
-    <p>{t("لابی نمایشی است. اتصال به سرور غیرفعال است.","Preview only. Server connection disabled.")}</p>
+    <p>{t("برای ساخت اتاق یا اتصال نزدیک، از صفحهٔ بازی گروهی استفاده کن.","Use the play-together screen to host a room or link nearby.")}</p>
     <button className="nf-go" onClick={()=>{updateSave({mode:(["tdm","duel","br"] as const)[tab],map:tab===2?"island":s.map==="island"?"milad":s.map});nav("play")}}>{t("تمرین آفلاین با ربات‌ها","Practice offline with bots")}<ChevronRight/></button>
    </>}
    {page==="pass"&&<>

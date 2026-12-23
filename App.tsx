@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LocalHub, MenuSound } from "./Nightfall";
 import CloudAccount from "./CloudAccount";
+import RoomsScreen from "./RoomsScreen";
 import { startCloudSync } from "./sync";
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
@@ -216,7 +217,8 @@ export default function App() {
 
               {screen === "missions" && <MissionsScreen back={toMenu} />}
               {screen === "wheel" && <WheelScreen back={toMenu} />}
-              {(screen === "account" || screen === "online") && <CloudAccount back={toMenu} start="account" />}
+              {screen === "account" && <CloudAccount back={toMenu} start="account" />}
+              {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} />}
               {screen === "board" && <CloudAccount back={toMenu} start="board" />}
               {(screen==="pass"||screen==="crate") && <LocalHub page={screen} back={toMenu} go={go}/>}
             </div>

@@ -183,6 +183,13 @@ export interface EngineConfig {
   thirdPerson?: boolean;
   /** hat / mask / backpack worn over the skin */
   cos?: Cosmetics;
+  /** online room or nearby Wi-Fi match: humans instead of bots */
+  net?: {
+    self: string;
+    players: { id: string; name: string; skin: string; team?: number }[];
+    send: (m: import("./net").GameMsg) => void;
+    on: (cb: (from: string, m: import("./net").GameMsg) => void) => () => void;
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -278,6 +285,8 @@ export class Fighter {
   /** 0..100 — soaks body shots before health, headshots ignore it */
   armor = 0;
   alive = false;
+  /** driven by another device over the room socket */
+  remote = false;
   kills = 0;
   deaths = 0;
   streak = 0;
@@ -432,6 +441,12 @@ export class Engine {
   attach: AttachmentSet = DEFAULT_ATTACH;
   /** behind-the-shoulder camera */
   thirdPerson = false;
+  /** online room: my id, the socket to the others and their fighters */
+  private netSelf = "";
+  private netSend: ((m: import("./net").GameMsg) => void) | null = null;
+  private netOff: (() => void) | null = null;
+  private netPeers = new Map<string, Fighter>();
+  private netT = 0;
   /** explosion / landing camera shake, decays every frame */
   private shake = 0;
   crowd:Crowd|null=null;
@@ -578,7 +593,7 @@ export class Engine {
     const skins = SKINS.filter((s) => s.id !== cfg.skin.id);
     const names = BOT_NAMES.filter((n) => n.toLowerCase() !== cfg.name.toLowerCase()).sort(() => Math.random() - 0.5);
     // a duel is exactly one rival; every other solo mode fills the lobby
-    const nBots = this.mode==="range"?0:this.mode==="tournament"?15:this.mode==="prop"?5:isRoyale(this.mode)?99:this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
+    const nBots = cfg.net ? 0 : this.mode==="range"?0:this.mode==="tournament"?15:this.mode==="prop"?5:isRoyale(this.mode)?99:this.mode === "duel" ? 1 : clamp(cfg.botCount, 3, 9);
     const shuffled = [...skins].sort(() => Math.random() - 0.5);
     if(isRoyale(this.mode))this.crowd=new Crowd(this.scene);
     for (let i = 0; i < nBots; i++) {
@@ -599,6 +614,25 @@ export class Engine {
       };
       this.fighters.push(f);
     }
+    /* ---- online / nearby humans ---- */
+    if (cfg.net) {
+      this.netSelf = cfg.net.self;
+      this.netSend = cfg.net.send;
+      for (const p of cfg.net.players) {
+        if (p.id === cfg.net.self) continue;
+        const pskin = getSkin(p.skin);
+        const f = new Fighter(`net:${p.id}`, p.name, pskin, false);
+        f.team = isTeamMode(this.mode) ? (p.team === 1 ? 1 : 0) : -1;
+        f.remote = true;
+        f.char = new Character(pskin, p.name, q !== "low");
+        f.char.root.visible = false;
+        this.scene.add(f.char.root);
+        this.fighters.push(f);
+        this.netPeers.set(p.id, f);
+      }
+      this.netOff = cfg.net.on((from, m) => this.applyNet(from, m));
+    }
+
     if (isTeamMode(this.mode)) for (const f of this.fighters) this.addTeamRing(f);
     const size=getSave().storm.size||1;
     if(this.crowd)this.fighters.forEach((f,i)=>f.squad=Math.floor(i/size));
@@ -1343,6 +1377,7 @@ export class Engine {
     this.updateArmorPads(dt);
     this.updateNades(dt);
     for (const f of this.fighters) if (!f.isPlayer) this.updateBot(f, dt);
+    this.netTick(dt);
     this.syncCharacters(dt);
     this.field.view(dt,this.reloadT/this.reloadTotal);this.after.view(dt,this.reloadT/this.reloadTotal);
 
@@ -2302,6 +2337,10 @@ export class Engine {
       sfx.hitMarker(head);
       this.cb.onHitMarker(head, victim.health <= 0);
     }
+    if (attacker.isPlayer && victim.remote && this.netSend) {
+      const id = victim.id.startsWith("net:") ? victim.id.slice(4) : "";
+      if (id) this.netSend({ t: "hit", f: this.netSelf, to: id, dmg: Math.round(dmg), head: head ? 1 : 0 });
+    }
     if (victim.health <= 0) this.kill(victim, attacker, head);
     else if (victim.ai && !victim.isPlayer&&attacker!==victim) {
       victim.ai.target = attacker;
@@ -3237,6 +3276,58 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* visuals sync                                                     */
   /* ---------------------------------------------------------------- */
+  /** high frequency state out, remote state in */
+  private netTick(dt: number) {
+    if (!this.netSend) return;
+    this.netT += dt;
+    if (this.netT < 1 / 12) return;
+    this.netT = 0;
+    const p = this.player;
+    this.netSend({
+      t: "st", f: this.netSelf,
+      x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2),
+      yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), hp: Math.round(p.health),
+      a: p.alive ? 1 : 0, vx: +p.vel.x.toFixed(1), vz: +p.vel.z.toFixed(1),
+      ar: Math.round(p.armor),
+    });
+  }
+
+  private applyNet(from: string, m: import("./net").GameMsg) {
+    const f = this.netPeers.get(from);
+    if (!f) return;
+    if (m.t === "st") {
+      // remote ghosts are extrapolated a little so they do not stutter
+      f.pos.set(m.x, m.y, m.z);
+      f.vel.set(m.vx || 0, 0, m.vz || 0);
+      f.yaw = m.yaw;
+      f.pitch = m.pitch;
+      f.health = Math.max(1, m.hp);
+      f.alive = m.a === 1;
+      if (m.ar !== undefined) f.armor = m.ar;
+      if (f.char) {
+        f.char.root.visible = f.alive;
+        f.char.root.position.copy(f.pos);
+        f.char.root.rotation.y = f.yaw;
+      }
+      return;
+    }
+    if (m.t === "sh") {
+      this.fx.tracer(m.ox, m.oy, m.oz, m.ex, m.ey, m.ez, "#ffd9a0", 0.05, 0.2);
+      sfx.shot(m.ox - this.camera.position.x, this.panOf(m.ox, m.oz), false);
+      f.char?.fire();
+      return;
+    }
+    if (m.t === "hit") {
+      if (m.to !== this.netSelf) return;
+      this.damage(this.player, f, m.dmg, m.head === 1, m.g === 1);
+      return;
+    }
+    if (m.t === "boom") {
+      this.fx.burst(m.x, m.y, m.z, ["#fde68a", "#fb923c", "#ef4444"], 24, 10, 0.3, 1, 0, 0.5, 0, 1);
+      sfx.boom();
+    }
+  }
+
   private syncCharacters(dt: number) {
     const cam = this.camera.position;
     this.crowd?.draw(this.fighters,cam,this.time,this.cfg.settings.quality==="low");
@@ -3509,6 +3600,7 @@ export class Engine {
     });
     this.crowd?.dispose();
     this.fighters.forEach((f) => f.char?.dispose());
+    this.netOff?.();
     this.fx.dispose();
     this.weather.dispose();
     this.sky.dispose();
