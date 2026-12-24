@@ -21,9 +21,9 @@ export function completeRound(won:boolean,kills:number,rank:number,royale:boolea
 export const levels=[0,75,160,270,400,550,720,920,1150,1420,1750,2150,...Array.from({length:88},(_,i)=>2520+370*i+5*i*i)];
 export function prize(i:number,fa:boolean){
  if(i===99)return fa?"اسکین یخچال":"Serac";
- if(i>=12)return i===49?(fa?"اسکین شفق قطبی":"Aurora"):i===34?(fa?"تفنگ دریک":"Drake"):i%5===4?(fa?"۳ صندوق":"3 crates"):i%3===0?(fa?"۱۵ الماس":"15 gems"):(500+i*20)+(fa?" سکه":" coins");
+ if(i>=12)return i===49?(fa?"اسکین شفق قطبی":"Aurora"):i===34?(fa?"تفنگ دریک":"Drake"):i%5===4?(fa?"۳ صندوق":"3 crates"):i%3===0?(fa?"۱۵ الماس":"15 gems"):(500+i*20)+(fa?" ری‌کوین":" RayCoins");
  const n=[200,1,350,4,2,1,500,8,2,850,12,1][i];
- const unit=i===5?(fa?"اسکین شعله‌بال":"Ember skin"):i===11?(fa?"تفنگ خورشید":"Solstice rifle"):[3,7,10].includes(i)?(fa?"الماس":"gems"):[1,4,8].includes(i)?(fa?"صندوق":"cases"):(fa?"سکه":"coins");
+ const unit=i===5?(fa?"اسکین شعله‌بال":"Ember skin"):i===11?(fa?"تفنگ خورشید":"Solstice rifle"):[3,7,10].includes(i)?(fa?"الماس":"gems"):[1,4,8].includes(i)?(fa?"صندوق":"cases"):(fa?"ری‌کوین":"RayCoins");
  return (i===5||i===11?"":n+" ")+unit;
 }
 export function claim(i:number){
@@ -52,5 +52,5 @@ export function openCase(fa:boolean){
  const gems=!item&&r<.35?6:0;
  updateSave({night:{...n,crates:n.crates-1,opened:n.opened+1},coins:s.coins+coins,gems:s.gems+gems,
   unlocked:got&&item==="dusk"?[...s.unlocked,item]:s.unlocked,weapons:got&&item==="rukh"?[...s.weapons,item]:s.weapons});
- return got?(item==="rukh"?"RUKH • 77":(fa?"اسکین شفق":"DUSK")):coins?coins+(fa?" سکه":" coins"):gems+(fa?" الماس":" gems");
+ return got?(item==="rukh"?"RUKH • 77":(fa?"اسکین شفق":"DUSK")):coins?coins+(fa?" ری‌کوین":" RayCoins"):gems+(fa?" الماس":" gems");
 }

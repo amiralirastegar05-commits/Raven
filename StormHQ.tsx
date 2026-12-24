@@ -98,7 +98,7 @@ export function StormHQ({close}:{close:()=>void}){
  <button disabled={done||v<goals[i]} onClick={()=>{updateSave({coins:s.coins+reward[i],storm:{...w,claims:[...(w.claims||[]),i]}});sfx.coin();}}>{done?<Check/>:"+"+reward[i]}</button></div>})}</div></>}
  {tab===2&&<>
  <div className="s-wheel"><div style={{transform:"rotate("+turn+"deg)"}}>{prizes.map((id,i)=><span key={id} style={{transform:"rotate("+45*i+"deg)"}}><WeaponArt id={id} className="w-full"/></span>)}</div><i/></div>
- <div className="s-file"><h2>{t("گردونهٔ سلاح","Weapon wheel")}</h2><p>{t("روزی یک چرخش رایگان. سلاح تکراری ۱۲۰۰ سکه می‌ارزد.","One free spin per day. Duplicates pay 1,200 coins.")}</p>
+ <div className="s-file"><h2>{t("گردونهٔ سلاح","Weapon wheel")}</h2><p>{t("روزی یک چرخش رایگان. سلاح تکراری ۱۲۰۰ ری‌کوین می‌ارزد.","One free spin per day. Duplicates pay 1,200 RayCoins.")}</p>
  <button className="s-gold" disabled={!ready||spinning} onClick={()=>{
  const n=Math.floor(Math.random()*prizes.length),id=prizes[n],dup=s.weapons.includes(id);
  spin(true);rotate(1800-45*n);updateSave({storm:{...st,spin:today},weapons:dup?s.weapons:[...s.weapons,id],coins:s.coins+(dup?1200:0)});

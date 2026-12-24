@@ -74,7 +74,7 @@ export const MODES: ModeDef[] = [
     id: "bounty", live: true, map: "city", name: "Bounty Hunt", fa: "شکار جایزه", icon: "star", color: "#facc15",
     desc: "One opponent is the marked target. Take them down for a big coin bounty.",
     faDesc: "یکی از حریف‌ها هدف مشخص‌شده است. او را بزن تا جایزه بزرگ بگیری.",
-    rule: "marked target · big coins", faRule: "هدف مشخص · سکه زیاد",
+    rule: "marked target · big RayCoins", faRule: "هدف مشخص · ری‌کوین زیاد",
   },
   {
     id: "bomb", live: true, map: "vault", name: "Bomb Defuse", fa: "بمب‌گذاری", icon: "bomb", color: "#f43f5e",
@@ -132,8 +132,8 @@ export const isObjective = (m?: string | null) =>
   isRoyale(m) || m === "zombie" || m === "point" || m === "bounty" || m === "bomb" || m === "rescue" || m === "speed" || m === "build" || m === "deliver" || m === "story";
 
 /** every mode where dying ends your run instead of respawning you */
-/** the only ladders that are published: duel, battle royale and free for all */
-export const BOARD_MODES = ["duel", "br", "ffa"] as const;
+/** the published leaderboard ladders: duel, battle royale, free for all, team deathmatch and zombie */
+export const BOARD_MODES = ["duel", "br", "ffa", "tdm", "zombie"] as const;
 
 export const isLastStand = (m?: string | null) => isRoyale(m) || ["extraction","tournament","juggernaut","cityz"].includes(m||"") || m === "survival" || m === "prop" || m === "zombie";
 

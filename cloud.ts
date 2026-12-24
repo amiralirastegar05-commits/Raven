@@ -110,8 +110,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000,
 }
 
 /** create or rename this device's player row */
-export async function joinCloud(name: string, avatar: string): Promise<void> {
-  await rpc("raven_join", { p_key: playerKey(), p_name: name.slice(0, 20), p_avatar: avatar.slice(0, 32) });
+export async function joinCloud(name: string, avatar: string, token?: string): Promise<void> {
+  await rpc("raven_join", { p_key: playerKey(), p_name: name.slice(0, 20), p_avatar: avatar.slice(0, 32) }, 7000, token);
   markJoined();
 }
 
@@ -168,11 +168,11 @@ export function formatBoardValue(mode: string, v: number): string {
   return `${Math.round(v).toLocaleString("en-US")}`;
 }
 
-async function joinCloudSafe(): Promise<void> {
+export async function joinCloudSafe(token?: string): Promise<void> {
   try {
     const { getSave } = await import("./storage");
     const save = getSave();
-    await joinCloud(save.name, save.skin);
+    await joinCloud(save.name || "Player", save.skin || "rookie", token);
   } catch {
     /* offline: the caller falls back to a local view */
   }
@@ -288,20 +288,33 @@ async function authCall(path: string, body: unknown): Promise<AuthUser> {
   return user;
 }
 
+function notifyAuthChanged() {
+  try {
+    window.dispatchEvent(new Event("raven-auth-changed"));
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function signUp(email: string, password: string): Promise<AuthUser> {
   const user = await authCall("signup", { email, password });
+  await joinCloudSafe(user.token);
   await linkAccount(user.token);
+  notifyAuthChanged();
   return user;
 }
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {
   const user = await authCall("token?grant_type=password", { email, password });
+  await joinCloudSafe(user.token);
   await linkAccount(user.token);
+  notifyAuthChanged();
   return user;
 }
 
 export function signOut() {
   setAuth(null);
+  notifyAuthChanged();
 }
 
 /** attaches this device's player row to the signed-in account */
@@ -568,6 +581,9 @@ export interface AdminPlayerRow {
   /** lifetime credits (claimed and pending) */
   coins: number;
   gems: number;
+  /** actual current wallet balance in raven_progress */
+  wallet_coins: number;
+  wallet_gems: number;
   /** number of deposits the player has not picked up yet */
   pending: number;
   pending_coins: number;
@@ -583,6 +599,8 @@ export async function adminPlayers(limit = 60): Promise<AdminPlayerRow[]> {
       ...r,
       coins: Number(r.coins) || 0,
       gems: Number(r.gems) || 0,
+      wallet_coins: Number(r.wallet_coins) || 0,
+      wallet_gems: Number(r.wallet_gems) || 0,
       pending: Number(r.pending) || 0,
       pending_coins: Number(r.pending_coins) || 0,
       pending_gems: Number(r.pending_gems) || 0,
@@ -598,6 +616,8 @@ export interface AdminDepositResult {
   reason?: string;
   name?: string;
   email?: string | null;
+  player_key?: string;
+  online?: boolean;
   coins?: number;
   gems?: number;
   pending_coins?: number;
@@ -605,7 +625,7 @@ export interface AdminDepositResult {
 }
 
 /**
- * credit coins/gems to one player (creator JWT required).
+ * credit RayCoins/gems to one player (creator JWT required).
  * `playerKeyArg` targets an exact row (avoiding guest name collisions); `target`
  * may also be an email, player name or friend code.
  */
@@ -618,8 +638,8 @@ export async function adminDeposit(target: string, coins: number, gems: number, 
       p_note: note.slice(0, 120),
       p_player_key: playerKeyArg || null,
     })) || { ok: false, reason: "error" };
-  } catch {
-    return { ok: false, reason: "error" };
+  } catch (e) {
+    return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 140) || "error" };
   }
 }
 
