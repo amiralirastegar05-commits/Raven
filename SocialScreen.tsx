@@ -3,12 +3,12 @@ import { Panel, PanelHead, TabStrip, Btn, Pick } from "./common";
 import { Icon } from "./icons";
 import { sfx } from "./audio";
 import { useLang } from "./i18n";
-import { useSave } from "./storage";
+import { addCoins, addGems, useSave } from "./storage";
 import { useGlobalChat } from "./globalChat";
 import { BOARD_MODES, MODES } from "./modes";
 import {
   addFriend, authUser, chatInbox, chatList, chatSend, claimPeriodPrize, cloudMe, fetchPeriodBoard,
-  formatBoardValue, friendList, removeFriend,
+  formatBoardValue, friendList, inviteFriend, removeFriend,
   type BoardPeriod, type BoardRow, type ChatMsg, type ChatPing, type FriendRow, type MeInfo,
 } from "./cloud";
 
@@ -24,8 +24,8 @@ const PERIODS: { id: BoardPeriod; fa: string; en: string }[] = [
 
 const MEDAL = ["#fbbf24", "#cbd5e1", "#d97706"];
 
-/** ranking, friends and chat — the social side of the old build, rebuilt */
-export default function SocialScreen({ back, start = "board" }: { back: () => void; start?: Tab }) {
+/** ranking, friends, persistent 24h lobby chat, and direct invites */
+export default function SocialScreen({ back, start = "board", onRoom }: { back: () => void; start?: Tab; onRoom?: (code: string) => void }) {
   const lang = useLang();
   const fa = lang === "fa";
   const t = (a: string, b: string) => (fa ? a : b);
@@ -38,6 +38,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   const [board, setBoard] = useState<BoardRow[]>([]);
   const [mode, setMode] = useState<string>(BOARD_MODES[0]);
   const [period, setPeriod] = useState<BoardPeriod>("day");
+  const [onlyOnline, setOnlyOnline] = useState(false);
 
   const [me, setMe] = useState<MeInfo | null>(null);
   const [friends, setFriends] = useState<FriendRow[]>([]);
@@ -49,16 +50,17 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
   const gc = useGlobalChat();
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => { if (!BOARD_MODES.includes(mode as (typeof BOARD_MODES)[number])) setMode(BOARD_MODES[0]); }, [mode]);
 
   const loadBoard = useCallback(async () => {
     setBusy(true);
-    const rows = await fetchPeriodBoard(mode, period, 25);
+    const rows = await fetchPeriodBoard(mode, period, 25, onlyOnline);
     setBoard(rows);
     setBusy(false);
-  }, [mode, period]);
+  }, [mode, period, onlyOnline]);
 
   const loadFriends = useCallback(async () => {
     if (!authUser()) { setUser(null); return; }
@@ -87,22 +89,60 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
     return () => { alive = false; window.clearInterval(id); };
   }, [with_]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [chat.length]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [chat.length, gc.msgs.length, chan]);
 
   const unread = useMemo(() => Object.entries(inbox).reduce((n, [, p]) => n + (p.unread || 0), 0), [inbox]);
-  /* opening the lobby channel clears its badge */
-  useEffect(() => { if (tab === "chat" && chan === "global") gc.clear(); }, [tab, chan, gc]);
+  /* mark global chat as actively watched while open so unread stays at 0 */
+  useEffect(() => {
+    const active = tab === "chat" && chan === "global";
+    gc.setWatching(active);
+    if (active) void gc.refresh();
+    return () => gc.setWatching(false);
+  }, [tab, chan]);
+
   const myName = me?.name || save.name;
 
   const send = async () => {
-    if (!with_ || !draft.trim()) return;
     const body = draft.trim();
-    setDraft("");
-    if (chan === "global") { gc.send(body); return; }
+    if (!body || sending) return;
+    setSending(true);
+    setMsg("");
+    if (chan === "global") {
+      const r = await gc.send(body);
+      setSending(false);
+      if (!r.ok) {
+        sfx.error();
+        setMsg(
+          r.reason === "rate_limit"
+            ? t("۳ ثانیه صبر کن و دوباره بفرست", "wait 3 seconds between messages")
+            : t("پیام ارسال نشد · اتصال را چک کن", "failed to send · check connection")
+        );
+        return;
+      }
+      setDraft("");
+      sfx.click();
+      return;
+    }
+    if (!with_) { setSending(false); return; }
     const r = await chatSend(with_, body);
+    setSending(false);
     if (!r.ok) { setMsg(r.reason || "error"); sfx.error(); return; }
+    setDraft("");
     sfx.click();
     setChat(await chatList(with_));
+  };
+
+  const quickInvite = async (friendName: string) => {
+    const roomCode = Math.random().toString(36).slice(2, 7).toUpperCase().replace(/[^A-Z0-9]/g, "X");
+    const r = await inviteFriend(roomCode, save.map || "island", "duel", friendName);
+    if (r.ok) {
+      sfx.buy();
+      setMsg(t(`دعوت برای ${friendName} فرستاده شد (${roomCode})`, `invite sent to ${friendName} (${roomCode})`));
+      onRoom?.(roomCode);
+    } else {
+      sfx.error();
+      setMsg(r.reason || t("دعوت ارسال نشد", "invite failed"));
+    }
   };
 
   return (
@@ -129,6 +169,15 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
               <div className="flex items-center gap-1.5">
                 <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
                   options={MODES.filter((m) => (BOARD_MODES as readonly string[]).includes(m.id)).map((m) => ({ v: m.id, label: fa ? m.fa : m.name }))} />
+                <button type="button" onClick={() => { sfx.click(); setOnlyOnline((v) => !v); }}
+                  className="rounded-[8px] border px-2 py-1 text-[10px] font-black"
+                  style={{
+                    borderColor: onlyOnline ? "rgba(34,211,238,.8)" : "rgba(255,255,255,.15)",
+                    background: onlyOnline ? "rgba(34,211,238,.18)" : "rgba(255,255,255,.05)",
+                    color: onlyOnline ? "#a5f3fc" : "rgba(255,255,255,.65)",
+                  }}>
+                  {onlyOnline ? t("فقط آنلاین", "online only") : t("همه", "all")}
+                </button>
                 <button type="button" onClick={() => void loadBoard()} className="rounded-[8px] border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-black text-white/70">
                   {busy ? "…" : t("بازخوانی", "refresh")}
                 </button>
@@ -167,8 +216,15 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
               <Btn variant="green" silent className="w-full py-1.5 text-[12px]"
                 onClick={async () => {
                   const r = await claimPeriodPrize(mode, period);
-                  setMsg(r.ok ? t(`جایزه گرفت شد: ${r.coins ?? 0} سکه و ${r.gems ?? 0} الماس`, `prize: ${r.coins ?? 0} coins, ${r.gems ?? 0} gems`) : r.reason || "error");
-                  if (r.ok) sfx.buy();
+                  if (r.ok) {
+                    if (r.coins) addCoins(r.coins);
+                    if (r.gems) addGems(r.gems);
+                    setMsg(t(`جایزه دریافت شد: ${r.coins ?? 0} سکه و ${r.gems ?? 0} الماس`, `prize claimed: ${r.coins ?? 0} coins, ${r.gems ?? 0} gems`));
+                    sfx.buy();
+                  } else {
+                    setMsg(r.reason === "already" ? t("جایزهٔ این دوره قبلاً دریافت شده", "already claimed this period") : (r.reason || "error"));
+                    sfx.error();
+                  }
                 }}>
                 {t("دریافت جایزهٔ دوره", "claim period prize")}
               </Btn>
@@ -206,6 +262,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: f.online ? "#34d399" : "#475569", boxShadow: f.online ? "0 0 6px #34d399" : "none" }} />
                     <span className="min-w-0 flex-1 truncate font-bold text-white/85">{f.name}</span>
                     {!!inbox[f.name]?.unread && <b className="rounded-full bg-cyan-500 px-1.5 text-[10px] font-black text-black">{inbox[f.name].unread}</b>}
+                    <button type="button" onClick={() => void quickInvite(f.name)} className="rounded-[6px] border border-amber-400/45 px-1.5 py-[2px] text-[10px] text-amber-200">{t("دعوت", "invite")}</button>
                     <button type="button" onClick={() => { sfx.click(); setChan(f.name); setTab("chat"); }} className="rounded-[6px] border border-cyan-400/40 px-1.5 py-[2px] text-[10px] text-cyan-200">{t("چت", "chat")}</button>
                     <button type="button" onClick={async () => { await removeFriend(f.name); sfx.back(); await loadFriends(); }} className="rounded-[6px] border border-red-400/40 px-1.5 py-[2px] text-[10px] text-red-200">{t("حذف", "del")}</button>
                   </div>
@@ -232,11 +289,9 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
               </div>
               <div className="rounded-[10px] border border-white/10 bg-black/40 p-1.5">
                 <div className="mb-1 flex items-center justify-between text-[10px] font-black text-cyan-200">
-                  <span>{chan === "global" ? t("همهٔ بازیکن‌های آنلاین", "everyone online") : chan}</span>
+                  <span>{chan === "global" ? t("گفتگوی عمومی (۲۴ ساعته)", "lobby chat (24h history)") : chan}</span>
                   <span className="text-white/35">
-                    {chan === "global"
-                      ? t("فقط برای کسانی که همین حالا باز کرده‌اند", "seen by whoever is online now")
-                      : t("پیام‌ها بعد از ۲۴ ساعت پاک می‌شوند", "messages expire after 24h")}
+                    {t("پیام‌ها بعد از ۲۴ ساعت پاک می‌شوند", "messages expire after 24h")}
                   </span>
                 </div>
                 <div className="scroll-y max-h-[38vh] min-h-[120px] space-y-1">
@@ -245,8 +300,20 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
                   )}
                   {chan === "global"
                     ? gc.msgs.map((m) => (
-                        <div key={m.id} className={`max-w-[85%] rounded-[8px] px-2 py-[3px] text-[11px] ${m.mine ? "ms-auto bg-cyan-500/25 text-cyan-50" : "bg-white/8 text-white/80"}`}>
-                          {!m.mine && <b className="me-1 text-[9px] font-black text-amber-200/80">{m.name}</b>}{m.body}
+                        <div key={m.id} className={`group flex items-start gap-1 ${m.mine ? "justify-end" : ""}`}>
+                          <div className={`max-w-[85%] rounded-[8px] px-2 py-[3px] text-[11px] ${m.mine ? "bg-cyan-500/25 text-cyan-50" : "bg-white/8 text-white/80"}`}>
+                            {!m.mine && <b className="me-1 text-[9px] font-black text-amber-200/80">{m.name}</b>}{m.body}
+                          </div>
+                          {!m.mine && (
+                            <span className="flex shrink-0 gap-0.5 opacity-60">
+                              {m.dbId && (
+                                <button type="button" title={t("گزارش", "report")} onClick={async () => { await gc.report(m.dbId!); setMsg(t("گزارش ثبت شد", "reported")); }}
+                                  className="rounded px-1 text-[9px] text-amber-200/80 hover:bg-white/10">⚑</button>
+                              )}
+                              <button type="button" title={t("بلاک", "block")} onClick={async () => { await gc.block(m.name); setMsg(t(`${m.name} بلاک شد`, `blocked ${m.name}`)); }}
+                                className="rounded px-1 text-[9px] text-red-300/80 hover:bg-white/10">⊘</button>
+                            </span>
+                          )}
                         </div>
                       ))
                     : chat.map((m, i) => (
@@ -261,7 +328,7 @@ export default function SocialScreen({ back, start = "board" }: { back: () => vo
                     <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
                       maxLength={220} placeholder={t("پیام…", "message…")}
                       className="flex-1 rounded-[7px] border border-white/15 bg-black/40 px-2 py-1 text-[11px]" />
-                    <button type="button" onClick={() => void send()} className="rounded-[7px] bg-cyan-500 px-2 py-1 text-[11px] font-black text-black">{t("بفرست", "send")}</button>
+                    <button type="button" disabled={sending} onClick={() => void send()} className="rounded-[7px] bg-cyan-500 px-2 py-1 text-[11px] font-black text-black disabled:opacity-50">{sending ? "…" : t("بفرست", "send")}</button>
                   </div>
                 )}
               </div>

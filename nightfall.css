@@ -103,6 +103,7 @@
     linear-gradient(to bottom,#fff0d00a,transparent 22%,transparent 78%,#0006);
   mix-blend-mode:multiply}
 .nf-game:has(.nf-hud)::after{opacity:.92}
+.nf-game.no-vignette::after{display:none}
 @media (prefers-reduced-transparency:reduce){.nf-game::after{display:none}}
 .nf-game{--u:min(1cqh,.65cqw);--side:max(1.8cqw,env(safe-area-inset-left),env(safe-area-inset-right));font:700 max(10px,2.42 * var(--u))/1.4 var(--font-body)}
 .nf-game .btn-3d.absolute{position:absolute;border:1px solid #e0f7ff80!important;background:linear-gradient(145deg,#081321cc,#0f253795)!important;box-shadow:inset 0 0 0 3px #070c1a38,0 2px .5em #0004!important;display:flex;align-items:center;justify-content:center}

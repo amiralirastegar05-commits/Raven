@@ -3,14 +3,14 @@
 /* ------------------------------------------------------------------ */
 /**
  * The save lives in localStorage so the game runs offline. When an account is
- * signed in the same blob is mirrored to Supabase and merged on launch and on
- * focus, so coins, gems, skins, weapons and levels travel between devices.
+ * signed in the same blob is mirrored to Supabase and merged on launch, focus,
+ * and genuine local edits.
  *
- * Merge is "best of both": money and level take the larger value, the
- * inventories are unioned, personal bests keep the better run. Nothing is ever
- * deleted locally, so an offline session can never lose progress.
+ * Wallet merging uses delta tracking against `walletBase` (this device's last
+ * synced snapshot) so spending coins/gems is NEVER undone by the cloud copy,
+ * while earnings made simultaneously on another device are preserved too.
  */
-import { getSave, subscribe, updateSave, type SaveData, type Stats } from "./storage";
+import { getSave, subscribeLocal, updateSave, type SaveData, type Stats } from "./storage";
 import { authUser, progressGet, progressPut } from "./cloud";
 
 /** device-only fields: never uploaded, never overwritten */
@@ -105,12 +105,25 @@ function mergeAttachments(local: SaveData["attachments"], remote: unknown): Save
   return out;
 }
 
-/** what actually goes up to the server */
+/** what actually goes up to the server (walletBase stays per-device) */
 function uploadable(s: SaveData): Record<string, unknown> {
   const out: Record<string, unknown> = { ...s };
   for (const k of PRIVATE) delete out[k];
   delete out.rootApplied;
+  delete out.walletBase;
   return out;
+}
+
+function mergeCurrency(localVal: number, remoteVal: unknown, baseVal: number | undefined): number {
+  const r = Math.max(0, Math.round(num(remoteVal, localVal)));
+  const l = Math.max(0, Math.round(localVal));
+  if (remoteVal === undefined) return l;
+  if (baseVal === undefined || !Number.isFinite(baseVal)) {
+    // First sync after upgrade: preserve whichever side holds more
+    return Math.max(l, r);
+  }
+  const b = Math.max(0, Math.round(baseVal));
+  return Math.max(0, b + (l - b) + (r - b));
 }
 
 function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
@@ -118,8 +131,11 @@ function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
   const weapons = union(local.weapons, remote.weapons);
   const dances = union(local.dances, remote.dances);
 
-  /* the senior console can force an exact wallet: a newer stamp beats "keep the bigger number" */
-  const forced = num(remote.rootStamp) > num(local.rootApplied) && (remote.coins !== undefined || remote.gems !== undefined || remote.xp !== undefined);
+  /* the senior console can force an exact wallet: a newer stamp wins and propagates to every device */
+  const rStamp = num(remote.rootStamp);
+  const lApplied = num(local.rootApplied);
+  const forced = rStamp > lApplied && (remote.coins !== undefined || remote.gems !== undefined || remote.xp !== undefined);
+  const nextRootStamp = Math.max(num(local.rootStamp), rStamp) || undefined;
 
   const pick = (mine: string, theirs: unknown, pool: string[]): string => {
     const t = typeof theirs === "string" ? theirs : "";
@@ -127,15 +143,20 @@ function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
     return t && pool.includes(t) ? t : mine;
   };
 
+  const coins = forced ? Math.max(0, Math.round(num(remote.coins, local.coins))) : mergeCurrency(local.coins, remote.coins, local.walletBase?.coins);
+  const gems = forced ? Math.max(0, Math.round(num(remote.gems, local.gems))) : mergeCurrency(local.gems, remote.gems, local.walletBase?.gems);
+
   const remoteDaily = (remote.daily && typeof remote.daily === "object" ? remote.daily : null) as { day?: string; progress?: Record<string, number>; claimed?: unknown } | null;
 
   return {
     ...local,
-    rootApplied: forced ? num(remote.rootStamp) : local.rootApplied,
+    rootApplied: forced ? rStamp : local.rootApplied,
+    rootStamp: nextRootStamp,
+    walletBase: { coins, gems },
     name: local.nameSet ? local.name : typeof remote.name === "string" && remote.name ? remote.name : local.name,
-    coins: forced ? Math.max(0, Math.round(num(remote.coins))) : Math.max(local.coins, num(remote.coins)),
-    gems: forced ? Math.max(0, Math.round(num(remote.gems))) : Math.max(local.gems, num(remote.gems)),
-    xp: forced ? Math.max(0, Math.round(num(remote.xp))) : Math.max(local.xp, num(remote.xp)),
+    coins,
+    gems,
+    xp: forced ? Math.max(0, Math.round(num(remote.xp, local.xp))) : Math.max(local.xp, num(remote.xp)),
     unlocked,
     weapons,
     dances,
@@ -179,12 +200,12 @@ export function onSync(cb: (s: SyncState) => void) {
   return () => listeners.delete(cb);
 }
 
-/** pull the cloud copy, merge it into the local save */
+/** pull the cloud copy, merge it into the local save (does not re-trigger sync loop) */
 export async function pullCloud(): Promise<boolean> {
   if (!authUser()) return false;
   const remote = await progressGet();
   if (!remote) return true;
-  updateSave(merge(getSave(), remote));
+  updateSave(merge(getSave(), remote), { fromSync: true });
   return true;
 }
 
@@ -192,9 +213,9 @@ export async function pullCloud(): Promise<boolean> {
 export async function pushCloud(): Promise<boolean> {
   if (!authUser()) return false;
   const remote = await progressGet();
-  const merged = remote ? merge(getSave(), remote) : getSave();
+  const merged = remote ? merge(getSave(), remote) : { ...getSave(), walletBase: { coins: getSave().coins, gems: getSave().gems } };
   const ok = await progressPut(uploadable(merged));
-  if (ok) updateSave(merged);
+  if (ok) updateSave(merged, { fromSync: true });
   return ok;
 }
 
@@ -208,7 +229,6 @@ export async function syncNow(): Promise<SyncState> {
   busy = true;
   set("busy");
   try {
-    await pullCloud();
     await pushCloud();
     set("ok");
     return "ok";
@@ -220,23 +240,23 @@ export async function syncNow(): Promise<SyncState> {
   }
 }
 
-/** merge and sync whenever the tab comes back, and every few minutes */
+/** merge and sync on focus, online recovery, every 2 min, and coalesced local edits */
 export function startCloudSync(): () => void {
-  let timer = window.setInterval(() => void syncNow(), 120_000);
+  const intervalId = window.setInterval(() => void syncNow(), 120_000);
+  let debounceId = 0;
   const wake = () => {
     if (document.visibilityState === "visible") void syncNow();
   };
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("online", wake);
-  const off = subscribe(() => {
-    // local changes get pushed on the next tick, coalesced
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => void syncNow(), 4000);
+  const off = subscribeLocal(() => {
+    window.clearTimeout(debounceId);
+    debounceId = window.setTimeout(() => void syncNow(), 4000);
   });
   void syncNow();
   return () => {
-    window.clearInterval(timer);
-    window.clearTimeout(timer);
+    window.clearInterval(intervalId);
+    window.clearTimeout(debounceId);
     document.removeEventListener("visibilitychange", wake);
     window.removeEventListener("online", wake);
     off();

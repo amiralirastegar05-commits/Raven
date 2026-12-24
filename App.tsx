@@ -12,7 +12,7 @@ import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
 import { addCoins, addGems, getSave } from "./storage";
-import { authUser, claimGrants } from "./cloud";
+import { claimGrants, inviteSeen, invitesIn, type RoomInvite } from "./cloud";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
 import { setStageGeometry, toStageDelta } from "./stage";
@@ -137,17 +137,14 @@ export default function App() {
   useEffect(() => startCloudSync(), []);
   /* the lobby channel lives for the whole session so unread counts work anywhere */
   useEffect(() => {
-    const s = getSave();
-    startGlobalChat(s.name, s.skin);
+    startGlobalChat();
   }, []);
-  /* coins/gems the developer deposits from the admin panel land here: the
-     claim runs on launch and then once a minute, so a player never has to hunt
-     for a "claim" button to receive them */
+  /* coins/gems the developer deposits from the admin panel land here: runs for
+     both signed-in accounts AND guests (matched by playerKey on the server) */
   const [gift, setGift] = useState<{ coins: number; gems: number } | null>(null);
   useEffect(() => {
     let alive = true;
     const pull = async () => {
-      if (!authUser()) return;
       const g = await claimGrants();
       if (!alive || (!g.coins && !g.gems)) return;
       if (g.coins) addCoins(g.coins);
@@ -158,6 +155,21 @@ export default function App() {
     };
     void pull();
     const timer = window.setInterval(() => void pull(), 60000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
+  /* live room-invite toast banner (works for friends and online invites) */
+  const [roomInvite, setRoomInvite] = useState<RoomInvite | null>(null);
+  const [joinCode, setJoinCode] = useState<string>("");
+  useEffect(() => {
+    let alive = true;
+    const pollInv = async () => {
+      if (document.visibilityState !== "visible") return;
+      const list = await invitesIn();
+      if (!alive) return;
+      if (list.length) setRoomInvite(list[0]);
+    };
+    void pollInv();
+    const timer = window.setInterval(() => void pollInv(), 15_000);
     return () => { alive = false; window.clearInterval(timer); };
   }, []);
   const [warp, setWarp] = useState(false);
@@ -246,10 +258,10 @@ export default function App() {
               {screen === "missions" && <MissionsScreen back={toMenu} />}
               {screen === "wheel" && <WheelScreen back={toMenu} />}
               {screen === "account" && <CloudAccount back={toMenu} start="account" onSocial={() => go("social")} />}
-              {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} />}
-              {screen === "board" && <SocialScreen back={toMenu} start="board" />}
-              {screen === "social" && <SocialScreen back={toMenu} start="board" />}
-              {screen === "friends" && <SocialScreen back={toMenu} start="friends" />}
+              {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} initialCode={joinCode} onClearCode={() => setJoinCode("")} />}
+              {screen === "board" && <SocialScreen back={toMenu} start="board" onRoom={(c) => { setJoinCode(c); go("online"); }} />}
+              {screen === "social" && <SocialScreen back={toMenu} start="board" onRoom={(c) => { setJoinCode(c); go("online"); }} />}
+              {screen === "friends" && <SocialScreen back={toMenu} start="friends" onRoom={(c) => { setJoinCode(c); go("online"); }} />}
               {(screen==="pass"||screen==="crate") && <LocalHub page={screen} back={toMenu} go={go}/>}
             </div>
           </div>
@@ -270,6 +282,40 @@ export default function App() {
               {gift.coins > 0 && <span dir="ltr">+{gift.coins.toLocaleString()} ◈</span>}
               {gift.gems > 0 && <span dir="ltr" className="text-fuchsia-200">+{gift.gems.toLocaleString()} ◆</span>}
               <span className="text-white/55">{lang === "fa" ? "واریز شد" : "deposited"}</span>
+            </div>
+          </div>
+        )}
+        {roomInvite && screen !== "game" && (
+          <div className="absolute inset-x-0 top-[max(44px,env(safe-area-inset-top))] z-[61] flex justify-center px-3 anim-fade" dir={isRTL(lang) ? "rtl" : "ltr"}>
+            <div className="flex items-center gap-2 rounded-[14px] border border-cyan-300/55 bg-[#071426]/95 px-3 py-2 text-[12px] shadow-xl">
+              <b className="text-cyan-200">{roomInvite.from_name}</b>
+              <span className="text-white/65">{lang === "fa" ? `دعوت به ${roomInvite.mode}` : `invited you (${roomInvite.mode})`}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const inv = roomInvite;
+                  setRoomInvite(null);
+                  void inviteSeen(inv.id);
+                  setJoinCode(inv.code);
+                  sfx.buy();
+                  go("online");
+                }}
+                className="rounded-[8px] bg-emerald-400 px-2.5 py-1 text-[11px] font-black text-black"
+              >
+                {lang === "fa" ? "قبول" : "join"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const inv = roomInvite;
+                  setRoomInvite(null);
+                  void inviteSeen(inv.id);
+                  sfx.back();
+                }}
+                className="rounded-[8px] border border-white/20 px-2 py-1 text-[11px] font-black text-white/70"
+              >
+                {lang === "fa" ? "رد" : "dismiss"}
+              </button>
             </div>
           </div>
         )}

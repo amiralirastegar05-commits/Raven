@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {ArrowRight,Swords,Radio,Copy,Shield,Check,BadgeCheck,Gift} from "lucide-react";
-import {useSave,updateSave,unlockWeapon,levelInfo} from "./storage";
+import {useSave,updateSave,unlockWeapon,levelInfo,addCoins,addGems} from "./storage";
+import {copyText as copyReliable} from "./common";
 import {modify} from "./StormHQ";
 import {posters} from "./StormArt";
 import {getWeapon,WEAPONS,REACH,isMelee,MARKSMEN} from "./weapons";
@@ -11,7 +12,7 @@ import {sfx} from "./audio";
 import "./after.css";
 /** the creator channels; joining one pays once (see storm.channels) */
 export const CHANNELS:[string,string,string][]=[
- ["علی گراف","Ali Grapph","https://eitaa.com/Ali_Grapph"],
+ ["علی گراف","Ali Graph","https://eitaa.com/Ali_Grapph"],
  ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
 ];
 export function AfterHub({start,close}:{start:string;close:()=>void}){
@@ -25,13 +26,12 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  const members=[s.name,"Shadow","Nika","Ramin"];
  const claim=(url:string)=>{
   if(st.channels?.[url])return;
-  updateSave({coins:s.coins+400,gems:s.gems+2,storm:{...st,channels:{...(st.channels||{}),[url]:1}}});
+  addCoins(400);addGems(2);
+  updateSave({storm:{...st,channels:{...(st.channels||{}),[url]:1}}});
   sfx.coin();show(t("جایزه اضافه شد: ۴۰۰ سکه و ۲ جم","reward added: 400 coins + 2 gems"));
  };
  const copyText=async(url:string)=>{
-  let ok=false;
-  try{ok=document.execCommand("copy")}catch{}
-  if(!ok){try{await navigator.clipboard.writeText(url);ok=true}catch{}}
+  const ok=await copyReliable(url);
   show(ok?t("کپی شد","copied"):t("آدرس را لمس و کپی کن","select & copy"));
  };
  return <section className="s-hq as-hub" dir={fa?"rtl":"ltr"}>

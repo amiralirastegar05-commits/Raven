@@ -43,9 +43,9 @@ function checkImport(raw:string):SaveData{
  if(!data||data.format!=="RAVEN-3"&&data.format!=="RAVEN-4")throw Error();
  const s=data.progress;
  const isRecord=(o:unknown)=>o&&typeof o==="object"&&!Array.isArray(o);
- if(!s||keys.some(k=>typeof s[k]!=="string")||!/^\w{3,16}$/.test(s.name))throw Error();
+ if(!s||keys.some(k=>typeof s[k]!=="string")||typeof s.name!=="string"||!/^[\p{L}\p{N}_\- ]{1,24}$/u.test(s.name.trim()))throw Error();
  for(const k of ["coins","xp","botCount","duration","gems"])if(!Number.isFinite(s[k])||s[k]<0)throw Error();
- if(![60,120,240].includes(s.duration)||s.botCount>9||s.botCount<1||!["easy","normal","hard","nightmare"].includes(s.difficulty))throw Error();
+ if(![60,120,240].includes(s.duration)||s.botCount>24||s.botCount<1||!["easy","normal","hard","nightmare"].includes(s.difficulty))throw Error();
  for(const k of ["weapons","unlocked","achieved","dances"])if(!Array.isArray(s[k])||!s[k].every((v:unknown)=>typeof v==="string"))throw Error();
  for(const k of ["settings","stats","storm","custom","records","daily","weaponLevels","attachments","finishes"])if(!isRecord(s[k]))throw Error();
  if(!Array.isArray(s.daily.claimed)||!isRecord(s.daily.progress)||s.night&&!Array.isArray(s.night.tiers)||s.storm.claims&&!Array.isArray(s.storm.claims))throw Error();

@@ -173,8 +173,9 @@ class Sfx {
   /** a rifle shot: crack, body, sub thump and a long tail in the space around you */
   shot(dist = 0, pan = 0, own = false, heavy = 0) {
     if (!this.ctx) return;
-    const far = Math.max(0, Math.min(1, dist / 95));
-    const v = own ? 1 : Math.max(0.05, 1 - dist / 95) * 0.8;
+    const d = Math.max(0, Number.isFinite(dist) ? dist : 0);
+    const far = Math.min(1, d / 95);
+    const v = own ? 1 : Math.max(0.05, Math.min(1, 1 - far)) * 0.8;
     const p = pan;
     // 1. muzzle crack — a real report loses its top end with distance
     this.noise(0.028 + heavy * 0.01, "highpass", 8200 - far * 2600, 3100 - far * 1500, 0.5 * v * (1 - far * 0.5), 0, p, 0.1, 0.7);

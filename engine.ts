@@ -82,6 +82,8 @@ export interface HudState {
   thirdPerson: boolean;
   /** seconds left in the "watch the survivors" camera after a royale death */
   spectate?: number;
+  spectateName?: string;
+  spectateKills?: number;
 }
 
 export interface FeedEntry {
@@ -456,6 +458,8 @@ export class Engine {
   private netSend: ((m: import("./net").GameMsg) => void) | null = null;
   private netOff: (() => void) | null = null;
   private netPeers = new Map<string, Fighter>();
+  private remoteTarget = new Map<string, { x: number; y: number; z: number; yaw: number; pitch: number; vx: number; vz: number; at: number }>();
+  private remoteWeapon = new Map<string, string>();
   private netT = 0;
   /** explosion / landing camera shake, decays every frame */
   private shake = 0;
@@ -1254,6 +1258,7 @@ export class Engine {
     const vz = fz * 19 + p.vel.z * 0.6;
     const k = `pn${++this.nadeId}`;
     this.spawnNade(x, y, z, vx, vy, vz, true, k);
+    this.netSend?.({ t: "nade", f: this.netSelf, k, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
     sfx.click();
   }
 
@@ -1365,10 +1370,17 @@ export class Engine {
       this.fps = Math.round(this.fpsFrames / this.fpsAcc);
       this.fpsAcc = 0;
       this.fpsFrames = 0;
-      // adaptive resolution: a phone that cannot hold ~45 fps renders at 1x
-      // no matter what preset was picked, which is the single biggest win
-      if (this.fps < 45) this.slowRuns++;
-      else if (this.fps > 55 && this.slowRuns > 0) this.slowRuns--; else if (this.fps > 58) this.fastRuns++; else this.fastRuns = 0;
+      // adaptive resolution with hysteresis: prevents slowRuns sticking between 45–55 fps
+      if (this.fps < 44) {
+        this.slowRuns++;
+        this.fastRuns = 0;
+      } else if (this.fps > 56) {
+        this.fastRuns++;
+        this.slowRuns = 0;
+      } else {
+        this.slowRuns = Math.max(0, this.slowRuns - 1);
+        this.fastRuns = 0;
+      }
       if (!this.perfZoomedOut && this.slowRuns >= 3) {
         this.perfZoomedOut = true;
         this.fastRuns = 0;
@@ -1907,11 +1919,15 @@ export class Engine {
       cam.rotation.z += (Math.random() - 0.5) * k * 0.09;
     }
 
-    // --- spectator: a dead royale player rides the last survivors ---
+    // --- spectator: a dead royale player rides a stable target (killer-first, prev/next) ---
     if (this.spectateOn) {
       this.spectateT -= dt;
       const alive = this.fighters.filter((f) => f.alive && !f.isPlayer);
-      const target = alive.length ? alive[Math.floor(this.time * 0.11) % alive.length] : null;
+      let target = alive.find((f) => f.id === this.spectateId) || null;
+      if (!target && alive.length) {
+        target = alive[0];
+        this.spectateId = target.id;
+      }
       if (target) {
         const ang = this.time * 0.32;
         const dist = 6.4;
@@ -2509,6 +2525,10 @@ export class Engine {
     this.after.death(victim,killer,head);
     if(this.mode==="gungame"&&killer.kills>=LADDER.length)this.finish();
     if (victim.isPlayer) {
+      if (this.netSend && killer.remote) {
+        const kid = killer.id.startsWith("net:") ? killer.id.slice(4) : "";
+        if (kid) this.netSend({ t: "kill", f: this.netSelf, victim: this.netSelf, killer: kid, head: head ? 1 : 0 });
+      }
       this.killer = killer;
       addStats({ deaths: 1 });
       // battle royale / zombie: one life, so death ends the run. In royale the
@@ -3369,6 +3389,7 @@ export class Engine {
       yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), hp: Math.round(p.health),
       a: p.alive ? 1 : 0, vx: +p.vel.x.toFixed(1), vz: +p.vel.z.toFixed(1),
       ar: Math.round(p.armor),
+      w: this.weapon.id,
     });
   }
 
@@ -3376,30 +3397,46 @@ export class Engine {
     const f = this.netPeers.get(from);
     if (!f) return;
     if (m.t === "st") {
-      // remote ghosts are extrapolated a little so they do not stutter
-      f.pos.set(m.x, m.y, m.z);
+      // record target for smooth interpolation inside syncCharacters(dt)
+      const prev = this.remoteTarget.get(from);
+      const jump = prev ? Math.hypot(m.x - f.pos.x, m.z - f.pos.z) : 99;
+      this.remoteTarget.set(from, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, vx: m.vx || 0, vz: m.vz || 0, at: this.time });
+      if (jump > 6 || !f.alive) {
+        f.pos.set(m.x, m.y, m.z);
+        f.yaw = m.yaw;
+      }
       f.vel.set(m.vx || 0, 0, m.vz || 0);
-      f.yaw = m.yaw;
       f.pitch = m.pitch;
       f.health = Math.max(1, m.hp);
       f.alive = m.a === 1;
       if (m.ar !== undefined) f.armor = m.ar;
-      if (f.char) {
-        f.char.root.visible = f.alive;
-        f.char.root.position.copy(f.pos);
-        f.char.root.rotation.y = f.yaw;
+      if (m.w && this.remoteWeapon.get(from) !== m.w) {
+        this.remoteWeapon.set(from, m.w);
+        f.char?.equip(m.w);
       }
+      if (f.char) f.char.root.visible = f.alive;
       return;
     }
     if (m.t === "sh") {
       this.fx.tracer(m.ox, m.oy, m.oz, m.ex, m.ey, m.ez, "#ffd9a0", 0.05, 0.2);
-      sfx.shot(m.ox - this.camera.position.x, this.panOf(m.ox, m.oz), false);
+      const dist = Math.hypot(m.ox - this.camera.position.x, m.oy - this.camera.position.y, m.oz - this.camera.position.z);
+      sfx.shot(dist, this.panOf(m.ox, m.oz), false);
       f.char?.fire();
       return;
     }
     if (m.t === "hit") {
       if (m.to !== this.netSelf) return;
       this.damage(this.player, f, m.dmg, m.head === 1, m.g === 1);
+      return;
+    }
+    if (m.t === "kill") {
+      // authoritative death confirmation from the victim's own client
+      const killer = m.killer === this.netSelf ? this.player : this.netPeers.get(m.killer);
+      if (killer && f.alive) this.kill(f, killer, m.head === 1);
+      return;
+    }
+    if (m.t === "nade") {
+      this.spawnNade(m.x, m.y, m.z, m.vx, m.vy, m.vz, false, m.k);
       return;
     }
     if (m.t === "boom") {
@@ -3412,6 +3449,21 @@ export class Engine {
     const cam = this.camera.position;
     this.crowd?.draw(this.fighters,cam,this.time,this.cfg.settings.quality==="low"||this.dropQuality);
     for (const f of this.fighters) {
+      if (f.remote && f.alive) {
+        const peerId = f.id.startsWith("net:") ? f.id.slice(4) : "";
+        const rt = peerId ? this.remoteTarget.get(peerId) : undefined;
+        if (rt) {
+          const extrap = Math.min(0.18, Math.max(0, this.time - rt.at));
+          const tx = rt.x + rt.vx * extrap;
+          const tz = rt.z + rt.vz * extrap;
+          const alpha = Math.min(1, dt * 14);
+          f.pos.x += (tx - f.pos.x) * alpha;
+          f.pos.y += (rt.y - f.pos.y) * alpha;
+          f.pos.z += (tz - f.pos.z) * alpha;
+          const dyaw = wrap(rt.yaw - f.yaw);
+          f.yaw += dyaw * Math.min(1, dt * 16);
+        }
+      }
       const c = f.char;
       if (!c) continue;
       c.root.position.copy(f.pos);
@@ -3528,10 +3580,21 @@ export class Engine {
   /** after a royale death the camera rides the survivors for a while */
   private spectateOn = false;
   private spectateT = 0;
+  private spectateId = "";
 
   /** cut the spectator camera short and go to the results */
   skipSpectate() {
     if (this.spectateOn) this.endSpectate();
+  }
+
+  /** cycle spectator target forward or back among surviving fighters */
+  stepSpectate(dir: 1 | -1) {
+    if (!this.spectateOn) return;
+    const alive = this.fighters.filter((f) => f.alive && !f.isPlayer);
+    if (!alive.length) return;
+    const idx = alive.findIndex((f) => f.id === this.spectateId);
+    const next = idx < 0 ? 0 : (idx + dir + alive.length) % alive.length;
+    this.spectateId = alive[next].id;
   }
 
   /** drop a marker on the map; the HUD then guides the player to it */
@@ -3574,14 +3637,19 @@ export class Engine {
       reload: this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.001, this.reloadTotal) : 0,
       thirdPerson: this.thirdPerson,
       spectate: this.spectateOn ? Math.max(0, Math.ceil(this.spectateT)) : undefined,
+      spectateName: this.spectateOn ? this.fighters.find((f) => f.id === this.spectateId && f.alive)?.name : undefined,
+      spectateKills: this.spectateOn ? this.fighters.find((f) => f.id === this.spectateId && f.alive)?.kills : undefined,
     };
   }
 
-  /** watch the survivors instead of cutting straight to the results */
+  /** watch the survivors (starting on our killer if alive) instead of cutting straight to results */
   private beginSpectate() {
     if (this.spectateOn || this.phase === "ended") return;
     this.spectateOn = true;
     this.spectateT = 20;
+    const alive = this.fighters.filter((f) => f.alive && !f.isPlayer);
+    const first = (this.killer && this.killer.alive && !this.killer.isPlayer ? this.killer : alive[0]) ?? null;
+    this.spectateId = first?.id || "";
     this.vm.group.visible = false;
     this.cb.onPopup(getSave().lang === "fa" ? "تماشای بازمانده‌ها" : "WATCHING THE SURVIVORS", "info");
   }
@@ -3590,6 +3658,7 @@ export class Engine {
     if (!this.spectateOn) return;
     this.spectateOn = false;
     this.spectateT = 0;
+    this.spectateId = "";
     this.finish();
   }
 
@@ -3724,6 +3793,9 @@ export class Engine {
     this.crowd?.dispose();
     this.fighters.forEach((f) => f.char?.dispose());
     this.netOff?.();
+    this.remoteTarget.clear();
+    this.remoteWeapon.clear();
+    this.netPeers.clear();
     this.fx.dispose();
     this.weather.dispose();
     this.sky.dispose();

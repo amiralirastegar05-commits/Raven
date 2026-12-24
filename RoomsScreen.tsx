@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Btn, Panel, PanelHead, Pick, TabStrip } from "./common";
+import { Btn, Panel, PanelHead, Pick, TabStrip, copyText } from "./common";
 import { sfx } from "./audio";
+import { useLang } from "./i18n";
 import { getSave } from "./storage";
 import { MAPS } from "./maps";
+import { authUser, friendList, inviteFriend, type FriendRow } from "./cloud";
 import { NetSession, probeServer, relayBaseUrl, type GameMsg, type MatchConfig, type NetMsg, type NetPlayerInfo } from "./net";
 import { NearbyLobby, createHost, joinHost, nearbyTable, type LanSession, type NearbyPeer } from "./lan";
 
@@ -31,21 +33,33 @@ export const takePendingMatch = (): PendingMatch | null => {
 };
 
 type Tab = "online" | "wifi";
-const fa = () => (localStorage.getItem("lang") || "fa") !== "en";
-const t = (a: string, b: string) => (fa() ? a : b);
 
-export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay: () => void }) {
+export default function RoomsScreen({
+  back,
+  onPlay,
+  initialCode = "",
+  onClearCode,
+}: {
+  back: () => void;
+  onPlay: () => void;
+  initialCode?: string;
+  onClearCode?: () => void;
+}) {
+  const fa = useLang() === "fa";
+  const t = (a: string, b: string) => (fa ? a : b);
   const [tab, setTab] = useState<Tab>("online");
   const [msg, setMsg] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initialCode);
   const [players, setPlayers] = useState<NetPlayerInfo[]>([]);
   const [room, setRoom] = useState("");
   const [phase, setPhase] = useState("idle");
+  const [role, setRole] = useState<"idle" | "host" | "guest">("idle");
   const [ping, setPing] = useState(0);
   const [map, setMap] = useState(getSave().map || "island");
   const [mode, setMode] = useState<"ffa" | "tdm" | "duel">("ffa");
+  const [friends, setFriends] = useState<FriendRow[]>([]);
   const sess = useRef<NetSession | null>(null);
-  /** a match is running: leaving this screen must not cut the line */
+  /** a match is running: leaving this screen must not cut the match line */
   const started = useRef(false);
 
   /* ---------------- nearby (Wi-Fi / hotspot) ---------------- */
@@ -56,6 +70,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   const [asking, setAsking] = useState<NearbyPeer | null>(null);
   const replyAsk = useRef<((ok: boolean) => void) | null>(null);
   const [peerName, setPeerName] = useState("");
+  const [peerSkin, setPeerSkin] = useState("rookie");
   const [lanState, setLanState] = useState("idle");
   const lan = useRef<LanSession | null>(null);
   const [manual, setManual] = useState(false);
@@ -69,11 +84,17 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
 
   const say = (s: string) => setMsg(s);
 
+  useEffect(() => {
+    if (authUser()) void friendList().then(setFriends).catch(() => {});
+  }, []);
+
   useEffect(() => () => {
+    // always shut down the discovery lobby so sockets never leak across matches
+    lobby.current?.stop();
+    lobby.current = null;
     if (started.current) return;
     sess.current?.leave();
     lan.current?.close();
-    lobby.current?.stop();
   }, []);
 
   /* ---------------- online room (relay / mesh) ---------------- */
@@ -81,17 +102,41 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     const s = sess.current;
     if (!s) return;
     setPhase(s.phase);
+    setRole(s.phase === "idle" ? "idle" : s.role);
     setPlayers(s.players);
     setRoom(s.code);
     setPing(s.ping);
     if (s.error) setMsg(s.error);
   }, []);
 
+  const joinWithCode = useCallback((raw: string) => {
+    const clean = raw.trim().toUpperCase();
+    if (clean.length < 4) { setMsg(t("کد اتاق را بزن", "type the room code")); sfx.error(); return; }
+    sfx.click();
+    sess.current?.leave();
+    const s = new NetSession();
+    sess.current = s;
+    setRole("guest");
+    s.subscribe(syncRoom);
+    s.onStart = (cfg: MatchConfig) => begin(cfg.players, cfg.map, cfg.duration, cfg.mode);
+    s.join(clean, getSave().name, getSave().skin);
+    setMsg(t("در حال اتصال…", "connecting…"));
+  }, [syncRoom]);
+
+  // auto-join when arriving from an accepted room-invite banner
+  useEffect(() => {
+    if (!initialCode) return;
+    setCode(initialCode);
+    onClearCode?.();
+    joinWithCode(initialCode);
+  }, [initialCode]);
+
   const host = async () => {
     sfx.click();
     sess.current?.leave();
     const s = new NetSession();
     sess.current = s;
+    setRole("host");
     s.subscribe(syncRoom);
     s.onStart = (cfg: MatchConfig) => begin(cfg.players, cfg.map, cfg.duration, cfg.mode);
     s.host(getSave().name, getSave().skin);
@@ -99,15 +144,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   const join = async () => {
-    if (code.trim().length < 4) { setMsg(t("کد اتاق را بزن", "type the room code")); sfx.error(); return; }
-    sfx.click();
-    sess.current?.leave();
-    const s = new NetSession();
-    sess.current = s;
-    s.subscribe(syncRoom);
-    s.onStart = (cfg: MatchConfig) => begin(cfg.players, cfg.map, cfg.duration, cfg.mode);
-    s.join(code.trim(), getSave().name, getSave().skin);
-    setMsg(t("در حال اتصال…", "connecting…"));
+    joinWithCode(code);
   };
 
   /** the waiting side watches the roster and fires the duel itself */
@@ -131,7 +168,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     const s = sess.current;
     if (!s) return;
     started.current = true;
-    // the room roster can arrive half-filled: scrub it, and make sure I am in it
+    lobby.current?.stop();
+    lobby.current = null;
     const raw = plist.length ? plist : s.players;
     const roster: NetPlayerInfo[] = raw
       .filter((p) => p && typeof p.id === "string" && p.id)
@@ -147,7 +185,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
       players: roster,
       send: (m2) => s.sendGame(m2),
       on: (cb) => {
-        s.onGame = (from, m3) => { void from; cb(from, m3); };
+        s.onGame = (from, m3) => { cb(from, m3); };
         return () => { s.onGame = null; };
       },
       leave: () => s.leave(),
@@ -157,7 +195,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
 
   const start = () => {
     const s = sess.current;
-    if (!s) return;
+    if (!s || s.role !== "host") return;
     sfx.buy();
     s.startMatch(map, 180, mode);
     begin(s.players, map, 180, mode);
@@ -176,10 +214,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
       replyAsk.current = reply;
       sfx.tick();
     };
-    l.onLink = (session, peer) => link(session, peer.name);
-    // the accepter opens the room: as soon as the other phone is in the roster
-    // the duel starts on both sides with no extra taps
-    l.onRoom = (net, peer, role) => adopt(net, peer.name, role === "host");
+    l.onLink = (session, peer) => link(session, peer.name, peer.skin);
+    l.onRoom = (net, peer, r) => adopt(net, peer.name, r === "host");
     l.onError = (reason) => setMsg(t("اتصال نزدیک برقرار نشد: ", "nearby link failed: ") + reason);
     void l.start(getSave().name, getSave().skin).then(() => {
       if (!stopped) {
@@ -200,6 +236,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   const adopt = (net: NetSession, name: string, hostSide: boolean) => {
     sess.current?.leave();
     sess.current = net;
+    setRole(hostSide ? "host" : "guest");
     net.subscribe(syncRoom);
     net.onStart = (cfg: MatchConfig) => begin(cfg.players, cfg.map, cfg.duration, cfg.mode);
     autoStart.current = hostSide;
@@ -212,22 +249,28 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   /** both phones end up here with an open channel: no server, direct link */
-  const link = (session: LanSession, name: string) => {
+  const link = (session: LanSession, name: string, skin = "rookie") => {
     lan.current = session;
     setPeerName(name);
+    setPeerSkin(skin || "rookie");
     setAsking(null);
     replyAsk.current = null;
-    setMsg(t("به ", "linked to ") + name + t(" وصل شدی", ""));
-    setLanState("waiting");
+    setMsg(t("در انتظار اتصال مستقیم…", "opening direct link…"));
+    setLanState(session.state());
     session.onState((st) => {
       setLanState(st);
       if (st === "connected") {
         setMsg(t("اتصال برقرار شد — مسابقه را شروع کن", "linked — start the match"));
         sfx.buy();
+      } else if (st === "closed") {
+        setMsg(t("اتصال بسته شد", "connection closed"));
       }
     });
     session.onMessage((m: NetMsg) => {
-      if (m.t === "start") nearbyStart(m.map, m.duration, m.mode || "duel");
+      if (m.t === "start") {
+        const opp = Array.isArray(m.players) ? m.players.find((p) => p.id !== session.role) : undefined;
+        nearbyStart(m.map, m.duration, m.mode || "duel", opp?.name, opp?.skin);
+      }
     });
   };
 
@@ -239,7 +282,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     try {
       const r = await l.invite(peer);
       if (r.net) adopt(r.net, r.peer.name, false);
-      else if (r.session) link(r.session, r.peer.name);
+      else if (r.session) link(r.session, r.peer.name, r.peer.skin);
     } catch (e) {
       const why = String((e as Error).message || "");
       setMsg(why === "declined" ? t("دعوت رد شد", "invite declined") : t("پاسخی نیامد؛ دوباره امتحان کن", "no answer — try again"));
@@ -256,12 +299,18 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   /** build the match on top of the direct channel */
-  const nearbyStart = (m: string, dur: number, md: string) => {
+  const nearbyStart = (m: string, dur: number, md: string, oppName?: string, oppSkin?: string) => {
     const session = lan.current;
     if (!session) return;
     const me: NetPlayerInfo = { id: session.role, name: getSave().name, skin: getSave().skin };
-    const other: NetPlayerInfo = { id: session.role === "host" ? "guest" : "host", name: peerName || "peer", skin: "rookie" };
+    const other: NetPlayerInfo = {
+      id: session.role === "host" ? "guest" : "host",
+      name: oppName || peerName || "peer",
+      skin: oppSkin || peerSkin || "rookie",
+    };
     started.current = true;
+    lobby.current?.stop();
+    lobby.current = null;
     setPendingMatch({
       map: m,
       duration: dur,
@@ -270,7 +319,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
       players: [me, other],
       send: (x) => session.send(x),
       on: (cb) => session.onMessage((y) => {
-        if (y.t === "st" || y.t === "sh" || y.t === "hit" || y.t === "boom") cb(other.id, y);
+        if (y.t === "st" || y.t === "sh" || y.t === "hit" || y.t === "kill" || y.t === "nade" || y.t === "boom") cb(other.id, y);
       }),
       leave: () => session.close(),
     });
@@ -278,23 +327,25 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   const startNearby = () => {
-    // linked through a cloud room: the normal room start does the job
     if (sess.current && sess.current.role === "host") { start(); return; }
     const session = lan.current;
     if (!session) { say(t("اول به یک بازیکن وصل شو", "link with a player first")); sfx.error(); return; }
+    if (session.role !== "host") { say(t("فقط میزبان می‌تواند شروع کند", "only the host can start")); sfx.error(); return; }
     if (session.state() !== "connected") { say(t("اتصال کامل نشده؛ یک لحظه صبر کن", "the link is still opening — one moment")); sfx.error(); return; }
     sfx.buy();
-    session.send({ t: "start", map, duration: 180, players: [], mode: "duel" });
-    nearbyStart(map, 180, "duel");
+    const me: NetPlayerInfo = { id: "host", name: getSave().name, skin: getSave().skin };
+    const other: NetPlayerInfo = { id: "guest", name: peerName || "peer", skin: peerSkin || "rookie" };
+    session.send({ t: "start", map, duration: 180, players: [me, other], mode: "duel" });
+    nearbyStart(map, 180, "duel", other.name, other.skin);
   };
 
   /* ---------------- manual codes (no internet at all) ---------------- */
   const startHost = async () => {
     sfx.click();
     try {
-      const h = await createHost();
+      const h = await createHost(true);
       hostRef.current = h;
-      lan.current = h.session;
+      link(h.session, t("مهمان نزدیک", "nearby guest"));
       setOffer(h.offerCode);
       setMsg(t("کد را به بازیکن نزدیک بده، سپس کد پاسخ را اینجا بچسبان", "give the invite code, then paste the answer code here"));
     } catch (e) {
@@ -308,7 +359,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     try {
       await hostRef.current.accept(paste.trim());
       setAnswer(paste.trim());
-      setMsg(t("وصل شد", "connected"));
+      setMsg(t("در حال برقراری اتصال…", "connecting…"));
       sfx.buy();
     } catch (e) {
       setMsg(String((e as Error).message || "bad code"));
@@ -320,8 +371,8 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
     if (!paste.trim()) { setMsg(t("کد دعوت میزبان را بچسبان", "paste the host invite code")); sfx.error(); return; }
     sfx.click();
     try {
-      const g = await joinHost(paste.trim());
-      lan.current = g.session;
+      const g = await joinHost(paste.trim(), true);
+      link(g.session, t("میزبان نزدیک", "nearby host"));
       setAnswer(g.answerCode);
       setMsg(t("این کد پاسخ را به میزبان بده", "send this answer code back to the host"));
     } catch (e) {
@@ -331,16 +382,24 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
   };
 
   const copy = async (v: string) => {
-    try { await navigator.clipboard.writeText(v); say(t("کپی شد", "copied")); }
-    catch { say(t("دستی انتخاب و کپی کن", "select and copy manually")); }
+    const ok = await copyText(v);
+    say(ok ? t("کپی شد", "copied") : t("دستی انتخاب و کپی کن", "select and copy manually"));
     sfx.click();
+  };
+
+  const refreshTable = async () => {
+    setScanning(true);
+    const k = await nearbyTable(true);
+    setTable(k);
+    setScanning(false);
+    say(t("شبکه تازه شد", "network refreshed"));
   };
 
   const card = "rounded-[10px] border border-white/10 bg-white/[0.04] p-2";
   const linked = !!lan.current;
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col p-2" dir={fa() ? "rtl" : "ltr"} style={{ background: "linear-gradient(180deg,#0a1224,#05070f)" }}>
+    <div className="absolute inset-0 z-40 flex flex-col p-2" dir={fa ? "rtl" : "ltr"} style={{ background: "linear-gradient(180deg,#0a1224,#05070f)" }}>
       <Panel className="flex min-h-0 flex-1 flex-col p-2">
         <PanelHead icon="globe" color="#22d3ee" title={t("بازی گروهی", "Play together")} right={
           <button type="button" onClick={() => { sfx.back(); back(); }} className="rounded-full border border-white/20 px-2 py-1 text-[11px] font-black text-white/70">
@@ -377,6 +436,21 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                   </div>
                 )}
               </div>
+              {room && role === "host" && friends.length > 0 && (
+                <div className={card}>
+                  <div className="mb-1 text-[10px] text-white/55">{t("دعوت مستقیم دوستان", "invite friends")}</div>
+                  <div className="flex flex-wrap gap-1">
+                    {friends.map((f) => (
+                      <button key={f.name} type="button" onClick={async () => {
+                        const r = await inviteFriend(room, map, mode, f.name);
+                        say(r.ok ? t(`دعوت برای ${f.name} رفت`, `invited ${f.name}`) : (r.reason || "error"));
+                      }} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold text-cyan-100">
+                        + {f.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className={card}>
                 <div className="mb-1 flex items-center gap-1.5">
                   <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
@@ -388,7 +462,9 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                   <Pick value={map} className="flex-1" onChange={(v) => setMap(v)}
                     options={MAPS.map((m) => ({ v: m.id, label: m.name }))} />
                 </div>
-                <Btn variant="orange" silent onClick={() => void start()} className="w-full py-1.5 text-[12px]">{t("شروع مسابقه", "start match")}</Btn>
+                <Btn variant="orange" silent disabled={role !== "host"} onClick={() => void start()} className="w-full py-1.5 text-[12px] disabled:opacity-45">
+                  {role === "guest" ? t("منتظر شروع توسط میزبان…", "waiting for host…") : t("شروع مسابقه", "start match")}
+                </Btn>
               </div>
               <div className="space-y-1">
                 {players.map((p) => (
@@ -408,7 +484,6 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
 
           {tab === "wifi" && (
             <>
-              {/* ---- the live list: names, not codes ---- */}
               <div className={card}>
                 <div className="mb-1 flex items-center justify-between">
                   <b className="font-black text-white/85">{t("بازیکن‌های این شبکه", "players on this network")}</b>
@@ -437,12 +512,13 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                   )}
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[10px] text-white/35">
-                  <span>{t("میز شبکه", "table")}: <bdi dir="ltr">{table || "…"}</bdi></span>
+                  <button type="button" onClick={() => void refreshTable()} className="underline">
+                    {t("میز شبکه", "table")}: <bdi dir="ltr">{table || "…"}</bdi> ↻
+                  </button>
                   <span>{t("وضعیت", "link")}: {lanState}</span>
                 </div>
               </div>
 
-              {/* ---- somebody tapped our name ---- */}
               {asking && (
                 <div className="rounded-[10px] border border-[#f59e0b]/50 bg-[#f59e0b]/10 p-2">
                   <div className="mb-1 text-[12px] font-black text-[#fde68a]">
@@ -455,18 +531,20 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                 </div>
               )}
 
-              {/* ---- linked ---- */}
               {linked && (
                 <div className="rounded-[10px] border border-[#22c55e]/50 bg-[#22c55e]/10 p-2">
                   <div className="mb-1 text-[12px] font-black text-[#bbf7d0]">
-                    {t("وصل شدی به ", "linked to ")}{peerName || t("بازیکن نزدیک", "nearby player")}
+                    {t("وصل شدی به ", "linked to ")}{peerName || t("بازیکن نزدیک", "nearby player")} ({lanState})
                   </div>
                   <div className="flex gap-1">
-                    <Btn variant="orange" silent onClick={startNearby} className="flex-1 py-1.5 text-[12px]">{t("شروع دوئل", "start duel")}</Btn>
+                    <Btn variant="orange" silent disabled={lan.current?.role !== "host" && sess.current?.role !== "host"} onClick={startNearby} className="flex-1 py-1.5 text-[12px] disabled:opacity-45">
+                      {lan.current?.role === "guest" ? t("منتظر میزبان…", "waiting for host…") : t("شروع دوئل", "start duel")}
+                    </Btn>
                     <Btn variant="dark" silent onClick={() => {
                       lan.current?.close();
                       lan.current = null;
                       setPeerName("");
+                      setLanState("idle");
                       setMsg(t("قطع شد", "unlinked"));
                     }} className="px-2 py-1.5 text-[12px]">{t("قطع", "drop")}</Btn>
                   </div>
@@ -478,7 +556,6 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                 </div>
               )}
 
-              {/* ---- the no-internet path, hidden unless asked for ---- */}
               <button type="button" onClick={() => { sfx.click(); setManual((v) => !v); }}
                 className="w-full rounded-[8px] border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-white/50">
                 {manual ? t("بستن کد دستی", "hide manual codes") : t("بدون اینترنت؟ اتصال با کد دستی", "no internet? use manual codes")}
@@ -490,7 +567,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                     <Btn variant="green" silent onClick={() => void startHost()} className="w-full py-1.5 text-[12px]">{t("ساخت کد دعوت", "make invite code")}</Btn>
                     {offer && (
                       <>
-                        <textarea dir="ltr" readOnly value={offer} className="mt-1 h-16 w-full rounded-[8px] border border-white/15 bg-black/50 p-1 text-[9px] text-white/70" />
+                        <textarea dir="ltr" readOnly value={offer} onClick={(e) => e.currentTarget.select()} className="mt-1 h-16 w-full rounded-[8px] border border-white/15 bg-black/50 p-1 text-[9px] text-white/70" />
                         <Btn variant="dark" silent onClick={() => void copy(offer)} className="mt-1 w-full py-1 text-[11px]">{t("کپی کد دعوت", "copy invite")}</Btn>
                         <textarea value={paste} onChange={(e) => setPaste(String(e.target.value))} dir="ltr" placeholder={t("کد پاسخ حریف", "opponent answer code")} className="mt-1 h-14 w-full rounded-[8px] border border-white/15 bg-black/40 p-1 text-[9px]" />
                         <Btn variant="orange" silent onClick={() => void acceptAnswer()} className="mt-1 w-full py-1.5 text-[12px]">{t("وصل کن", "connect")}</Btn>
@@ -503,7 +580,7 @@ export default function RoomsScreen({ back, onPlay }: { back: () => void; onPlay
                     <Btn variant="dark" silent onClick={() => void startGuest()} className="mt-1 w-full py-1.5 text-[12px]">{t("ساخت کد پاسخ", "make answer code")}</Btn>
                     {answer && (
                       <>
-                        <textarea dir="ltr" readOnly value={answer} className="mt-1 h-16 w-full rounded-[8px] border border-white/15 bg-black/50 p-1 text-[9px] text-white/70" />
+                        <textarea dir="ltr" readOnly value={answer} onClick={(e) => e.currentTarget.select()} className="mt-1 h-16 w-full rounded-[8px] border border-white/15 bg-black/50 p-1 text-[9px] text-white/70" />
                         <Btn variant="dark" silent onClick={() => void copy(answer)} className="mt-1 w-full py-1 text-[11px]">{t("کپی کد پاسخ", "copy answer")}</Btn>
                       </>
                     )}

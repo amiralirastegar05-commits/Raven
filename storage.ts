@@ -89,6 +89,8 @@ export interface Settings {
   showFps: boolean;
   /** punchy saturated colour grade */
   vivid: boolean;
+  /** soft corner vignette overlay during combat */
+  vignette?: boolean;
   /** scope lens tint preset id (see lens.ts) */
   lens: string;
   /** touch buttons: horizontal / vertical nudge in % of the screen */
@@ -175,6 +177,10 @@ export interface SaveData {
   cos: Cosmetics;
   /** stamp of the last forced wallet pushed by the senior console */
   rootApplied?: number;
+  /** forced wallet stamp published by the senior console (preserved across devices) */
+  rootStamp?: number;
+  /** last successfully synced wallet snapshot (enables delta merge on spend) */
+  walletBase?: { coins: number; gems: number };
 }
 
 const KEY = "blockstrike.save.v1";
@@ -217,6 +223,7 @@ function defaults(): SaveData {
       ambient: true,
       showFps: false,
       vivid: true,
+      vignette: true,
       lens: "clear",
       padX: 0,
       padY: 0,
@@ -268,6 +275,12 @@ function load(): SaveData {
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
       thirdPerson: p.thirdPerson === true,
+      rootApplied: typeof p.rootApplied === "number" && Number.isFinite(p.rootApplied) ? p.rootApplied : undefined,
+      rootStamp: typeof p.rootStamp === "number" && Number.isFinite(p.rootStamp) ? p.rootStamp : undefined,
+      walletBase:
+        p.walletBase && typeof p.walletBase === "object" && Number.isFinite(p.walletBase.coins) && Number.isFinite(p.walletBase.gems)
+          ? { coins: Math.max(0, Math.round(p.walletBase.coins)), gems: Math.max(0, Math.round(p.walletBase.gems)) }
+          : undefined,
       cos: sanitizeCosmetics(p.cos),
       unlocked: Array.isArray(p.unlocked) && p.unlocked.length ? Array.from(new Set(["rookie", "glacier", "novaops", ...p.unlocked])) : d.unlocked,
       // the cloud map was removed: migrate those saves to the default map
@@ -295,6 +308,7 @@ let state: SaveData = load();
 setCustomSkin(state.custom);
 if (!state.unlocked.includes(CUSTOM_ID)) state.unlocked = [...state.unlocked, CUSTOM_ID];
 const listeners = new Set<() => void>();
+const localListeners = new Set<() => void>();
 
 function persist() {
   try {
@@ -308,11 +322,20 @@ export function getSave(): SaveData {
   return state;
 }
 
-export function updateSave(patch: Partial<SaveData>) {
+export function updateSave(patch: Partial<SaveData>, opts?: { fromSync?: boolean }) {
   state = { ...state, ...patch };
   if (patch.custom) setCustomSkin(state.custom);
   persist();
   listeners.forEach((l) => l());
+  if (!opts?.fromSync) localListeners.forEach((l) => l());
+}
+
+/** listen only to genuine local edits (excludes merges written back by cloud sync) */
+export function subscribeLocal(cb: () => void) {
+  localListeners.add(cb);
+  return () => {
+    localListeners.delete(cb);
+  };
 }
 
 export function updateSettings(patch: Partial<Settings>) {
