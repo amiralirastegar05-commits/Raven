@@ -290,7 +290,7 @@ export function WheelScreen({ back }: { back: () => void }) {
         {won ? (
           <div className="pn pn-edge anim-pop flex items-center gap-2 rounded-[10px] px-3 py-1.5">
             <Icon name={won.icon} size={18} color="#ffe27a" />
-            <span className="font-display text-[13px] text-white">{t("wheel.won", { n: `${won.amount} ${won.kind === "gems" ? t("menu.gems") : won.kind === "xp" ? "XP" : fa ? "سکه" : "coins"}` })}</span>
+            <span className="font-display text-[13px] text-white">{t("wheel.won", { n: `${won.amount} ${won.kind === "gems" ? t("menu.gems") : won.kind === "xp" ? "XP" : fa ? "ری‌کوین" : "RayCoins"}` })}</span>
           </div>
         ) : (
           <div className="pn relative rounded-[10px] px-3 py-1 text-center text-[10px] font-bold text-white/65" style={{ borderColor: "rgba(126,164,255,.22)" }}>{t("wheel.hint")}</div>

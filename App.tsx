@@ -12,7 +12,7 @@ import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
 import { addCoins, addGems, getSave } from "./storage";
-import { claimGrants, inviteSeen, invitesIn, type RoomInvite } from "./cloud";
+import { authUser, claimGrants, inviteSeen, invitesIn, joinCloudSafe, linkAccount, type RoomInvite } from "./cloud";
 import { syncDay } from "./progress";
 import { isRTL, useLang } from "./i18n";
 import { setStageGeometry, toStageDelta } from "./stage";
@@ -139,23 +139,50 @@ export default function App() {
   useEffect(() => {
     startGlobalChat();
   }, []);
-  /* coins/gems the developer deposits from the admin panel land here: runs for
-     both signed-in accounts AND guests (matched by playerKey on the server) */
+  /* RayCoins/gems the developer deposits from the admin panel land here: runs for
+     both signed-in accounts (across all devices linked to user_id) AND guests */
   const [gift, setGift] = useState<{ coins: number; gems: number } | null>(null);
   useEffect(() => {
     let alive = true;
-    const pull = async () => {
-      const g = await claimGrants();
-      if (!alive || (!g.coins && !g.gems)) return;
-      if (g.coins) addCoins(g.coins);
-      if (g.gems) addGems(g.gems);
-      sfx.coin();
-      setGift({ coins: g.coins, gems: g.gems });
-      window.setTimeout(() => alive && setGift(null), 6500);
+    let claiming = false;
+    const pull = async (ensurePlayer = false) => {
+      if (claiming) return;
+      claiming = true;
+      try {
+        if (ensurePlayer) {
+          await joinCloudSafe();
+          if (authUser()) await linkAccount();
+        }
+        const g = await claimGrants();
+        if (!alive || (!g.coins && !g.gems)) return;
+        if (g.coins) addCoins(g.coins);
+        if (g.gems) addGems(g.gems);
+        sfx.coin();
+        setGift({ coins: g.coins, gems: g.gems });
+        window.setTimeout(() => alive && setGift(null), 6500);
+      } finally {
+        claiming = false;
+      }
     };
-    void pull();
-    const timer = window.setInterval(() => void pull(), 60000);
-    return () => { alive = false; window.clearInterval(timer); };
+    const onClaimNow = () => void pull(false);
+    const onAuthChanged = () => void pull(true);
+    const onWake = () => {
+      if (document.visibilityState === "visible") void pull(false);
+    };
+    void pull(true);
+    const timer = window.setInterval(() => void pull(false), 15_000);
+    window.addEventListener("raven-claim-now", onClaimNow);
+    window.addEventListener("raven-auth-changed", onAuthChanged);
+    window.addEventListener("online", onClaimNow);
+    document.addEventListener("visibilitychange", onWake);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("raven-claim-now", onClaimNow);
+      window.removeEventListener("raven-auth-changed", onAuthChanged);
+      window.removeEventListener("online", onClaimNow);
+      document.removeEventListener("visibilitychange", onWake);
+    };
   }, []);
   /* live room-invite toast banner (works for friends and online invites) */
   const [roomInvite, setRoomInvite] = useState<RoomInvite | null>(null);
@@ -279,7 +306,7 @@ export default function App() {
           <div className="pointer-events-none absolute inset-x-0 top-[max(6px,env(safe-area-inset-top))] z-[60] flex justify-center anim-fade" dir="ltr">
             <div className="flex items-center gap-2 rounded-full border border-amber-300/50 bg-[#1a1206]/90 px-3 py-1.5 text-[12px] font-black text-amber-100 shadow-lg">
               <span className="text-[14px]">🎁</span>
-              {gift.coins > 0 && <span dir="ltr">+{gift.coins.toLocaleString()} ◈</span>}
+              {gift.coins > 0 && <span dir="ltr">+{gift.coins.toLocaleString()} {lang === "fa" ? "ری‌کوین" : "RayCoins"}</span>}
               {gift.gems > 0 && <span dir="ltr" className="text-fuchsia-200">+{gift.gems.toLocaleString()} ◆</span>}
               <span className="text-white/55">{lang === "fa" ? "واریز شد" : "deposited"}</span>
             </div>

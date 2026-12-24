@@ -86,8 +86,8 @@ export default function CloudAccount({ back, onSocial }: { back: () => void; sta
           ) : (
             <>
               <div className="rounded-[9px] border border-cyan-400/30 bg-cyan-400/10 px-2 py-1.5 text-[11px] leading-relaxed text-cyan-100">
-                {t("با حساب، سکه و اسکین و سطحت روی ابر ذخیره می‌شود و دوستان/چت خصوصی فعال می‌شوند. بدون حساب هم بازی آفلاین و هدایای ادمین کامل کار می‌کنند.",
-                   "with an account your coins, skins and level go to the cloud and friends/DMs unlock. Without one the offline game still works.")}
+                {t("با حساب، ری‌کوین و اسکین و سطحت روی ابر ذخیره می‌شود و دوستان/چت خصوصی فعال می‌شوند. بدون حساب هم بازی آفلاین و هدایای ادمین کامل کار می‌کنند.",
+                   "with an account your RayCoins, skins and level go to the cloud and friends/DMs unlock. Without one the offline game still works.")}
               </div>
               <input value={email} onChange={(e) => setEmail(e.target.value.trim())} dir="ltr" placeholder="email" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1.5 text-[12px]" />
               <input value={pass} onChange={(e) => setPass(e.target.value)} dir="ltr" type="password" placeholder="password" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1.5 text-[12px]" />

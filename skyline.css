@@ -85,20 +85,21 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
 .rv-multi::before{background:linear-gradient(90deg,#0c253d 0%,#0a2f49 32%,#06345f33 83%,#081525dd)}
 .rv-multi svg:first-of-type{color:var(--ice);width:1.52em;height:1.52em}
 .rv-multi svg:last-of-type{margin-left:auto}
-.rv-dock{position:absolute;bottom:0;left:0;width:62%;height:11.7%;padding-left:var(--gutter);pointer-events:none}
-.rv-dock button{pointer-events:auto;gap:.57em;text-shadow:0 .12em .45em #01050b;font-size:1em;white-space:nowrap;font-weight:800}
-.rv-social{height:60%;gap:.3em}
-.rv-social button{padding:.46em 1em;position:relative}
+.rv-dock{position:absolute;bottom:0;left:0;right:calc(min(28cqw,53cqh) + var(--gutter) + 1.2cqw);height:11.7%;padding:0 0 0 var(--gutter);gap:clamp(.35em,1cqw,.9em);justify-content:space-between;direction:ltr;pointer-events:none;box-sizing:border-box}
+.rv-dock button{pointer-events:auto;gap:.45em;text-shadow:0 .12em .45em #01050b;font-size:1em;white-space:nowrap;font-weight:800;flex-shrink:0}
+.rv-social{height:60%;gap:.18em;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.rv-social::-webkit-scrollbar{display:none}
+.rv-social button{padding:.42em .72em;position:relative}
 .rv-social button:first-child{padding-left:0}
-.rv-social button+button::before{content:"";height:1.15em;position:absolute;left:-.15em;border-left:1px solid var(--edge)}
+.rv-social button+button::before{content:"";height:1.15em;position:absolute;left:-.09em;border-left:1px solid var(--edge)}
 .rv-social b{font-size:.8em;color:#6ffee6}
 .rv-social button:nth-child(2) svg{color:var(--sun)}
-.rv-identity{position:absolute;left:78.2%;transform:translateX(-50%);gap:.35em}
-.rv-identity button{height:2.5em;background:#081827d4;border:1px solid var(--edge);border-radius:.21em}
-.rv-dock .rv-icon{width:2.55em}
+.rv-identity{flex:0 0 auto;gap:.35em;direction:ltr}
+.rv-identity button{height:2.45em;background:#081827d4;border:1px solid var(--edge);border-radius:.21em}
+.rv-dock .rv-icon{width:2.45em}
 .rv-identity button[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}
-.rv-callsign{padding:.1em .7em}
-.rv-callsign span{max-width:11cqw;overflow:hidden;text-overflow:ellipsis}
+.rv-callsign{padding:.1em .62em}
+.rv-callsign span{max-width:clamp(4.6em,11cqw,10em);overflow:hidden;text-overflow:ellipsis}
 .rv-callsign svg:first-child{color:var(--sun)}
 .rv-callsign svg:last-child{opacity:.7;width:1em!important}
 @media(hover:hover){
@@ -110,7 +111,7 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
 :is(.rv-lobby,.rv-welcome,.rv-page) button:not(:disabled):active{filter:brightness(.86)}
 @container (max-aspect-ratio: 7/5){
   .rv-hero{inset:10% 25% 6% 22%}
-  .rv-dock{font-size:.93em}
+  .rv-dock{font-size:.93em;right:calc(31cqw + var(--gutter) + 1cqw)}
   .rv-match{width:31cqw}
   .rv-events{width:22cqw}
   .rv-bar nav button{padding-inline:.8cqw}
@@ -120,14 +121,21 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
   .rv-profile{width:25cqw}
   .rv-events{width:22cqw}
   .rv-promo{padding:.63em}
-  .rv-dock button{gap:.37em}
+  .rv-dock{right:calc(29.5cqw + var(--gutter) + .9cqw);gap:.35em}
+  .rv-dock button{gap:.3em}
+  .rv-social button{padding-inline:.46em}
+  .rv-callsign{padding-inline:.48em}
+  .rv-callsign span{max-width:clamp(3.8em,9.5cqw,7em)}
   .rv-match{width:29.5cqw}
 }
 @container (max-width: 620px){
   .rv-bar nav button svg,.rv-full,.rv-profile>svg,.rv-funds>button svg:last-child,.rv-funds>div button{display:none}
   .rv-brand{margin-right:.8cqw}
   .rv-hero{inset:12% 23% 6% 21%}
-  .rv-social button{padding-inline:.65em}
+  .rv-dock{font-size:.88em}
+  .rv-social button{padding-inline:.38em}
+  .rv-dock .rv-icon{width:2.2em}
+  .rv-identity button{height:2.2em}
 }
 
 
@@ -205,7 +213,7 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
  .rv-bar nav button{padding-inline:.98cqw}
  .rv-head{height:12.3cqh}
  .rv-back{font-size:1em}
- .rv-dock{height:12.75%}
+ .rv-dock{height:12.75%;right:calc(min(30.5cqw,56cqh) + var(--gutter) + 1cqw)}
  .rv-multi{padding:0 1em}
 }
 

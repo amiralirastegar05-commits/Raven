@@ -99,13 +99,13 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
       <b>{prize(i,fa)}</b><span>{done?t("دریافت شد","Claimed"):ok?t("دریافت","Claim"):xp+" XP"}</span>
      </button>
     })}</div>
-    <p>{passActive()?t("با پاس ویژه، هر مرحله ۱۰۰ سکهٔ اضافه دارد.","Premium adds 100 coins per tier."):t("با گرفتن XP در مسابقه‌ها، مرحله‌ها باز می‌شوند. جایزهٔ تکراری به ۱۲۰۰ سکه تبدیل می‌شود.","Earn XP in matches to unlock tiers. Duplicates convert to 1,200 coins.")}</p>
+    <p>{passActive()?t("با پاس ویژه، هر مرحله ۱۰۰ ری‌کوین اضافه دارد.","Premium adds 100 RayCoins per tier."):t("با گرفتن XP در مسابقه‌ها، مرحله‌ها باز می‌شوند. جایزهٔ تکراری به ۱۲۰۰ ری‌کوین تبدیل می‌شود.","Earn XP in matches to unlock tiers. Duplicates convert to 1,200 RayCoins.")}</p>
    </>}
    {page==="crate"&&<>
     <h2><PackageOpen/>{t("صندوق‌های من","My crates")}<small>× {n.crates}</small></h2>
-    <p>{t("هر سه مسابقه یک صندوق رایگان می‌گیری. جایزهٔ تکراری ۸۰۰ سکه می‌ارزد.","One free case every three matches. Duplicate gear pays 800 coins.")}</p>
+    <p>{t("هر سه مسابقه یک صندوق رایگان می‌گیری. جایزهٔ تکراری ۸۰۰ ری‌کوین می‌ارزد.","One free case every three matches. Duplicate gear pays 800 RayCoins.")}</p>
     <div className="nf-meter"><i style={{width:s.stats.matches%3*100/3+"%"}}/></div>
-    <div className="nf-odds">{[[t("اسکین شفق","Dusk operator"),"5.5%"],["RUKH • 77","9.5%"],[t("۶ الماس","6 gems"),"20%"],[t("۲۵۰ یا ۵۰۰ سکه","250 or 500 coins"),"65%"]].map(([l,v])=><div key={v}><b>{l}</b><span>{v}</span></div>)}</div>
+    <div className="nf-odds">{[[t("اسکین شفق","Dusk operator"),"5.5%"],["RUKH • 77","9.5%"],[t("۶ الماس","6 gems"),"20%"],[t("۲۵۰ یا ۵۰۰ ری‌کوین","250 or 500 RayCoins"),"65%"]].map(([l,v])=><div key={v}><b>{l}</b><span>{v}</span></div>)}</div>
     <button className="nf-go" disabled={!n.crates||stage===1} onClick={open}>{stage===1?t("در حال باز شدن…","Opening…"):n.crates?t("باز کردن صندوق","Open case"):(3-s.stats.matches%3)+t(" مسابقه تا صندوق بعدی"," matches to next case")}</button>
    </>}
    {(page==="board"||page==="account")&&<>

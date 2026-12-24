@@ -76,7 +76,7 @@ export default function RootConsole({ onClose }: { onClose: () => void }) {
                       <span className="shrink-0 text-white/60">{pl.coins.toLocaleString()} · {pl.gems.toLocaleString()}◆</span>
                       <button type="button" className="shrink-0 rounded-[6px] border border-purple-400/50 px-1.5 text-[10px] text-purple-200"
                         onClick={async () => {
-                          const raw = window.prompt(fa ? "سکه" : "coins", String(pl.coins));
+                          const raw = window.prompt(fa ? "ری‌کوین" : "RayCoins", String(pl.coins));
                           if (raw === null) return;
                           const c = Math.max(0, Math.round(Number(raw) || 0));
                           const stamp = Date.now();
@@ -123,13 +123,13 @@ export default function RootConsole({ onClose }: { onClose: () => void }) {
                   <div className="rounded-[9px] border border-white/10 bg-white/5 px-2 py-1">{fa ? "مپ‌ها" : "maps"}: <b className="text-white">{MAPS.length}</b></div>
                 </div>
                 <Btn variant="dark" silent onClick={() => { addCoins(100000); addGems(5000); ok(fa ? "۱۵۰٬۰۰۰ اعتبار اضافه شد" : "granted"); }} className="w-full py-1.5 text-[12px]">
-                  {fa ? "گرنت بزرگ (۱۰۰هزار سکه + ۵۰۰۰ الماس)" : "big grant"}
+                  {fa ? "گرنت بزرگ (۱۰۰هزار ری‌کوین + ۵۰۰۰ الماس)" : "big grant"}
                 </Btn>
               </>
             )}
             {tab === "player" && (
               <>
-                <label className="block text-[11px] text-white/55">{fa ? "سکه" : "coins"}</label>
+                <label className="block text-[11px] text-white/55">{fa ? "ری‌کوین" : "RayCoins"}</label>
                 <input value={coins} onChange={(e) => setCoins(e.target.value.replace(/\D/g, "").slice(0, 9))} dir="ltr" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />
                 <label className="block text-[11px] text-white/55">{fa ? "الماس" : "gems"}</label>
                 <input value={gems} onChange={(e) => setGems(e.target.value.replace(/\D/g, "").slice(0, 7))} dir="ltr" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />

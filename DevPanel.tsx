@@ -84,7 +84,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
     if (c) addCoins(c);
     if (g) addGems(g);
     sfx.coin();
-    setMsg(fa ? `${c ? c.toLocaleString() + " سکه " : ""}${g ? g + " الماس " : ""}اضافه شد` : `+${c} coins +${g} gems`);
+    setMsg(fa ? `${c ? c.toLocaleString() + " ری‌کوین " : ""}${g ? g + " الماس " : ""}اضافه شد` : `+${c} RayCoins +${g} gems`);
   };
 
   const unlockAll = () => {
@@ -108,12 +108,15 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!coins && !gems) {
-      setMsg(fa ? "مقدار سکه یا الماس را وارد کن" : "enter a coin or gem amount");
+      setMsg(fa ? "مقدار ری‌کوین یا الماس را وارد کن" : "enter a RayCoin or gem amount");
       sfx.error();
       return;
     }
     setDepBusy(true);
     const r = await adminDeposit(to.trim(), coins, gems, note.trim() || "admin", exactKey);
+    if (r.ok) {
+      try { window.dispatchEvent(new Event("raven-claim-now")); } catch { /* ignore */ }
+    }
     const log = await Promise.all([adminPlayers(60), adminGrantLog(20)]);
     setPlayers(log[0]);
     setLedger(log[1]);
@@ -122,10 +125,11 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
     if (r.ok) {
       sfx.buy();
       const who = r.name || to;
+      const tail = r.player_key ? ` (#${r.player_key.slice(-4)})` : "";
       setMsg(
         fa
-          ? `برای ${who} واریز شد: ${coins ? coins.toLocaleString() + " سکه" : ""}${coins && gems ? " + " : ""}${gems ? gems.toLocaleString() + " الماس" : ""}`
-          : `deposited ${coins} coins / ${gems} gems to ${who}`,
+          ? `برای ${who}${tail} ثبت شد: ${coins ? coins.toLocaleString() + " ری‌کوین" : ""}${coins && gems ? " + " : ""}${gems ? gems.toLocaleString() + " الماس" : ""} · ${r.online ? "آنلاین (ظرف ۱۵ ثانیه دریافت می‌شود)" : "در انتظار باز کردن بازی توسط بازیکن"}`
+          : `deposited ${coins} RayCoins / ${gems} gems to ${who}${tail}`,
       );
     } else {
       sfx.error();
@@ -136,7 +140,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
             ? fa ? "مقدار صفر است" : "amount is zero"
             : r.reason === "forbidden"
               ? fa ? "دسترسی سازنده تأیید نشد" : "creator access rejected"
-              : fa ? "واریز انجام نشد · اتصال را چک کن" : "deposit failed · check the link",
+              : fa ? `واریز انجام نشد · ${r.reason || "اتصال را چک کن"}` : `deposit failed · ${r.reason || "check the link"}`,
       );
     }
   };
@@ -231,7 +235,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  <label className={box}><span className="text-[10px] text-white/50">{t("سکه", "coins")}</span>
+                  <label className={box}><span className="text-[10px] text-white/50">{t("ری‌کوین", "RayCoins")}</span>
                     <input value={grantCoin} onChange={(e) => setGrantCoin(e.target.value.replace(/\D/g, ""))} dir="ltr" inputMode="numeric"
                       className="w-full bg-transparent text-[13px] font-black text-amber-200 outline-none" /></label>
                   <label className={box}><span className="text-[10px] text-white/50">{t("الماس", "gems")}</span>
@@ -245,7 +249,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                         {(v / 1000).toLocaleString()}K
                       </button>
                     ))}
-                    <button type="button" onClick={() => { setGrantCoin("0"); sfx.click(); }} className={chip(grantCoin === "0")}>{t("سکه ۰", "no coins")}</button>
+                    <button type="button" onClick={() => { setGrantCoin("0"); sfx.click(); }} className={chip(grantCoin === "0")}>{t("ری‌کوین ۰", "no RayCoins")}</button>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {GEM_STEPS.map((v) => (
@@ -269,7 +273,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                     <Btn variant="green" silent onClick={() => void pay(picked.email || picked.name, picked.player_key)} className="mt-1 w-full py-1.5 text-[12px]">
                       {depBusy
                         ? "…"
-                        : t(`واریز ${grantCoin ? Number(grantCoin).toLocaleString() + " سکه" : ""}${grantCoin && grantGem ? " + " : ""}${grantGem ? Number(grantGem).toLocaleString() + " الماس" : ""} برای ${picked.name}`,
+                        : t(`واریز ${grantCoin ? Number(grantCoin).toLocaleString() + " ری‌کوین" : ""}${grantCoin && grantGem ? " + " : ""}${grantGem ? Number(grantGem).toLocaleString() + " الماس" : ""} برای ${picked.name}`,
                             `deposit to ${picked.name}`)}
                     </Btn>
                   </div>
@@ -292,8 +296,12 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                         className="flex w-full items-center gap-1 rounded-[8px] border px-2 py-[4px] text-start text-[11px]"
                         style={{ borderColor: active ? "rgba(52,211,153,.7)" : "rgba(255,255,255,.1)", background: active ? "rgba(52,211,153,.12)" : "rgba(255,255,255,.04)" }}>
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: pl.online ? "#34d399" : "#475569" }} />
-                        <span className="min-w-0 flex-1 truncate" dir="ltr">{pl.name} <span className="text-white/35">{pl.email || pl.friend_code || t("مهمان", "guest")}</span></span>
-                        <span className="shrink-0 text-white/55" dir="ltr">{pl.coins.toLocaleString()}·{pl.gems.toLocaleString()}◆</span>
+                        <span className="min-w-0 flex-1 truncate" dir="ltr">
+                          {pl.name}{" "}
+                          <span className="text-white/35">{pl.email || pl.friend_code || t("مهمان", "guest")}</span>{" "}
+                          <span className="text-[9px] text-white/30">#{pl.player_key.slice(-4)}{pl.last_seen ? `·${ago(pl.last_seen)}` : ""}</span>
+                        </span>
+                        <span className="shrink-0 text-white/55" dir="ltr">{(pl.wallet_coins || pl.coins).toLocaleString()}·{(pl.wallet_gems || pl.gems).toLocaleString()}◆</span>
                         {pl.pending > 0 && (
                           <span className="shrink-0 rounded-[5px] bg-amber-300/20 px-1 text-[9px] font-black text-amber-200" dir="ltr">
                             +{pl.pending_coins.toLocaleString()}/{pl.pending_gems.toLocaleString()}◆
@@ -336,7 +344,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                     </button>
                   ))}
                 </div>
-                <Btn variant="green" silent onClick={async () => { const r = await claimPeriodPrize(mode, period); setMsg(r.ok ? t(`جایزه: ${r.coins ?? 0} سکه + ${r.gems ?? 0} الماس`, `prize: ${r.coins ?? 0} coins + ${r.gems ?? 0} gems`) : r.reason || "error"); if (r.coins) addCoins(r.coins); if (r.gems) addGems(r.gems); }} className="w-full py-1.5 text-[12px]">
+                <Btn variant="green" silent onClick={async () => { const r = await claimPeriodPrize(mode, period); setMsg(r.ok ? t(`جایزه: ${r.coins ?? 0} ری‌کوین + ${r.gems ?? 0} الماس`, `prize: ${r.coins ?? 0} RayCoins + ${r.gems ?? 0} gems`) : r.reason || "error"); if (r.coins) addCoins(r.coins); if (r.gems) addGems(r.gems); }} className="w-full py-1.5 text-[12px]">
                   {t("دریافت جایزهٔ این دوره", "claim this period's prize")}
                 </Btn>
                 {board.length === 0 && <div className="py-3 text-center text-[11px] text-white/40">{t("چیزی ثبت نشده", "nothing yet")}</div>}

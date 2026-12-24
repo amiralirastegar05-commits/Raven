@@ -219,7 +219,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
                   if (r.ok) {
                     if (r.coins) addCoins(r.coins);
                     if (r.gems) addGems(r.gems);
-                    setMsg(t(`جایزه دریافت شد: ${r.coins ?? 0} سکه و ${r.gems ?? 0} الماس`, `prize claimed: ${r.coins ?? 0} coins, ${r.gems ?? 0} gems`));
+                    setMsg(t(`جایزه دریافت شد: ${r.coins ?? 0} ری‌کوین و ${r.gems ?? 0} الماس`, `prize claimed: ${r.coins ?? 0} RayCoins, ${r.gems ?? 0} gems`));
                     sfx.buy();
                   } else {
                     setMsg(r.reason === "already" ? t("جایزهٔ این دوره قبلاً دریافت شده", "already claimed this period") : (r.reason || "error"));

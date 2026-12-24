@@ -22,13 +22,13 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  const today=Math.floor((Date.now()+12600000)/86400000),d=String(today),got=st.checkin===d,streak=(Number(st.checkin)===today-1?(st.days||0)%7:0)+1;
  const deal=getWeapon(MARKSMEN[1+today%14]),off=Math.floor(deal.price*.6);
  const tasks=[[t("دیده‌بان","Spotter"),s.stats.headshots,15],[t("جان‌سخت","Veteran"),s.stats.matches,30],[t("تک‌تیرانداز","Sniper"),s.stats.kills,100],[t("فاتح","Victor"),st.wins||0,5]] as const;
- const buy=(item:string,cost:number)=>{if(!unlockWeapon(item,cost)){show(t("سکه کافی نیست","Need more coins"));return false}show("");sfx.coin();return true};
+ const buy=(item:string,cost:number)=>{if(!unlockWeapon(item,cost)){show(t("ری‌کوین کافی نیست","Need more RayCoins"));return false}show("");sfx.coin();return true};
  const members=[s.name,"Shadow","Nika","Ramin"];
  const claim=(url:string)=>{
   if(st.channels?.[url])return;
   addCoins(400);addGems(2);
   updateSave({storm:{...st,channels:{...(st.channels||{}),[url]:1}}});
-  sfx.coin();show(t("جایزه اضافه شد: ۴۰۰ سکه و ۲ جم","reward added: 400 coins + 2 gems"));
+  sfx.coin();show(t("جایزه اضافه شد: ۴۰۰ ری‌کوین و ۲ جم","reward added: 400 RayCoins + 2 gems"));
  };
  const copyText=async(url:string)=>{
   const ok=await copyReliable(url);
@@ -51,7 +51,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <section className="as-panel scroll-y">
  {tab==="rewards"?<>
  <h3>{t("هفت روز پیاپی","7-day streak")}</h3>
- <button className="s-gold" disabled={got} onClick={()=>{updateSave({coins:s.coins+200*streak,storm:{...st,days:streak,checkin:d}});sfx.coin()}}>{got?t("امروز گرفتی","Claimed"):t("دریافت سکه","Claim coins")+" +"+200*streak}</button>
+ <button className="s-gold" disabled={got} onClick={()=>{updateSave({coins:s.coins+200*streak,storm:{...st,days:streak,checkin:d}});sfx.coin()}}>{got?t("امروز گرفتی","Claimed"):t("دریافت ری‌کوین","Claim RayCoins")+" +"+200*streak}</button>
  <h3>{t("پیشنهاد امروز","Daily rifle")} · 40% <bdi>{deal.name}</bdi></h3>
  <WeaponArt id={deal.id} className="as-deal"/><button disabled={s.weapons.includes(deal.id)} onClick={()=>buy(deal.id,off)}>{s.weapons.includes(deal.id)?t("خریداری‌شده","Owned"):msg||t("خرید","Buy")+"    ◈ "+off.toLocaleString()}</button></>:tab==="club"?<>
  <h3>{t("کلن آفلاین با سه بات","Clan with three bots")}</h3>
@@ -62,7 +62,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <h3>{t("کانال‌های سازنده","Creator channels")}</h3>
  <div className="as-join">
   <b>{t("جایزهٔ عضویت","Join reward")}</b>
-  <span>{t("هر کانال ۴۰۰ سکه و ۲ جم، یک‌بار","400 coins + 2 gems per channel, once")}</span>
+  <span>{t("هر کانال ۴۰۰ ری‌کوین و ۲ جم، یک‌بار","400 RayCoins + 2 gems per channel, once")}</span>
   <em>{CHANNELS.filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length} · ◈ {(CHANNELS.filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {CHANNELS.filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
  </div>
  {CHANNELS.map(([faName,enName,url])=>{
@@ -79,7 +79,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
      </div>
    </div>
  })}
- <p>{t("داخل ایتا عضو کانال شو، بعد این‌جا «عضو شدم» را بزن تا سکه و جم اضافه شود.","join inside Eitaa, then press «joined» here to collect the coins and gems.")}</p></>}
+ <p>{t("داخل ایتا عضو کانال شو، بعد این‌جا «عضو شدم» را بزن تا ری‌کوین و جم اضافه شود.","join inside Eitaa, then press «joined» here to collect the RayCoins and gems.")}</p></>}
  </section></div>}
  </section>
 }

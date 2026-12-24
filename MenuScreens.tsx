@@ -1624,7 +1624,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               <Glyph/><span>{label}</span>{s==="channel"&&channelDue?<i className="rv-ping"/>:null}</button>)}
           </nav>
           <div className="rv-funds">
-            <button title={fa?"سکه‌ها":"Coins"} onClick={()=>nav("shop")}><Coin/><b>{save.coins.toLocaleString("en-US")}</b><Plus/></button>
+            <button title={fa?"ری‌کوین‌ها":"RayCoins"} onClick={()=>nav("shop")}><Coin/><b>{save.coins.toLocaleString("en-US")}</b><Plus/></button>
             <div>
               <Gem/><b>{save.gems.toLocaleString("en-US")}</b>
               <button title={fa?"فروشگاه":"Store"} onPointerDown={e=>e.stopPropagation()} onClick={()=>nav("shop")}><Plus/></button>
@@ -1678,16 +1678,16 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین و وای‌فای":"Online & nearby"}</strong><ChevronRight/>
           </button>
         </aside>
-        <footer className="rv-dock">
+        <footer className="rv-dock" dir="ltr">
           <div className="rv-social">
-            <button data-nav="crate" onClick={()=>nav("crate")}><PackageOpen/>{fa?"صندوق":"Crates"}{!!night.crates&&<b>{night.crates}</b>}</button>
-            <button data-nav="social" onClick={()=>nav("social")}><Trophy/>{fa?"رتبه‌بندی":"Ranking"}</button>
-            <button data-nav="friends" onClick={()=>nav("friends")}><UsersRound/>{fa?"دوستان و چت":"Friends & chat"}{gc.unread>0&&<b>{gc.unread>99?"99+":gc.unread}</b>}</button>
-            <button data-nav="profile" onClick={()=>nav("profile")}><ChartNoAxesColumn/>{fa?"آمار":"Stats"}</button>
+            <button dir={dir} data-nav="crate" onClick={()=>nav("crate")}><PackageOpen/><span>{fa?"صندوق":"Crates"}</span>{!!night.crates&&<b>{night.crates}</b>}</button>
+            <button dir={dir} data-nav="social" onClick={()=>nav("social")}><Trophy/><span>{fa?"رتبه‌بندی":"Ranking"}</span></button>
+            <button dir={dir} data-nav="friends" onClick={()=>nav("friends")}><UsersRound/><span>{fa?"دوستان و چت":"Friends & chat"}</span>{gc.unread>0&&<b>{gc.unread>99?"99+":gc.unread}</b>}</button>
+            <button dir={dir} data-nav="profile" onClick={()=>nav("profile")}><ChartNoAxesColumn/><span>{fa?"آمار":"Stats"}</span></button>
           </div>
           <div className="rv-identity">
             <button className="rv-icon" aria-pressed={groove} title={fa?"اجرای حرکت":"Play emote"} onClick={()=>{sfx.click(); setGroove(v=>!v);}}><Music2/></button>
-            <button className="rv-callsign" onClick={()=>nav("characters")}><Rotate3D/><span>{fa?skin.fa??skin.name:skin.name}</span><ChevronRight/></button>
+            <button dir={dir} className="rv-callsign" onClick={()=>nav("characters")}><Rotate3D/><span>{fa?skin.fa??skin.name:skin.name}</span><ChevronRight/></button>
           </div>
         </footer>
       </div>

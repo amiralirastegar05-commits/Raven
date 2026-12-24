@@ -1441,7 +1441,7 @@ export class Engine {
     this.updatePlayer(dt);
     this.updateArmorPads(dt);
     this.updateNades(dt);
-    for (const f of this.fighters) if (!f.isPlayer) this.updateBot(f, dt);
+    for (const f of this.fighters) if (!f.isPlayer && !f.remote && f.ai) this.updateBot(f, dt);
     this.netTick(dt);
     this.syncCharacters(dt);
     this.field.view(dt,this.reloadT/this.reloadTotal);this.after.view(dt,this.reloadT/this.reloadTotal);
@@ -2994,7 +2994,8 @@ export class Engine {
   /* bots                                                             */
   /* ---------------------------------------------------------------- */
   private botNewGoal(f: Fighter) {
-    const ai = f.ai!;
+    const ai = f.ai;
+    if (!ai) return;
     const pts = this.freePoints;
     // objective modes: hold ground / chase the bounty instead of wandering
     if (this.mode === "point" && this.zonePads.length) {
@@ -3075,7 +3076,8 @@ export class Engine {
   }
 
   private botScan(f: Fighter) {
-    const ai = f.ai!;
+    const ai = f.ai;
+    if (!ai) return;
     const sk = this.skill;
     let best: Fighter | null = null;
     let bestScore = Infinity;
@@ -3113,7 +3115,8 @@ export class Engine {
   }
 
   private botSteer(f: Fighter, wx: number, wz: number, dt: number): [number, number] {
-    const ai = f.ai!;
+    const ai = f.ai;
+    if (!ai) return [wx, wz];
     ai.steerT -= dt;
     if (ai.steerT <= 0) {
       ai.steerT = 0.12;
@@ -3146,7 +3149,8 @@ export class Engine {
   }
 
   private updateBot(f: Fighter, dt: number) {
-    const ai = f.ai!;
+    const ai = f.ai;
+    if (!ai || f.remote) return;
     const sk = this.skill;
     if(this.after.duel&&f!==this.after.duel)return;
     if (!f.alive) {
