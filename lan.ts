@@ -87,7 +87,7 @@ function wire(role: "host" | "guest", pc: RTCPeerConnection, dc: RTCDataChannel)
 }
 
 /** wait until every local candidate has been gathered, then hand out the code */
-function whenGathered(pc: RTCPeerConnection): Promise<void> {
+function whenGathered(pc: RTCPeerConnection, offline = false): Promise<void> {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {
@@ -97,17 +97,15 @@ function whenGathered(pc: RTCPeerConnection): Promise<void> {
       }
     };
     pc.addEventListener("icegatheringstatechange", done);
-    window.setTimeout(resolve, 6500); // never hang the lobby
+    window.setTimeout(resolve, offline ? 1500 : 6500);
   });
 }
 
-function newPeer(): RTCPeerConnection {
-  // host candidates cover a shared Wi-Fi / hotspot; the STUN servers only add
-  // srflx candidates so two phones on different networks still have a chance.
-  // No TURN: nothing is relayed through a third party.
+function newPeer(offline = false): RTCPeerConnection {
+  // offline hotspot mode gathers ONLY local host candidates with zero STUN stall
   return new RTCPeerConnection({
-    iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
-    iceCandidatePoolSize: 2,
+    iceServers: offline ? [] : [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+    iceCandidatePoolSize: offline ? 0 : 2,
   });
 }
 
@@ -120,13 +118,13 @@ export interface OfferPeer {
 }
 
 /** create the offer half of a direct link and wait for every local candidate */
-export async function makeOffer(): Promise<OfferPeer> {
-  const pc = newPeer();
+export async function makeOffer(offline = false): Promise<OfferPeer> {
+  const pc = newPeer(offline);
   const dc = pc.createDataChannel(CHANNEL, { ordered: true });
   const session = wire("host", pc, dc);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  await whenGathered(pc);
+  await whenGathered(pc, offline);
   return {
     sdp: pc.localDescription?.sdp ?? "",
     session,
@@ -137,15 +135,15 @@ export async function makeOffer(): Promise<OfferPeer> {
 }
 
 /** answer an offer: one sdp goes back and the channel opens in both directions */
-export async function answerOffer(sdp: string): Promise<{ sdp: string; session: LanSession }> {
-  const pc = newPeer();
+export async function answerOffer(sdp: string, offline = false): Promise<{ sdp: string; session: LanSession }> {
+  const pc = newPeer(offline);
   const channel = new Promise<RTCDataChannel>((resolve) => {
     pc.ondatachannel = (e) => resolve(e.channel);
   });
   await pc.setRemoteDescription({ type: "offer", sdp });
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
-  await whenGathered(pc);
+  await whenGathered(pc, offline);
   const dc = await channel;
   const session = wire("guest", pc, dc);
   return { sdp: pc.localDescription?.sdp ?? "", session };
@@ -159,8 +157,8 @@ export interface LanHost {
   accept: (answerCode: string) => Promise<void>;
 }
 
-export async function createHost(): Promise<LanHost> {
-  const peer = await makeOffer();
+export async function createHost(offline = true): Promise<LanHost> {
+  const peer = await makeOffer(offline);
   return {
     offerCode: pack({ v: 1, kind: "offer", sdp: peer.sdp }),
     session: peer.session,
@@ -178,10 +176,10 @@ export interface LanGuest {
   session: LanSession;
 }
 
-export async function joinHost(offerCode: string): Promise<LanGuest> {
+export async function joinHost(offerCode: string, offline = true): Promise<LanGuest> {
   const data = unpack<{ kind: string; sdp: string }>(offerCode);
   if (data.kind !== "offer") throw new Error("that is not an invite code");
-  const { sdp, session } = await answerOffer(data.sdp);
+  const { sdp, session } = await answerOffer(data.sdp, offline);
   return { answerCode: pack({ v: 1, kind: "answer", sdp }), session };
 }
 
@@ -262,15 +260,22 @@ function sharedAddress(): Promise<string> {
   });
 }
 
-/** the tiny "table" name everybody on this network joins */
-export async function nearbyTable(): Promise<string> {
-  const cached = (() => {
-    try { return sessionStorage.getItem(NEARBY_KEY_CACHE) || ""; } catch { return ""; }
-  })();
-  if (cached) return cached;
+/** the tiny "table" name everybody on this network joins (5-min cache, refreshable) */
+export async function nearbyTable(refresh = false): Promise<string> {
+  if (!refresh) {
+    try {
+      const raw = sessionStorage.getItem(NEARBY_KEY_CACHE);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { k?: string; at?: number };
+        if (parsed?.k && parsed.at && Date.now() - parsed.at < 300_000) return parsed.k;
+      }
+    } catch {
+      /* legacy plain string or storage error — recompute */
+    }
+  }
   const addr = await sharedAddress();
   const key = addr ? hash(addr) : "open";
-  try { sessionStorage.setItem(NEARBY_KEY_CACHE, key); } catch { /* ignore */ }
+  try { sessionStorage.setItem(NEARBY_KEY_CACHE, JSON.stringify({ k: key, at: Date.now() })); } catch { /* ignore */ }
   return key;
 }
 

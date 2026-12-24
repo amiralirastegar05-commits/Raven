@@ -48,6 +48,8 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
      uses its own terrain art so nothing stacks under the real minimap */
   const mapDef = getMap(h.mapId || "island");
   const src = mapPreviewURL(mapDef);
+  const spanX = Math.max(1, Math.abs(box.x1 - box.x0));
+  const zonePct = radar ? Math.min(100, (radar.circle / spanX) * 200) + "%" : "0%";
   const pin = (x: number, z: number) => ({
     left: toPct(x, box.x0, box.x1) + "%",
     top: toPct(z, box.z0, box.z1) + "%",
@@ -67,7 +69,7 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
       <button type="button" className={"nf-map" + (radar && !h.meta.safe ? " danger" : "")}
         onClick={() => { sfx.click(); setBig(true); }} title={fa ? "نقشه و علامت‌گذاری" : "map & marker"}>
         <span className="nf-map-art" style={{ backgroundImage: "url(" + src + ")" }}>
-          {radar && <i className="nf-map-zone" style={{ width: (radar.circle / Math.abs(box.x1)) * 50 + "%" }} />}
+          {radar && <i className="nf-map-zone" style={{ width: zonePct }} />}
           <i className="nf-map-me" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
           {wp && <i className="nf-map-pin" style={pin(wp.x, wp.z)} />}
         </span>
@@ -83,7 +85,7 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
           </header>
           <div className="nf-bigmap-art" onPointerDown={mark}
             style={{ backgroundImage: "url(" + src + ")", aspectRatio: Math.abs(box.x1 - box.x0) + " / " + Math.abs(box.z1 - box.z0) }}>
-            {radar && <i className="nf-map-zone" style={{ width: (radar.circle / Math.abs(box.x1)) * 50 + "%" }} />}
+            {radar && <i className="nf-map-zone" style={{ width: zonePct }} />}
             <i className="nf-map-me big" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
             {wp && <i className="nf-map-pin big" style={pin(wp.x, wp.z)}><span>{wp.dist} m</span></i>}
             <small className="n">N</small>
@@ -108,7 +110,12 @@ export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
    <span><Crosshair/>{h.kills}</span>
   </div>
   {h.spectate!==undefined&&<div className="nf-spectate" dir="ltr">
-   <Eye/><b>{fa?"تماشای بازمانده‌ها":"SPECTATING"}</b><span>{h.spectate}s</span>
+   <Eye/>
+   <button type="button" onClick={()=>engine?.stepSpectate(-1)} aria-label="prev">‹</button>
+   <b>{h.spectateName||(fa?"تماشای بازمانده‌ها":"SPECTATING")}</b>
+   {typeof h.spectateKills==="number"&&<small>· {h.spectateKills}K</small>}
+   <button type="button" onClick={()=>engine?.stepSpectate(1)} aria-label="next">›</button>
+   <span>{h.spectate}s</span>
    <button type="button" onClick={()=>engine?.skipSpectate()}>{fa?"پایان":"end"}</button>
   </div>}
   <MapPanel h={h} engine={engine}/>

@@ -29,9 +29,12 @@ export type GameMsg =
       a: number; vx: number; vz: number;
       /** armor left (0..100) */
       ar?: number;
+      /** equipped weapon id */
+      w?: string;
     }
   | { t: "sh"; f: string; ox: number; oy: number; oz: number; ex: number; ey: number; ez: number }
   | { t: "hit"; f: string; to: string; dmg: number; head: number; /** 1 = ignores armor (grenade) */ g?: number }
+  | { t: "kill"; f: string; victim: string; killer: string; head: number }
   | { t: "nade"; f: string; k: string; x: number; y: number; z: number; vx: number; vy: number; vz: number }
   | { t: "boom"; f: string; k: string; x: number; y: number; z: number };
 
@@ -161,16 +164,21 @@ function probeRealtime(): Promise<{ ok: boolean; ms: number }> {
   return new Promise((resolve) => {
     const t0 = performance.now();
     let done = false;
+    let timer = 0;
+    const link = openRoom(
+      `probe${randCode(4)}`,
+      () => {},
+      () => finish(true),
+      () => finish(false)
+    );
     const finish = (ok: boolean) => {
       if (done) return;
       done = true;
+      window.clearTimeout(timer);
+      try { link.stop(); } catch { /* ignore */ }
       resolve({ ok, ms: Math.round(performance.now() - t0) });
     };
-    const link = openRoom(`probe${randCode(4)}`, () => {}, () => finish(true), () => finish(false));
-    window.setTimeout(() => {
-      link.stop();
-      finish(false);
-    }, 6500);
+    timer = window.setTimeout(() => finish(false), 6500);
   });
 }
 
@@ -245,7 +253,8 @@ export class NetSession {
   private clients = new Map<string, MqttClient>();
   private active = new Set<string>();
   private retries = new Set<number>();
-  private lastSeq = new Map<string, number>();
+  private seenSeq = new Map<string, { max: number; set: Set<number> }>();
+  private lastRosterSeq = new Map<string, number>();
   /** brokers that carry the high frequency packets — same pair on every client */
   private primary = new Set<string>();
   private readySent = false;
@@ -540,20 +549,36 @@ export class NetSession {
     const from = (msg as { f?: string }).f ?? "";
     const seq = (msg as { s?: number }).s;
     if (from && typeof seq === "number") {
-      // Brokers have very different latencies, so the same packet can arrive
-      // twice and an older one can arrive after a newer one — the roster is a
-      // snapshot, so applying it out of order made the opponent vanish. Keep
-      // one high-water mark per sender and drop anything that is not newer.
-      const last = this.lastSeq.get(from);
-      if (last !== undefined) {
-        if (seq === last) return; // the same packet from another broker
-        if (seq < last) {
-          // a client restart counts `s` again from 1 — treat that as a new stream
-          const restart = seq <= 2 && last > 4;
-          if (!restart) return;
+      // Deduplicate mirrored broker copies with a 256-slot sliding window so
+      // out-of-order combat packets (sh/hit/nade/kill) are NEVER dropped.
+      let win = this.seenSeq.get(from);
+      if (!win) {
+        win = { max: seq, set: new Set([seq]) };
+        this.seenSeq.set(from, win);
+      } else {
+        // client restart resets seq back to 1
+        if (seq <= 2 && win.max > 10) {
+          win.max = seq;
+          win.set.clear();
+          win.set.add(seq);
+          this.lastRosterSeq.delete(from);
+        } else if (win.set.has(seq) || seq < win.max - 256) {
+          return;
+        } else {
+          win.set.add(seq);
+          if (seq > win.max) win.max = seq;
+          if (win.set.size > 320) {
+            const floor = win.max - 256;
+            for (const v of win.set) if (v < floor) win.set.delete(v);
+          }
         }
       }
-      this.lastSeq.set(from, seq);
+      // roster snapshots must still apply monotonically
+      if (msg.t === "roster") {
+        const lastR = this.lastRosterSeq.get(from) ?? -1;
+        if (seq <= lastR) return;
+        this.lastRosterSeq.set(from, seq);
+      }
     }
     this.handleData(msg);
   }
@@ -571,10 +596,10 @@ export class NetSession {
       return;
     }
     if (this.rt && this.rt.status === "open") {
-      this.rt.send(out);
+      this.rt.send(out, out.t !== "st");
       return;
     }
-    const gameplay = out.t === "st" || out.t === "sh" || out.t === "hit" || out.t === "nade" || out.t === "boom";
+    const gameplay = out.t === "st" || out.t === "sh" || out.t === "hit" || out.t === "kill" || out.t === "nade" || out.t === "boom";
     this.clients.forEach((client, url) => {
       if (!this.active.has(url)) return;
       // state packets are frequent: keep them on the primary pair so the public
@@ -757,7 +782,8 @@ export class NetSession {
       if (msg.id && msg.id !== this.self.id) {
         const wasHost = this.peers.get(msg.id)?.role === "host";
         this.peers.delete(msg.id);
-        this.lastSeq.delete(msg.id);
+        this.seenSeq.delete(msg.id);
+        this.lastRosterSeq.delete(msg.id);
         this.onPeerGone?.(msg.id);
         if (this.role === "host") this.pushRoster();
         else if (wasHost) this.fail("hostGone");
@@ -828,7 +854,8 @@ export class NetSession {
     this.active.clear();
     this.retries.forEach((id) => window.clearTimeout(id));
     this.retries.clear();
-    this.lastSeq.clear();
+    this.seenSeq.clear();
+    this.lastRosterSeq.clear();
     this.readySent = false;
     this.broker = "";
     if (this.ws) {

@@ -29,7 +29,7 @@ export type LinkStatus = "connecting" | "open" | "closed";
 
 export interface RoomLink {
   status: LinkStatus;
-  send: (payload: unknown) => void;
+  send: (payload: unknown, priority?: boolean) => void;
   stop: () => void;
 }
 
@@ -59,7 +59,9 @@ export function openRoom(
   onFail: () => void
 ): RoomLink {
   const link: RoomLink = { status: "connecting", send: () => {}, stop: () => {} };
-  const budget = throttle(9);
+  /** separate budgets: movement frames never starve shots, hits, nades or lobby control */
+  const stateBudget = throttle(7);
+  const priorityBudget = throttle(18);
   let channel: RealtimeChannel | null = null;
   let opened = false;
   let stopped = false;
@@ -106,9 +108,9 @@ export function openRoom(
     return link;
   }
 
-  link.send = (payload) => {
+  link.send = (payload, priority = false) => {
     if (!channel || link.status !== "open") return;
-    if (!budget()) return;
+    if (priority ? !priorityBudget() : !stateBudget()) return;
     try {
       void channel.send({ type: "broadcast", event: "m", payload });
     } catch {

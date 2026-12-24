@@ -284,9 +284,17 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       <Row label={t("set.vivid")} hint={t("set.vividHint")}>
         <Toggle on={s.vivid !== false} onChange={(v) => updateSettings({ vivid: v })} />
       </Row>
+      <Row label={lang==="fa"?"سایهٔ اطراف تصویر":"Vignette"} hint={lang==="fa"?"خاموش کردن روی گوشی ضعیف روان‌تر است":"turn off for a cleaner, lighter picture"}>
+        <Toggle on={s.vignette !== false} onChange={(v) => updateSettings({ vignette: v })} />
+      </Row>
       <Row label={lang==="fa"?"سایه‌های پویا":"Dynamic shadows"}><Toggle on={save.storm.shadows!==false} onChange={v=>modify({shadows:v})}/></Row>
       <Row label={lang==="fa"?"لرزش دوربین":"Camera shake"}><Toggle on={save.storm.shake!==false} onChange={v=>modify({shake:v})}/></Row>
       <Row label={lang==="fa"?"وضوح تصویر":"Render scale"}><div className="rv-choices">{[.75,1,1.15].map(n=><button key={n} aria-pressed={(save.storm.scale||1)===n} onClick={()=>modify({scale:n})}>{Math.round(100*n)}%</button>)}</div></Row>
+      <Row label={lang==="fa"?"تنظیم خودکار گرافیک":"Reset graphics"}>
+        <button type="button" onClick={() => { updateSettings({ quality: "medium", vivid: true, vignette: true }); modify({ shadows: true, scale: 1 }); sfx.click(); }} className="pill px-2.5 py-1 text-[11px] text-white/80">
+          {lang==="fa"?"بازنشانی":"auto"}
+        </button>
+      </Row>
       <Row label={t("set.showFps")}>
         <Toggle on={s.showFps} onChange={(v) => updateSettings({ showFps: v })} />
       </Row>

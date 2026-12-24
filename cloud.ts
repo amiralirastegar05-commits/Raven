@@ -84,6 +84,7 @@ async function rpcWith<T>(token: string, fn: string, args: Record<string, unknow
 }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000, token?: string): Promise<T> {
+  const bearer = token || (await ensureAuthToken()) || CLOUD_ANON;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   try {
@@ -91,7 +92,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000,
       method: "POST",
       headers: {
         apikey: CLOUD_ANON,
-        Authorization: `Bearer ${token || CLOUD_ANON}`,
+        Authorization: `Bearer ${bearer}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
@@ -120,6 +121,7 @@ export interface RunPayload {
   kills: number;
   headshots: number;
   coins: number;
+  online?: boolean;
 }
 
 /** post a finished match; the server keeps only personal bests */
@@ -132,12 +134,18 @@ export async function submitRun(run: RunPayload, name: string, avatar: string): 
     p_kills: Math.round(run.kills),
     p_headshots: Math.round(run.headshots),
     p_coins: Math.round(run.coins),
+    p_online: !!run.online,
   });
   return !!out?.ok;
 }
 
-export async function fetchBoard(mode: string, limit = 25): Promise<BoardRow[]> {
-  const rows = await rpc<BoardRow[]>("raven_board", { p_mode: mode, p_limit: limit, p_key: playerKey() });
+export async function fetchBoard(mode: string, limit = 25, onlyOnline = false): Promise<BoardRow[]> {
+  const rows = await rpc<BoardRow[]>("raven_board", {
+    p_mode: mode,
+    p_limit: limit,
+    p_key: playerKey(),
+    p_only_online: onlyOnline,
+  });
   return (rows || []).map((r) => ({
     ...r,
     value: Number(r.value),
@@ -182,6 +190,7 @@ export interface AuthUser {
 
 const AUTH_STORE = "raven.auth.v1";
 let authCache: AuthUser | null | undefined;
+let refreshInflight: Promise<string | null> | null = null;
 
 export function authUser(): AuthUser | null {
   if (authCache !== undefined) return authCache;
@@ -192,6 +201,54 @@ export function authUser(): AuthUser | null {
     authCache = null;
   }
   return authCache;
+}
+
+/** returns a valid access token for the signed-in user, refreshing when near expiry */
+async function ensureAuthToken(): Promise<string | null> {
+  const u = authUser();
+  if (!u?.token) return null;
+  if (!u.expires || u.expires - Date.now() > 60_000) return u.token;
+  if (!u.refresh) return u.token;
+  if (!refreshInflight) {
+    refreshInflight = (async () => {
+      try {
+        const res = await fetch(`${URL_BASE}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { apikey: CLOUD_ANON, Authorization: `Bearer ${CLOUD_ANON}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: u.refresh }),
+        });
+        if (!res.ok) {
+          if (res.status === 400 || res.status === 401) setAuth(null);
+          return null;
+        }
+        const data = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { email?: string } };
+        if (!data.access_token) return null;
+        const next: AuthUser = {
+          email: data.user?.email || u.email,
+          token: data.access_token,
+          refresh: data.refresh_token || u.refresh,
+          expires: Date.now() + (data.expires_in ?? 3600) * 1000,
+        };
+        setAuth(next);
+        return next.token;
+      } catch {
+        return u.token;
+      } finally {
+        refreshInflight = null;
+      }
+    })();
+  }
+  return refreshInflight;
+}
+
+/** server-side check: true only when the signed-in account has creator/admin access */
+export async function isAdmin(): Promise<boolean> {
+  if (!authUser()) return false;
+  try {
+    return !!(await rpc<boolean>("raven_is_admin", {}));
+  } catch {
+    return false;
+  }
 }
 
 function setAuth(u: AuthUser | null) {
@@ -400,12 +457,13 @@ export async function chatInbox(): Promise<Record<string, ChatPing>> {
 
 export type BoardPeriod = "day" | "week" | "month" | "year" | "all";
 
-export async function fetchPeriodBoard(mode: string, period: BoardPeriod, limit = 25): Promise<BoardRow[]> {
+export async function fetchPeriodBoard(mode: string, period: BoardPeriod, limit = 25, onlyOnline = false): Promise<BoardRow[]> {
   const rows = await rpc<BoardRow[]>("raven_board_period", {
     p_mode: mode,
     p_period: period,
     p_limit: limit,
     p_key: playerKey(),
+    p_only_online: onlyOnline,
   });
   return (rows || []).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank), isMe: !!r.isMe }));
 }
@@ -439,23 +497,71 @@ export async function claimGrants(): Promise<GrantResult> {
   }
 }
 
-export async function adminGrant(code: string, email: string, coins: number, gems: number): Promise<{ ok: boolean; reason?: string }> {
+export interface GlobalChatRow {
+  id: number;
+  name: string;
+  body: string;
+  mine: boolean;
+  at: number;
+}
+
+export async function globalList(afterId = 0, limit = 60): Promise<GlobalChatRow[]> {
   try {
-    return await rpc<{ ok: boolean; reason?: string }>("raven_admin_grant", {
-      p_code: code,
-      p_email: email,
-      // the server clamps to 1,000,000,000 coins / 100,000,000 gems
-      p_coins: Math.min(Math.max(0, Math.round(coins)), 1000000000),
-      p_gems: Math.min(Math.max(0, Math.round(gems)), 100000000),
+    const rows = await rpc<GlobalChatRow[]>("raven_global_list", {
+      p_key: playerKey(),
+      p_after_id: afterId,
+      p_limit: limit,
     });
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function globalSend(body: string): Promise<{ ok: boolean; reason?: string; id?: number; name?: string; body?: string; at?: number }> {
+  await joinCloudSafe();
+  try {
+    return (await rpc<{ ok: boolean; reason?: string; id?: number; name?: string; body?: string; at?: number }>("raven_global_send", {
+      p_key: playerKey(),
+      p_body: body.slice(0, 220),
+    })) || { ok: false, reason: "error" };
   } catch {
     return { ok: false, reason: "error" };
   }
 }
 
+export async function globalWipe(): Promise<boolean> {
+  try {
+    const r = await rpc<{ ok?: boolean }>("raven_global_wipe", {});
+    return !!r?.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function globalReport(msgId: number, reason = "spam"): Promise<boolean> {
+  try {
+    const r = await rpc<{ ok?: boolean }>("raven_global_report", { p_key: playerKey(), p_msg_id: msgId, p_reason: reason });
+    return !!r?.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function blockPlayer(targetName: string): Promise<boolean> {
+  try {
+    const r = await rpc<{ ok?: boolean }>("raven_player_block", { p_key: playerKey(), p_target_name: targetName });
+    return !!r?.ok;
+  } catch {
+    return false;
+  }
+}
+
 export interface AdminPlayerRow {
+  player_key: string;
+  friend_code: string | null;
   name: string;
-  /** guests have no account yet — deposits fall back to the player name */
+  /** guests have no account yet — deposits fall back to the player key */
   email: string | null;
   online: boolean;
   last_seen: string | null;
@@ -469,10 +575,10 @@ export interface AdminPlayerRow {
   deposited: number;
 }
 
-/** every player that has an account, newest activity first (admin code required) */
-export async function adminPlayers(code: string, limit = 40): Promise<AdminPlayerRow[]> {
+/** every player (guests included), newest activity first — creator JWT required */
+export async function adminPlayers(limit = 60): Promise<AdminPlayerRow[]> {
   try {
-    const rows = await rpc<AdminPlayerRow[]>("raven_admin_players", { p_code: code, p_limit: limit });
+    const rows = await rpc<AdminPlayerRow[]>("raven_admin_players", { p_limit: limit });
     return (rows || []).map((r) => ({
       ...r,
       coins: Number(r.coins) || 0,
@@ -499,20 +605,18 @@ export interface AdminDepositResult {
 }
 
 /**
- * credit coins/gems to one player. `target` may be an email, a player name or a
- * friend code, so the panel can pay someone who never signed up for an account.
- * The credits land in `raven_grants` and the client wallet picks them up on the
- * next launch (or within a minute while the app is open).
+ * credit coins/gems to one player (creator JWT required).
+ * `playerKeyArg` targets an exact row (avoiding guest name collisions); `target`
+ * may also be an email, player name or friend code.
  */
-export async function adminDeposit(code: string, target: string, coins: number, gems: number, note = "admin"): Promise<AdminDepositResult> {
+export async function adminDeposit(target: string, coins: number, gems: number, note = "admin", playerKeyArg?: string): Promise<AdminDepositResult> {
   try {
     return (await rpc<AdminDepositResult>("raven_admin_deposit", {
-      p_code: code,
       p_target: target,
-      // the server clamps to 1,000,000,000 coins / 100,000,000 gems
       p_coins: Math.min(Math.max(0, Math.round(coins)), 1000000000),
       p_gems: Math.min(Math.max(0, Math.round(gems)), 100000000),
       p_note: note.slice(0, 120),
+      p_player_key: playerKeyArg || null,
     })) || { ok: false, reason: "error" };
   } catch {
     return { ok: false, reason: "error" };
@@ -529,10 +633,10 @@ export interface AdminGrantRow {
   claimed: boolean;
 }
 
-/** the deposit ledger, newest first (admin code required) */
-export async function adminGrantLog(code: string, limit = 20): Promise<AdminGrantRow[]> {
+/** the deposit ledger, newest first — creator JWT required */
+export async function adminGrantLog(limit = 20): Promise<AdminGrantRow[]> {
   try {
-    const rows = await rpc<AdminGrantRow[]>("raven_admin_grant_log", { p_code: code, p_limit: limit });
+    const rows = await rpc<AdminGrantRow[]>("raven_admin_grant_log", { p_limit: limit });
     return (rows || []).map((r) => ({ ...r, coins: Number(r.coins) || 0, gems: Number(r.gems) || 0 }));
   } catch {
     return [];
@@ -653,10 +757,10 @@ export interface RootLogRow {
   created_at: string;
 }
 
-/** accounts with their live wallet, newest activity first */
-export async function rootSearch(code: string, q = "", limit = 60): Promise<RootPlayerRow[]> {
+/** accounts with their live wallet, newest activity first — creator JWT required */
+export async function rootSearch(q = "", limit = 60): Promise<RootPlayerRow[]> {
   try {
-    const rows = asRows<RootPlayerRow>(await rpc<unknown>("raven_root_search", { p_code: code, p_q: q, p_limit: limit }));
+    const rows = asRows<RootPlayerRow>(await rpc<unknown>("raven_root_search", { p_q: q, p_limit: limit }));
     return rows.map((r) => ({
       ...r,
       coins: Number(r.coins) || 0,
@@ -673,13 +777,11 @@ export async function rootSearch(code: string, q = "", limit = 60): Promise<Root
 
 /** rewrite an account: profile fields plus a patch merged into its cloud save */
 export async function rootUpdate(
-  code: string,
   key: string,
   patch: { name?: string | null; email?: string | null; creator?: boolean | null; data?: Record<string, unknown> | null },
 ): Promise<{ ok: boolean; reason?: string }> {
   try {
     return await rpc<{ ok: boolean; reason?: string }>("raven_root_update", {
-      p_code: code,
       p_key: key,
       p_name: patch.name ?? null,
       p_email: patch.email ?? null,
@@ -691,9 +793,9 @@ export async function rootUpdate(
   }
 }
 
-export async function rootBoard(code: string, mode: string | null, period = "all", limit = 60): Promise<RootScoreRow[]> {
+export async function rootBoard(mode: string | null, period = "all", limit = 60): Promise<RootScoreRow[]> {
   try {
-    const rows = asRows<RootScoreRow>(await rpc<unknown>("raven_root_board", { p_code: code, p_mode: mode, p_period: period, p_limit: limit }));
+    const rows = asRows<RootScoreRow>(await rpc<unknown>("raven_root_board", { p_mode: mode, p_period: period, p_limit: limit }));
     return rows.map((r) => ({ ...r, id: Number(r.id), value: Number(r.value), kills: Number(r.kills), headshots: Number(r.headshots) }));
   } catch {
     return [];
@@ -701,13 +803,11 @@ export async function rootBoard(code: string, mode: string | null, period = "all
 }
 
 export async function rootBoardSet(
-  code: string,
   id: number,
   v: { value?: number; kills?: number; headshots?: number; mode?: string },
 ): Promise<boolean> {
   try {
     await rpc("raven_root_board_set", {
-      p_code: code,
       p_id: id,
       p_value: v.value ?? null,
       p_kills: v.kills ?? null,
@@ -720,18 +820,18 @@ export async function rootBoardSet(
   }
 }
 
-export async function rootBoardDelete(code: string, id: number): Promise<boolean> {
+export async function rootBoardDelete(id: number): Promise<boolean> {
   try {
-    await rpc("raven_root_board_delete", { p_code: code, p_id: id });
+    await rpc("raven_root_board_delete", { p_id: id });
     return true;
   } catch {
     return false;
   }
 }
 
-export async function rootBoardClear(code: string, mode: string): Promise<number> {
+export async function rootBoardClear(mode: string): Promise<number> {
   try {
-    const r = await rpc<{ ok: boolean; rows: number }>("raven_root_board_clear", { p_code: code, p_mode: mode });
+    const r = await rpc<{ ok: boolean; rows: number }>("raven_root_board_clear", { p_mode: mode });
     return Number(r?.rows) || 0;
   } catch {
     return 0;
@@ -739,7 +839,6 @@ export async function rootBoardClear(code: string, mode: string): Promise<number
 }
 
 export async function rootBoardAdd(
-  code: string,
   name: string,
   mode: string,
   value: number,
@@ -748,7 +847,6 @@ export async function rootBoardAdd(
 ): Promise<boolean> {
   try {
     await rpc("raven_root_board_add", {
-      p_code: code,
       p_name: name,
       p_mode: mode,
       p_value: value,
@@ -761,9 +859,9 @@ export async function rootBoardAdd(
   }
 }
 
-export async function rootLog(code: string, limit = 40): Promise<RootLogRow[]> {
+export async function rootLog(limit = 40): Promise<RootLogRow[]> {
   try {
-    return asRows<RootLogRow>(await rpc<unknown>("raven_root_log_list", { p_code: code, p_limit: limit }));
+    return asRows<RootLogRow>(await rpc<unknown>("raven_root_log_list", { p_limit: limit }));
   } catch {
     return [];
   }

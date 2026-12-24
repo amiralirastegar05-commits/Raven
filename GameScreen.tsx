@@ -173,12 +173,14 @@ const ActionButtons = memo(function ActionButtons({
   blade, disguised, engineRef,
   cooldown,
   grenades,
+  mode,
 }: {
   engineRef: EngineRef;
   blade: boolean;
   disguised: boolean;
   cooldown: number;
   grenades: number;
+  mode: string;
 }) {
   const save = useSave();
   const s = save.settings;
@@ -264,7 +266,7 @@ const ActionButtons = memo(function ActionButtons({
       </div>
       {/* GRENADE */}
       <div className="nf-action pointer-events-auto absolute z-20 select-none"
-        hidden={["gungame","melee","oneshot"].includes(save.mode)||(save.mode==="infection"&&engineRef.current?.player.team===1)} style={{ ...box("nade"), opacity: grenades > 0 ? 1 : 0.45 }}
+        hidden={["gungame","melee","oneshot"].includes(mode)||(mode==="infection"&&engineRef.current?.player.team===1)} style={{ ...box("nade"), opacity: grenades > 0 ? 1 : 0.45 }}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -539,7 +541,7 @@ function DifficultyPicker({ engineRef }: { engineRef: EngineRef; }) {
         <span className="text-[12px] font-extrabold">{t("game.difficulty")}</span>
         <span className="text-[10px] font-bold text-white/45">{t("game.difficultyHint")}</span>
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-4 gap-1">
         {opts.map((o) => {
           const on = save.difficulty === o.v;
           return (
@@ -616,6 +618,15 @@ export default function GameScreen({
   const hipRef = useRef<HTMLDivElement>(null);
   const ids = useRef({ hit: 0, dmg: 0, pop: 0, count: 0 });
   const deathTimer = useRef<number | undefined>(undefined);
+  const timers = useRef(new Set<number>());
+  const later = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+    }, ms);
+    timers.current.add(id);
+    return id;
+  };
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -635,15 +646,16 @@ export default function GameScreen({
   const otherGun = (() => {
     const s = getSave();
     const first = getSkin(s.skin).gun ?? s.weapon;
-    const owned = [s.secondary,first,"knife",...s.weapons,"awm"].filter((x) => x && x !== gun);
-    return gun===first?owned[0]??"knife":first;
+    const owned = [s.secondary, first, "knife", ...s.weapons].filter((x, i, a) => x && x !== gun && a.indexOf(x) === i);
+    return gun === first ? (owned[0] ?? "knife") : first;
   })();
   const [result, setResult] = useState<MatchResult | null>(null);
   const [paused, setPaused] = useState(false);
   // "random" is resolved once per match so the arena never changes mid-game
   // peek (not take): StrictMode and any re-render must find the same room again
   const netMatch = useRef(peekPendingMatch());
-  const mapIdRef = useRef(netMatch.current?.map ?? (isRoyale(save.mode)?"island":pickMapId(save.map)));
+  const activeMode = (netMatch.current?.mode ?? save.mode) as typeof save.mode;
+  const mapIdRef = useRef(netMatch.current?.map ?? (isRoyale(activeMode) ? "island" : pickMapId(save.map)));
   const map = getMap(mapIdRef.current);
 
   useEffect(() => {
@@ -653,23 +665,29 @@ export default function GameScreen({
       onHud: setHud,
       onFeed: (f) => {
         setFeed((l) => [...l.slice(-3), f]);
-        window.setTimeout(() => setFeed((l) => l.filter((x) => x.id !== f.id)), 5500);
+        later(() => setFeed((l) => l.filter((x) => x.id !== f.id)), 5500);
       },
       onDeath: (d) => {
         setDeath(d);
         window.clearTimeout(deathTimer.current);
-        // one-life modes end the run instead of offering a respawn
-        const oneLife = isLastStand(engine?.mode ?? getSave().mode);
+        const oneLife = isLastStand(engine?.mode ?? activeMode);
         deathTimer.current = window.setTimeout(() => setShowDeath(true), oneLife ? 520 : 2070);
       },
       onEnd: (r) => {
+        window.clearTimeout(deathTimer.current);
         setShowDeath(false);
         setResult(r);
-        // publish to the cloud ladder — only the three ranked modes are listed
         if ((BOARD_MODES as readonly string[]).includes(r.mode)) {
           const s2 = getSave();
           void submitRun(
-            { mode: r.mode, value: r.kills * 100 + (r.won ? 30 : 0) + Math.min(99, r.bestStreak), kills: r.kills, headshots: r.headshots, coins: r.coins },
+            {
+              mode: r.mode,
+              value: r.kills * 100 + (r.won ? 30 : 0) + Math.min(99, r.bestStreak),
+              kills: r.kills,
+              headshots: r.headshots,
+              coins: r.coins,
+              online: !!netMatch.current,
+            },
             s2.name || "Player",
             s2.skin || "rookie"
           ).catch(() => {});
@@ -678,14 +696,14 @@ export default function GameScreen({
       onPopup: (text, kind) => {
         const id = ++ids.current.pop;
         setPopups((p) => [...p.slice(-2), { id, text, kind }]);
-        window.setTimeout(() => setPopups((p) => p.filter((x) => x.id !== id)), 1400);
+        later(() => setPopups((p) => p.filter((x) => x.id !== id)), 1400);
       },
       onHitMarker: (head, kill) => setHit({ id: ++ids.current.hit, head, kill }),
       onDamage: (angle) => setDmg({ id: ++ids.current.dmg, angle }),
       onCountdown: (text) => {
         const id = ++ids.current.count;
         setCount({ id, text });
-        window.setTimeout(() => setCount((c) => (c && c.id === id && text !== "TIME UP!" ? null : c)), 1000);
+        later(() => setCount((c) => (c && c.id === id && text !== "TIME UP!" ? null : c)), 1000);
       },
       onRespawn: () => {
         window.clearTimeout(deathTimer.current);
@@ -698,12 +716,13 @@ export default function GameScreen({
       try {
         const s = getSave();
         const cos = getSkin(s.skin);
+        const runMode = (netMatch.current?.mode ?? s.mode) as typeof s.mode;
         // guest characters always carry their signature weapon
-        const ownGun = s.mode==="gungame"?"lynx":s.mode==="melee"?s.secondary:cos.gun ?? s.weapon;
+        const ownGun = runMode === "gungame" ? "lynx" : runMode === "melee" ? s.secondary : cos.gun ?? s.weapon;
         engine = new Engine({
           container: hostRef.current,
           map: getMap(mapIdRef.current),
-          duration: netMatch.current?.duration ?? (isRoyale(s.mode)?240:s.duration),
+          duration: netMatch.current?.duration ?? (isRoyale(runMode) ? 240 : s.duration),
           skin: getSkin(s.skin),
           cos: s.cos,
           name: s.name,
@@ -715,7 +734,7 @@ export default function GameScreen({
           weaponLevel: s.weaponLevels?.[ownGun] ?? 1,
           attachments: attachmentsOf(s.attachments, ownGun),
           thirdPerson: s.thirdPerson === true,
-          mode: (netMatch.current?.mode ?? s.mode) as typeof s.mode,
+          mode: runMode,
           team: 0,
           net: netMatch.current
             ? { self: netMatch.current.self, players: netMatch.current.players, send: netMatch.current.send, on: netMatch.current.on }
@@ -724,12 +743,10 @@ export default function GameScreen({
         });
         engine.setOverlayEls(scopeRef.current, hipRef.current);
         clearPendingMatch();
-        (window as unknown as { __bs?: Engine }).__bs = engine; // debug handle
         engineRef.current = engine;
         setLoading(false);
       } catch (e) {
         console.error(e);
-        // keep the real reason on screen: "engine failed" alone is impossible to act on
         const msg = e instanceof Error ? e.message : String(e);
         const at = e instanceof Error && e.stack ? (e.stack.split("\n")[1] || "").trim().slice(0, 90) : "";
         setError((msg || "unknown error") + (at ? " · " + at : ""));
@@ -741,8 +758,9 @@ export default function GameScreen({
       clearPendingMatch();
       window.clearTimeout(t);
       window.clearTimeout(deathTimer.current);
+      timers.current.forEach((id) => window.clearTimeout(id));
+      timers.current.clear();
       engine?.dispose();
-      delete (window as {__bs?:Engine}).__bs;
       engineRef.current = null;
     };
   }, []);
@@ -770,7 +788,7 @@ export default function GameScreen({
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "KeyQ" && e.code !== "Digit2") return;
       e.preventDefault();
-      if(getSave().mode==="gungame"||getSave().mode==="melee"||engineRef.current?.after.locked||air)return;
+      if(activeMode==="gungame"||activeMode==="melee"||engineRef.current?.after.locked||air)return;
       const next=otherGun;
       engineRef.current?.setWeapon(next);
       setGun(engineRef.current?.weapon.id||next);
@@ -782,7 +800,7 @@ export default function GameScreen({
 
 
   return (
-    <div className="nf-game absolute inset-0 overflow-hidden bg-black" onContextMenu={(e) => e.preventDefault()}>
+    <div className={`nf-game absolute inset-0 overflow-hidden bg-black${save.settings.vignette === false ? " no-vignette" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <div ref={hostRef} className="absolute inset-0" />
       <ScopeOverlay scopeRef={scopeRef} hipRef={hipRef} />
 
@@ -790,7 +808,7 @@ export default function GameScreen({
 
       {hud&&!paused&&!result&&engineRef.current&&<FieldHUD e={engineRef.current}/>}
       {/* two-rifle loadout: tap to flick, or press Q */}
-      {playing && !air && save.mode!=="gungame"&&save.mode!=="melee"&&!(save.mode==="infection"&&engineRef.current?.player.team===1)&& !engineRef.current?.after.locked && !engineRef.current?.field.ride && (
+      {playing && !air && activeMode!=="gungame"&&activeMode!=="melee"&&!(activeMode==="infection"&&engineRef.current?.player.team===1)&& !engineRef.current?.after.locked && !engineRef.current?.field.ride && (
         <div className="nf-slings pointer-events-auto absolute left-[max(6px,env(safe-area-inset-left))] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1">
           {[
             { id: gun, active: true },
@@ -882,7 +900,7 @@ export default function GameScreen({
           <Joystick engineRef={engineRef} scale={scale} />
           <LookZone engineRef={engineRef} />
           {!air&&!engineRef.current?.field.ride&&!engineRef.current?.after.locked&&<>
-          <ActionButtons blade={isMelee(hud?.weaponId??gun)} disguised={!!engineRef.current?.field.prop} engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} />
+          <ActionButtons blade={isMelee(hud?.weaponId??gun)} disguised={!!engineRef.current?.field.prop} engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} mode={activeMode} />
           {/* reload */}
           <button
             type="button"
@@ -946,14 +964,19 @@ export default function GameScreen({
       )}
 
       {showDeath && death && !result && hud?.phase!=="ended" && hud?.spectate===undefined && (
-        <DeathScreen info={death} score={hud?.kills ?? death.kills} oneLife={isLastStand(hud?.mode ?? getSave().mode)}
+        <DeathScreen info={death} score={hud?.kills ?? death.kills} oneLife={isLastStand(hud?.mode ?? activeMode)}
           onRespawn={() => engineRef.current?.respawn()} />
       )}
       {result && <Results r={result} mapId={map.id}
-        onReplay={() => { netMatch.current?.leave(); onReplay(); }}
+        onReplay={() => {
+          const wasOnline = !!netMatch.current;
+          netMatch.current?.leave();
+          if (wasOnline) onExit();
+          else onReplay();
+        }}
         onExit={() => { netMatch.current?.leave(); onExit(); }} />}
       {paused && !result && (
-        <PauseMenu onResume={() => setPaused(false)} onQuit={onExit} engineRef={engineRef} />
+        <PauseMenu onResume={() => setPaused(false)} onQuit={() => { netMatch.current?.leave(); onExit(); }} engineRef={engineRef} />
       )}
 
       {loading&&!error&&<Insertion mapId={map.id}/>}
