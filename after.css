@@ -53,18 +53,19 @@
 
 
 /* creator channels: one card per channel + the join reward */
-.as-join{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;padding:.7em .85em;border-radius:.5em;
+.as-join{display:flex;align-items:center;gap:.4em .6em;flex-wrap:wrap;padding:.55em .75em;border-radius:.5em;
  background:linear-gradient(120deg,#123044,#0a1c2b);border:1px solid #2b6d8f}
 .as-join b{color:#bff2ff;font-size:1.1em}
 .as-join span{color:#9dbdcd;font-size:.92em}
 .as-join em{margin-inline-start:auto;color:#ffd365;font-style:normal;font-weight:700}
-.as-channel{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;padding:.55em .6em;border-radius:.45em;
+.as-channel{display:flex;align-items:center;gap:.32em .45em;flex-wrap:wrap;padding:.4em .5em;border-radius:.45em;
  background:#051524b8;border:1px solid #1c4a63}
-.as-channel input{flex:1 1 12em;min-width:8em;font-size:.85em;padding:.5em .6em}
-.as-channel>b{flex:0 0 auto;color:#cfeaff;font-size:.98em}
-.as-channel>div{display:flex;gap:.4em;flex:0 0 auto}
-.as-channel>div button{flex:0 0 auto;display:flex;align-items:center;gap:.35em;padding:.5em .7em;border-radius:.4em;
- font-weight:700;font-size:.9em;background:#12293a;color:#cfeaff;border:1px solid #2b6d8f}
+.as-channel input{order:3;flex:1 0 100%;min-width:0;font-size:.78em;padding:.3em .5em;direction:ltr;text-align:left;background:#04101c;border:1px solid #1d4c66;border-radius:.32em;color:#8fd6ef}
+.as-channel>b{order:1;flex:0 0 auto;display:flex;align-items:center;gap:.42em;color:#d9f3ff;font-size:.93em;letter-spacing:.01em;line-height:1.35}
+.as-channel>b:before{content:"";width:.36em;height:.36em;border-radius:50%;background:#4be3ff;box-shadow:0 0 .55em #4be3ff}
+.as-channel>div{order:2;display:flex;gap:.4em;flex:0 0 auto;margin-inline-start:auto}
+.as-channel>div button{flex:0 0 auto;display:flex;align-items:center;gap:.32em;padding:.34em .58em;border-radius:.4em;
+ font-weight:700;font-size:.82em;background:#12293a;color:#cfeaff;border:1px solid #2b6d8f}
 .as-channel>div button.s-gold{background:linear-gradient(#ffd15a,#e08b1e);color:#20160a;border-color:#ffe6a3}
 .as-channel>div button[disabled]{opacity:.62}
 .as-channel svg{width:1.05em;height:1.05em}

@@ -261,6 +261,41 @@ export class Weather {
 /* ------------------------------------------------------------------ */
 /* sky dome, sun, stars, clouds                                        */
 /* ------------------------------------------------------------------ */
+
+/** soft billowing puff used by the cloud layer */
+function puffTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  const rnd = mulberry32(4711);
+  x.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 26; i++) {
+    const r = 14 + rnd() * 30;
+    const cx = 64 + (rnd() - 0.5) * 52;
+    const cy = 46 + (rnd() - 0.5) * 30;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, "rgba(255,255,255,0.55)");
+    g.addColorStop(0.55, "rgba(255,255,255,0.24)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 128, 128);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class Sky {
   group = new THREE.Group();
   clouds = new THREE.Group();
@@ -269,6 +304,7 @@ export class Sky {
   t = 0;
 
   constructor(scene: THREE.Scene, def: MapDef) {
+    const sunDirV = new THREE.Vector3(...def.sun.dir).normalize();
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -277,12 +313,27 @@ export class Sky {
         top: { value: new THREE.Color(def.sky[0]) },
         mid: { value: new THREE.Color(def.sky[1]) },
         bot: { value: new THREE.Color(def.sky[2]) },
+        hazeCol: { value: new THREE.Color(def.sunDisc || def.sky[2]) },
+        sunCol: { value: new THREE.Color(def.sunDisc || def.sun.color) },
+        sunDir: { value: sunDirV.clone() },
       },
       vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;
-        void main(){ float h = vP.y; vec3 c = h>0.0 ? mix(mid, top, pow(clamp(h,0.0,1.0), 0.5)) : mix(mid, bot, pow(clamp(-h,0.0,1.0), 0.45)); gl_FragColor = vec4(c,1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 hazeCol; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vP;
+        void main(){
+          vec3 dir = normalize(vP);
+          float h = dir.y;
+          vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h, 0.0, 1.0), 0.5)) : mix(mid, bot, pow(clamp(-h, 0.0, 1.0), 0.45));
+          // soft bloom around the sun plus a wide atmospheric scatter
+          float sd = max(dot(dir, normalize(sunDir)), 0.0);
+          c += sunCol * (pow(sd, 42.0) * 0.85 + pow(sd, 5.0) * 0.13);
+          // horizon haze band: separates the map from the sky and adds depth
+          float band = 1.0 - smoothstep(0.0, 0.3, abs(h));
+          c = mix(c, hazeCol, band * 0.15);
+          // gentle vertical gradient noise keeps large skies from banding
+          c += (fract(sin(dot(dir.xz, vec2(12.99, 78.23))) * 43758.5) - 0.5) * 0.006;
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     });
     const geo = new THREE.SphereGeometry(600, 28, 18);
@@ -342,27 +393,34 @@ export class Sky {
     scene.add(this.group);
 
     if (def.clouds) {
-      const cm = new THREE.MeshBasicMaterial({
-        color: new THREE.Color("#ffffff").lerp(new THREE.Color(def.sky[1]), def.id === "city" ? 0.55 : def.id === "desert" ? 0.35 : 0.12),
-        transparent: true,
-        opacity: 0.92,
-        fog: false,
+      // soft layered sprites read far better than hard boxes, and cost one draw
+      // call per material rather than one per cube
+      const tex = puffTexture();
+      const tint = new THREE.Color("#ffffff").lerp(new THREE.Color(def.sky[1]), def.id === "city" ? 0.42 : def.id === "desert" ? 0.3 : 0.12);
+      const cm = new THREE.SpriteMaterial({
+        map: tex, color: tint, transparent: true, opacity: 0.62, depthWrite: false,
+        fog: false, blending: THREE.NormalBlending,
       });
-      const bg = new THREE.BoxGeometry(1, 1, 1);
-      this.disposables.push(cm, bg);
-      for (let i = 0; i < 16; i++) {
+      const cmLit = cm.clone();
+      cmLit.color = tint.clone().lerp(new THREE.Color(def.sunDisc || "#ffd9a0"), 0.35);
+      cmLit.opacity = 0.5;
+      this.disposables.push(tex, cm, cmLit);
+      const baseY = def.id === "island" ? 190 : 120;
+      for (let i = 0; i < 18; i++) {
         const g = new THREE.Group();
-        const parts = 3 + Math.floor(Math.random() * 3);
+        const parts = 3 + Math.floor(Math.random() * 4);
+        const spread = 26 + Math.random() * 34;
         for (let k = 0; k < parts; k++) {
-          const m = new THREE.Mesh(bg, cm);
-          m.scale.set(22 + Math.random() * 30, 5 + Math.random() * 3, 14 + Math.random() * 16);
-          m.position.set((Math.random() - 0.5) * 36, Math.random() * 3, (Math.random() - 0.5) * 20);
-          g.add(m);
+          const sp = new THREE.Sprite(Math.random() < 0.5 ? cm : cmLit);
+          const sc = 34 + Math.random() * 58;
+          sp.scale.set(sc, sc * (0.42 + Math.random() * 0.2), 1);
+          sp.position.set((Math.random() - 0.5) * spread, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * spread * 0.7);
+          g.add(sp);
         }
-        const base = Math.random() * 700 - 350;
-        g.position.set(base, (def.id==="island"?176:95) + Math.random() * 35, Math.random() * 700 - 350);
+        const base = Math.random() * 760 - 380;
+        g.position.set(base, baseY + Math.random() * 60, Math.random() * 760 - 380);
         this.clouds.add(g);
-        this.cloudList.push({ m: g, speed: 1.5 + Math.random() * 2, base });
+        this.cloudList.push({ m: g, speed: 1.4 + Math.random() * 2.6, base });
       }
       scene.add(this.clouds);
     }

@@ -413,8 +413,8 @@ function Hud({ hud, feed,engine }: { engine?:Engine;hud: HudState; feed: FeedEnt
         {feed.slice(-3).map((f) => (
           <div
             key={f.id}
-            className="flex max-w-full items-center gap-1 rounded-md border-2 bg-black/65 px-1.5 py-0.5 text-[11px] font-extrabold"
-            style={{ borderColor: f.mine ? "#22c55e" : f.died ? "#ef4444" : "rgba(255,255,255,0.25)", animation: "feedIn 0.25s ease both" }}
+            className="hud-feed flex max-w-full items-center gap-1 rounded-md border-2 bg-black/65 px-1.5 py-0.5 text-[11px] font-extrabold"
+            style={{ borderColor: f.mine ? "#22c55e" : f.died ? "#ef4444" : "rgba(255,255,255,0.25)", boxShadow: f.mine ? "0 0 14px rgba(34,197,94,.35)" : f.died ? "0 0 14px rgba(239,68,68,.35)" : "none" }}
           >
             <span className="truncate" style={{ color: f.mine ? "#86efac" : "#fff" }}>{f.killer}</span>
             <span className={f.head ? "text-yellow-300" : "text-red-400"}>{f.head ? <Icon name="scope" size={12} /> : <Icon name="arrow" size={12} />}</span>
@@ -842,9 +842,12 @@ export default function GameScreen({
         </div>
       )}
 
+      {/* low-health warning ring */}
+      {!!hud && hud.alive && hud.health > 0 && hud.health <= 35 && !result && <div className="hud-lowhp" />}
+
       {/* effects */}
       {hit && (
-        <div key={hit.id} className="pointer-events-none absolute left-1/2 top-1/2 z-[9]" style={{ animation: "hitMarker 0.35s ease-out forwards" }}>
+        <div key={hit.id} className={`pointer-events-none absolute left-1/2 top-1/2 z-[9] ${hit.kill ? "hud-hit-kill" : "hud-hit"}`} style={{ animation: "hitPop 0.34s cubic-bezier(.2,.9,.3,1.1) forwards" }}>
           <svg width="46" height="46" viewBox="0 0 46 46" style={{ transform: "translate(-50%,-50%)", position: "absolute" }}>
             <path d="M10 10l9 9M36 10l-9 9M10 36l9-9M36 36l-9-9" stroke={hit.kill ? "#ff3b3b" : hit.head ? "#ffd34d" : "#fff"} strokeWidth={hit.kill ? 5 : 4} strokeLinecap="round" />
           </svg>

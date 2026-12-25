@@ -2,3 +2,8 @@ node_modules
 dist
 .DS_Store
 .version-tmp
+
+# local screenshot harness (not shipped)
+.shotdev/
+.shots/
+vite.preview.config.ts
