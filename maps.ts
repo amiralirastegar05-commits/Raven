@@ -102,6 +102,7 @@ function lamp(b: MapBuilder, x: number, z: number, dirx: number) {
 /* 1. MODERN CITY                                                      */
 /* ------------------------------------------------------------------ */
 function buildCity(b: MapBuilder) {
+  b.dress("city");
   b.size(40, 40);
   b.mat("asphalt", { color: "#3b404c", tex: "plain", tile: 3, rough: 0.95 });
   b.mat("sidewalk", { color: "#a3a9b3", tex: "tile", rough: 0.9 });
@@ -208,6 +209,7 @@ function buildCity(b: MapBuilder) {
 /* 2. DESERT ARENA                                                     */
 /* ------------------------------------------------------------------ */
 function buildDesert(b: MapBuilder) {
+  b.dress("desert");
   b.size(38, 38);
   b.mat("sand", { color: "#e8cc8c", tex: "sand", tile: 3, rough: 1 });
   b.mat("stone", { color: "#d8aa63", tex: "tile", rough: 0.95 });
@@ -289,6 +291,7 @@ function buildDesert(b: MapBuilder) {
 /* 3. INDUSTRIAL BUILDING                                              */
 /* ------------------------------------------------------------------ */
 function buildIndustrial(b: MapBuilder) {
+  b.dress("industrial");
   b.size(30, 42);
   b.mat("concrete", { color: "#757a83", tex: "tile", tile: 3, rough: 0.9 });
   b.mat("wallM", { color: "#566170", tex: "metal", tile: 4, rough: 0.55, metal: 0.4 });
@@ -387,6 +390,7 @@ function buildIndustrial(b: MapBuilder) {
 /* 4. NEON CYBER ARENA                                                 */
 /* ------------------------------------------------------------------ */
 function buildCyber(b: MapBuilder) {
+  b.dress("cyber");
   b.size(36, 36);
   b.mat("grid", { color: "#ffffff", tex: "grid", tile: 4, rough: 0.35, metal: 0.4, emissive: "#22d3ee", emissiveIntensity: 0.9 });
   b.mat("panel", { color: "#2a3156", tex: "tile", tile: 2, rough: 0.35, metal: 0.55 });
@@ -492,6 +496,7 @@ function buildCyber(b: MapBuilder) {
 /* ice arena                                                        */
 /* ------------------------------------------------------------------ */
 function buildIce(b: MapBuilder) {
+  b.dress("ice");
   b.size(36, 36);
   b.mat("floor", { color: "#b3dfff", tex: "tile", tile: 2, rough: 0.1, metal: 0.05 });
   b.mat("snow", { color: "#f4faff", tex: "tile", rough: 0.9 });
@@ -575,6 +580,7 @@ function buildIce(b: MapBuilder) {
 /* jungle temple                                                       */
 /* ------------------------------------------------------------------ */
 function buildJungle(b: MapBuilder) {
+  b.dress("jungle");
   b.size(36, 36);
   b.mat("moss", { color: "#3f6b39", tex: "sand", tile: 3, rough: 1 });
   b.mat("grassJ", { color: "#4d7f42", tex: "sand", tile: 4, rough: 1 });
@@ -704,9 +710,10 @@ function buildJungle(b: MapBuilder) {
 /* 7. HARBOR DOCKS                                                     */
 /* ------------------------------------------------------------------ */
 function buildHarbor(b: MapBuilder) {
+  b.dress("harbor");
   b.size(38, 34);
-  b.mat("plank", { color: "#8a6238", tex: "stripes", tile: 3, rough: 0.85 });
-  b.mat("deck", { color: "#6f4f2c", tex: "stripes", tile: 5, rough: 0.9 });
+  b.mat("plank", { color: "#8a6238", tex: "planks", tile: 2.2, rough: 0.85 });
+  b.mat("deck", { color: "#6f4f2c", tex: "planks", tile: 3.4, rough: 0.9 });
   b.mat("cRed", { color: "#b5472f", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
   b.mat("cBlue", { color: "#2f6fb0", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
   b.mat("cTeal", { color: "#2f8f86", tex: "metal", tile: 3, rough: 0.5, metal: 0.4 });
@@ -763,11 +770,12 @@ function buildHarbor(b: MapBuilder) {
 /* 8. TWIN CITADEL                                                     */
 /* ------------------------------------------------------------------ */
 function buildCitadel(b: MapBuilder) {
+  b.dress("desert");
   b.size(34, 34);
   b.mat("stone", { color: "#c8b48c", tex: "tile", tile: 4, rough: 0.9 });
   b.mat("stoneD", { color: "#a8926a", tex: "tile", tile: 3, rough: 0.92 });
   b.mat("sand", { color: "#d9c49a", tex: "sand", tile: 5, rough: 0.95 });
-  b.mat("trim", { color: "#e8d9b6", tex: "stripes", tile: 2, rough: 0.8 });
+  b.mat("trim", { color: "#e8d9b6", tex: "planks", tile: 2, rough: 0.8 });
   b.mat("banner", { color: "#b23a3a", tex: "plain", rough: 0.9 });
   b.mat("gold", { color: "#e0b64a", tex: "none", rough: 0.35, metal: 0.6 });
   b.mat("moss", { color: "#7f9460", tex: "plain", rough: 1 });
@@ -837,6 +845,7 @@ function buildCitadel(b: MapBuilder) {
 /* 9. SHIPMENT (tight container yard)                                  */
 /* ------------------------------------------------------------------ */
 function buildShipment(b: MapBuilder) {
+  b.dress("industrial");
   b.size(26, 26);
   b.mat("yard", { color: "#5c6068", tex: "tile", tile: 3, rough: 0.95 });
   b.mat("lineY", { color: "#e0b93a", tex: "none" });
@@ -897,6 +906,7 @@ function buildShipment(b: MapBuilder) {
 /* 10. VILLA — two-storey house                                        */
 /* ------------------------------------------------------------------ */
 function buildVilla(b: MapBuilder) {
+  b.dress("villa");
   b.size(24, 24);
   b.mat("lawn", { color: "#4a7a45", tex: "tile", tile: 4, rough: 0.95 });
   b.mat("path", { color: "#a89f8c", tex: "tile", tile: 2, rough: 0.9 });
@@ -1003,6 +1013,7 @@ function buildVilla(b: MapBuilder) {
 /* 11. VAULT — indoor bunker with two bomb rooms                       */
 /* ------------------------------------------------------------------ */
 function buildVault(b: MapBuilder) {
+  b.dress("industrial");
   b.size(26, 26);
   b.mat("bFloor", { color: "#4e535c", tex: "tile", tile: 3, rough: 0.85 });
   b.mat("bWall", { color: "#59606c", tex: "metal", tile: 4, rough: 0.6, metal: 0.35 });
@@ -1073,6 +1084,7 @@ function buildVault(b: MapBuilder) {
 /* 12. CIRCUIT — open stadium for speed and delivery                   */
 /* ------------------------------------------------------------------ */
 function buildCircuit(b: MapBuilder) {
+  b.dress("city");
   b.size(30, 30);
   b.mat("cAsphalt", { color: "#4b4f57", tex: "tile", tile: 4, rough: 0.95 });
   b.mat("cGrass", { color: "#456b3c", tex: "tile", tile: 5, rough: 1 });
@@ -1195,6 +1207,7 @@ export function tower(b: MapBuilder, cx: number, cz: number, mat: string, trim: 
 /* Milad Tower — the Tehran landmark at dusk                           */
 /* ------------------------------------------------------------------ */
 function buildMilad(b: MapBuilder) {
+  b.dress("city");
   b.size(34, 34);
   b.mat("mRoad", { color: "#3a3d45", tex: "tile", tile: 4, rough: 0.95 });
   b.mat("mWalk", { color: "#8e8b84", tex: "tile", tile: 2, rough: 0.9 });

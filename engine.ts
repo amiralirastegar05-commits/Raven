@@ -12,6 +12,7 @@ import type { MapDef } from "./maps";
 import { World, rayAABB } from "./world";
 import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
+import { PostFX } from "./postfx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
 import { sfx } from "./audio";
 import type { Cosmetics } from "./cosmetics";
@@ -334,9 +335,16 @@ export class Engine {
   weather: Weather;
   sun: THREE.DirectionalLight;
   sunDir: THREE.Vector3;
+  /** cool fill from the opposite side of the sun: separates silhouettes */
+  rim: THREE.DirectionalLight;
+  private shadowAnchor = new THREE.Vector3(1e9, 0, 0);
   vm: Viewmodel;
   pmrem: THREE.PMREMGenerator;
   envTex: THREE.Texture | null = null;
+  /** bloom + grade stack (null on the "low" preset) */
+  post: PostFX | null = null;
+  private hurtT = 0;
+  private flashT = 0;
 
   fighters: Fighter[] = [];
   player: Fighter;
@@ -562,6 +570,7 @@ export class Engine {
     this.sunDir = new THREE.Vector3(...def.sun.dir).normalize();
     this.sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity * (vivid ? 1.08 : 1));
     this.sun.castShadow = this.renderer.shadowMap.enabled;
+    this.sun.position.copy(this.sunDir).multiplyScalar(80);
     const ms = q==="ultra"?3072:q === "high" ? 2048 : 1024;
     this.sun.shadow.mapSize.set(ms, ms);
     const sc = this.sun.shadow.camera;
@@ -581,6 +590,16 @@ export class Engine {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
+    /* rim + fill lights: one accent light opposite the sun lifts the shadows
+       just enough to read silhouettes against the sky */
+    const rimCol = def.sunDisc || def.accent || "#9fd8ff";
+    this.rim = new THREE.DirectionalLight(rimCol, (q === "low" ? 0.35 : 0.62) * (vivid ? 1 : 0.8));
+    this.rim.position.set(-this.sunDir.x * 60, 40, -this.sunDir.z * 60);
+    this.scene.add(this.rim);
+    const bounce = new THREE.DirectionalLight("#bcd6ff", q === "low" ? 0.12 : 0.22);
+    bounce.position.set(0, -40, 0);
+    this.scene.add(bounce);
+
     // map
     const mb = new MapBuilder(def.seed);
     def.build(mb);
@@ -596,6 +615,14 @@ export class Engine {
     this.sky = new Sky(this.scene, def);
     this.weather = new Weather(this.scene, def.weather, q === "low" ? 0.5 : 1);
     this.fx = new FX(this.scene);
+    /* cinematic stack — skipped on the low preset so old phones keep their fps */
+    if (q !== "low") {
+      const cv0 = this.renderer.domElement;
+      this.post = new PostFX(this.renderer, this.scene, this.camera,
+        { w: cv0.clientWidth || 960, h: cv0.clientHeight || 540 }, q === "ultra" ? 0.6 : 0.42);
+      this.post.setBloom(q === "ultra" || q === "high");
+      this.post.setPixelRatio(this.baseDpr);
+    }
 
     // viewmodel
     this.vm = createViewmodel(cfg.skin, this.weapon.id);
@@ -707,6 +734,7 @@ export class Engine {
     sfx.ambientEnabled = cfg.settings.ambient;
     sfx.startAmbient(def.ambient);
 
+    (window as unknown as { __engine?: Engine }).__engine = this;
     this.renderer.compile(this.scene, this.camera);
     this.last = performance.now();
     this.loop();
@@ -721,6 +749,7 @@ export class Engine {
     const el = this.cfg.container;
     const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -1320,7 +1349,9 @@ export class Engine {
   private applyResolution() {
     let f = this.perfZoomedOut ? 0.66 : 1;
     if (this.dropQuality) f = Math.min(f, 0.7);
-    this.renderer.setPixelRatio(Math.max(0.55, this.baseDpr * f));
+    const ratio = Math.max(0.55, this.baseDpr * f);
+    this.renderer.setPixelRatio(ratio);
+    this.post?.setPixelRatio(ratio);
   }
 
   /** the plane / chute segment covers the whole island, so shadows and pixels
@@ -1334,6 +1365,7 @@ export class Engine {
       this.renderer.shadowMap.autoUpdate = !busy;
       if (!busy) this.renderer.shadowMap.needsUpdate = true;
     }
+    this.post?.setBloom(!busy);
     this.applyResolution();
   }
 
@@ -1381,6 +1413,14 @@ export class Engine {
         this.slowRuns = Math.max(0, this.slowRuns - 1);
         this.fastRuns = 0;
       }
+      /* post stack costs the most, so it is the first thing to go when the
+         frame budget is missed — and the first back when the device copes */
+      if (this.post && this.slowRuns >= 2 && this.post.bloomOn) this.post.setBloom(false);
+      if (this.post && this.post.enabled && this.slowRuns >= 4) this.post.enabled = false;
+      if (this.post && !this.post.enabled && this.fastRuns >= 4 && this.cfg.settings.quality !== "low") {
+        this.post.enabled = true;
+        this.post.setBloom(true);
+      }
       if (!this.perfZoomedOut && this.slowRuns >= 3) {
         this.perfZoomedOut = true;
         this.fastRuns = 0;
@@ -1394,11 +1434,33 @@ export class Engine {
     this.syncDropQuality();
     if (!this.paused) this.update(dt);
     this.applyGrade();
-    this.renderer.render(this.scene, this.camera);
+    if (this.post && this.post.enabled) {
+      if (this.hurtT > 0) this.hurtT = Math.max(0, this.hurtT - dt * 1.9);
+      if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt * 3.4);
+      this.post.feedback(this.hurtT, this.flashT);
+      this.post.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
+
+  /** keep the shadow frustum centred on the action instead of the map origin:
+   *  same cost, far sharper contact shadows across the whole arena */
+  private followShadows() {
+    if (!this.renderer.shadowMap.enabled) return;
+    const p = this.player.pos;
+    const ax = Math.round(p.x * 2) / 2;
+    const az = Math.round(p.z * 2) / 2;
+    if (Math.abs(ax - this.shadowAnchor.x) < 3 && Math.abs(az - this.shadowAnchor.z) < 3) return;
+    this.shadowAnchor.set(ax, 0, az);
+    this.sun.target.position.set(ax, 0, az);
+    this.sun.position.set(ax + this.sunDir.x * 80, this.sunDir.y * 80, az + this.sunDir.z * 80);
+    this.sun.target.updateMatrixWorld();
+  }
 
   private update(dt: number) {
     this.time += dt;
+    this.followShadows();
     this.after.tick(dt);this.field.begin(dt);
     if (this.phase === "countdown") {
       this.countdown -= dt;
@@ -2421,6 +2483,7 @@ export class Engine {
     victim.lastHurt = this.time;
     if (victim.isPlayer) {
       sfx.hurt();
+      this.hurtT = Math.min(1, this.hurtT + Math.min(0.75, dmg / 55));
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
       const rel = wrap(Math.atan2(-dx, -dz) - victim.yaw);
       this.cb.onDamage(Number.isFinite(rel) ? -rel : 0);
@@ -2442,6 +2505,7 @@ export class Engine {
 
   kill(victim: Fighter, killer: Fighter, head: boolean) {
     if(!victim.alive||this.phase==="ended")return;
+    if (killer?.isPlayer) this.flashT = Math.min(1, this.flashT + (head ? 0.5 : 0.32));
     if(this.after.secondChance(victim,killer))return;
     if(this.crowd)victim.place=this.fighters.filter(f=>f.alive).length;
     if(victim.car){victim.car.driver=null;victim.car=null;}
@@ -3806,6 +3870,8 @@ export class Engine {
     this.built.dispose();
     this.envTex?.dispose();
     this.pmrem.dispose();
+    this.post?.dispose();
+    this.post = null;
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
