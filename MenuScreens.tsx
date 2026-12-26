@@ -4,7 +4,7 @@ import {isMelee} from "./weapons";
 import {StormHQ,DropMap,modify} from "./StormHQ";
 import { posters,modeArt } from "./StormArt";
 import { NightWeather, MusicToggle, nightState, division } from "./Nightfall";
-import { Radio, PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronLeft, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
+import { Radio, PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
 import { art, locationArt, Launch, RavenMark } from "./Skyline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
@@ -119,6 +119,22 @@ function Slider({ value, min, max, step, onChange, w = 150 }: { value: number; m
       <span className="w-9 text-right text-xs font-extrabold tabular-nums text-white/80">{Number.isInteger(step) ? value : value.toFixed(1)}</span>
     </div>
   );
+}
+
+/** true while the device has no connection: the game keeps working offline */
+function useOffline() {
+  const [off, setOff] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    const on = () => setOff(false);
+    const down = () => setOff(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", down);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", down);
+    };
+  }, []);
+  return off;
 }
 
 export function sanitizeName(s: string) {
@@ -663,8 +679,9 @@ export function WeaponScreen({ back }: { back: () => void }) {
   const [tier,filter]=useState("");
   const [detail, setDetail] = useState(0);
   const [msg, setMsg] = useState("");
+  const swipe = useRef(0);
   const w = getWeapon(sel);
-  // the big arrows on the preview: same order as the cards on the right
+  // swipe (or the arrow keys) walks the same order as the cards on the right
   const cycle = useMemo(() => WEAPONS.filter((x) => !tier || x.rarity === tier).map((x) => x.id as typeof sel), [tier]);
   const step = (d: number) => {
     if (!cycle.length) return;
@@ -685,6 +702,15 @@ export function WeaponScreen({ back }: { back: () => void }) {
     updateSave({ attachments: { ...(save.attachments || {}), [w.id]: { ...DEFAULT_ATTACH, ...at, ...patch } } });
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const buy = () => {
     if (save.coins < w.price) {
       sfx.error();
@@ -701,19 +727,18 @@ export function WeaponScreen({ back }: { back: () => void }) {
   return (
     <ScreenFrame title={t("nav.weapons")} onBack={back}>
       <div className="rv-collection flex h-full gap-3">
-        <div className="rv-preview pn relative flex flex-col overflow-hidden">
+        <div className="rv-preview pn relative flex flex-col overflow-hidden"
+          onTouchStart={(e) => { swipe.current = e.touches[0]?.clientX ?? 0; }}
+          onTouchEnd={(e) => {
+            const dx = (e.changedTouches[0]?.clientX ?? 0) - swipe.current;
+            if (Math.abs(dx) > 42) step(dx < 0 ? 1 : -1);
+          }}>
           <img src={art.armory} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 58%" }} />
           <span className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(8,12,26,.4) 0%, rgba(8,12,26,.18) 34%, rgba(7,11,22,.9) 62%, #060a16 100%)" }} />
           <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
             <span className="pointer-events-none absolute inset-x-[12%] bottom-[18%] h-[12%] rounded-[50px]" style={{ background: `radial-gradient(ellipse at 50% 50%, ${w.accent}aa, transparent 74%)`, filter: "blur(6px)" }} />
             <span className="pointer-events-none absolute inset-x-[6%] inset-y-[28%] rounded-[50%]" style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(198,216,255,.22), transparent 72%)", filter: "blur(8px)" }} />
             <GunPreview id={w.id} level={weaponLevel(w.id)} at={at} finish={save.finishes[w.id]}/>
-            <button type="button" className="rv-step prev" onClick={() => step(-1)} title={fa ? "سلاح قبلی" : "previous weapon"}>
-              <ChevronLeft /><b>{fa ? "قبلی" : "prev"}</b>
-            </button>
-            <button type="button" className="rv-step next" onClick={() => step(1)} title={fa ? "سلاح بعدی" : "next weapon"}>
-              <ChevronRight /><b>{fa ? "بعدی" : "next"}</b>
-            </button>
           </div>
           {owned&&<div className="rv-tabs rv-load-tabs">
             {[fa?"مشخصات":"Stats",isMelee(w.id)?"":t("gun.attach"),fa?"رنگ":"Finish"].map((name,i)=>
@@ -1594,6 +1619,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const alert = achReady || missions.some(m=>m.done&&!m.claimed);
   const door = useDevDoor();
   const gc = useGlobalChat();
+  const offline = useOffline();
 
   const tabs = [
     ["menu", fa?"لابی":"Lobby", House],
@@ -1614,8 +1640,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         {!hideScene&&!REDUCED_MOTION&&<NightWeather light={LOW_END||save.settings.quality==="low"}/>}
         <header className="rv-bar">
           {/* ten silent seconds on the mark: no ring, no bar, nothing to discover */}
-          <div className="rv-brand rv-door" onPointerDown={door.begin} onPointerUp={door.stop}
-            onPointerLeave={door.stop} onPointerCancel={door.stop} onContextMenu={e=>e.preventDefault()}>
+          <div className="rv-brand rv-door" onClick={door.tap} onContextMenu={e=>e.preventDefault()}>
             <RavenMark/><b>AFTERSHOCK <span>04</span></b>
           </div>
           <nav aria-label={fa?"منوی اصلی":"Main menu"}>
@@ -1630,6 +1655,11 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
               <button title={fa?"فروشگاه":"Store"} onPointerDown={e=>e.stopPropagation()} onClick={()=>nav("shop")}><Plus/></button>
             </div>
           </div>
+          {offline && (
+            <span className="rv-offline" title={fa ? "اینترنت قطع است؛ بازی آفلاین ادامه دارد" : "No connection — playing offline"}>
+              <i />{fa ? "آفلاین" : "OFFLINE"}
+            </span>
+          )}
           <MusicToggle/>
           <button data-nav="settings" className="rv-icon" title={fa?"تنظیمات":"Settings"} onClick={()=>nav("settings")}><Settings/></button>
         </header>

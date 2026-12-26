@@ -111,6 +111,7 @@ function uploadable(s: SaveData): Record<string, unknown> {
   for (const k of PRIVATE) delete out[k];
   delete out.rootApplied;
   delete out.walletBase;
+  delete out.syncDirty;
   return out;
 }
 
@@ -142,6 +143,21 @@ function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
     if (mine && pool.includes(mine)) return mine;
     return t && pool.includes(t) ? t : mine;
   };
+
+  /* equipping is a decision, not a value: the newest stamp wins, and only if
+     that item is actually owned on this side. Without this a skin bought on
+     the phone never showed up on the tablet (the local pick always won). */
+  const lStamps = local.equipStamps || {};
+  const rStamps = (remote.equipStamps && typeof remote.equipStamps === "object" ? remote.equipStamps : {}) as Record<string, unknown>;
+  const pickEquipped = (key: string, mine: string, theirs: unknown, pool: string[]): string => {
+    const ls = num(lStamps[key]);
+    const rs = num(rStamps[key]);
+    const t = typeof theirs === "string" ? theirs : "";
+    if (rs > ls && t && pool.includes(t)) return t;
+    return pick(mine, theirs, pool);
+  };
+  const stamps: Record<string, number> = { ...lStamps };
+  for (const k of Object.keys(rStamps)) stamps[k] = Math.max(num(stamps[k]), num(rStamps[k]));
 
   const coins = forced ? Math.max(0, Math.round(num(remote.coins, local.coins))) : mergeCurrency(local.coins, remote.coins, local.walletBase?.coins);
   const gems = forced ? Math.max(0, Math.round(num(remote.gems, local.gems))) : mergeCurrency(local.gems, remote.gems, local.walletBase?.gems);
@@ -175,9 +191,12 @@ function merge(local: SaveData, remote: Record<string, unknown>): SaveData {
       remoteDaily && String(remoteDaily.day || "") > local.daily.day
         ? { day: String(remoteDaily.day || ""), progress: remoteDaily.progress || {}, claimed: list(remoteDaily.claimed) }
         : local.daily,
-    skin: pick(local.skin, remote.skin, unlocked),
-    weapon: pick(local.weapon, remote.weapon, weapons),
-    secondary: pick(local.secondary, remote.secondary, weapons),
+    equipStamps: stamps,
+    syncDirty: local.syncDirty,
+    skin: pickEquipped("skin", local.skin, remote.skin, unlocked),
+    weapon: pickEquipped("weapon", local.weapon, remote.weapon, weapons),
+    secondary: pickEquipped("secondary", local.secondary, remote.secondary, weapons),
+    dance: pickEquipped("dance", local.dance, remote.dance, dances),
   };
 }
 
@@ -229,9 +248,16 @@ export async function syncNow(): Promise<SyncState> {
   busy = true;
   set("busy");
   try {
-    await pushCloud();
-    set("ok");
-    return "ok";
+    let ok = await pushCloud();
+    if (!ok) {
+      /* one quick retry: the first attempt usually fails because the token was
+         mid-refresh or the tab had just woken up */
+      await new Promise((r) => window.setTimeout(r, 1200));
+      ok = await pushCloud();
+    }
+    set(ok ? "ok" : "error");
+    window.dispatchEvent(new CustomEvent("raven-sync", { detail: ok }));
+    return ok ? "ok" : "error";
   } catch {
     set("error");
     return "error";
@@ -253,6 +279,26 @@ export function startCloudSync(): () => void {
     window.clearTimeout(debounceId);
     debounceId = window.setTimeout(() => void syncNow(), 4000);
   });
+  /* a fresh sign-in has to fetch the account's inventory and wallet at once,
+     otherwise the player plays a whole session on the device's own copy */
+  let linking = false;
+  const onAuth = async () => {
+    if (!authUser() || linking) return;
+    linking = true;
+    try {
+      const { linkAccount } = await import("./cloud");
+      const linked = await linkAccount();
+      if (linked) window.localStorage.setItem("raven.linked.v1", "1");
+    } catch {
+      /* offline: the next round trip retries */
+    } finally {
+      linking = false;
+    }
+    await syncNow();
+  };
+  window.addEventListener("raven-auth-changed", () => void onAuth());
+  window.addEventListener("online", () => void onAuth());
+  if (authUser()) void onAuth();
   void syncNow();
   return () => {
     window.clearInterval(intervalId);

@@ -302,6 +302,122 @@ export function buildIsland(b:MapBuilder) {
   for(let i=0;i<22;i++)prop(175,.105,-350+i*9,.42,.02,4,"paint");
   mast(208,-330,24);
   for(const x of [202,229]){solid(x,0,-288,18,8,.38,"iron");for(const a of [-1,1])solid(x+a*9,0,-273,.52,8,30,"blue");solid(x,8,-273,19,.49,31,"iron")}
+  /* ---------------------------------------------------------------- */
+  /* R16 · biome terrain                                               */
+  /* ---------------------------------------------------------------- */
+  /* The playfield used to be one flat green plate with the same pine on  */
+  /* every square metre. Four biomes now carry the map the way the       */
+  /* reference art does: a snow massif in the north-west, an ash volcano */
+  /* in the north-east, a jungle in the south-east and mossy farmland in */
+  /* the south-west, with shallow turquoise water ringing the coast.     */
+  b.mat("snow", { color: "#e6eff8", tex: "sand", tile: 13, rough: 0.72, relief: 0.4 });
+  b.mat("snowrock", { color: "#8d97a6", tex: "rock", tile: 8, rough: 0.9 });
+  b.mat("ash", { color: "#7a6552", tex: "sand", tile: 14, rough: 0.95 });
+  b.mat("ashdark", { color: "#4c3d34", tex: "rock", tile: 10, rough: 1 });
+  b.mat("lava", { color: "#2a1512", emissive: "#ff5a12", emissiveIntensity: 0.85, rough: 0.55 });
+  b.mat("jungle", { color: "#2c6a3d", tex: "sand", tile: 16, rough: 0.88 });
+  b.mat("canopy", { color: "#3f8a48", tex: "none", tile: 8, rough: 0.92 });
+  b.mat("moss", { color: "#5a7440", tex: "sand", tile: 20, rough: 0.9 });
+  b.mat("shallow", { color: "#2ec2cf", tex: "plain", tile: 26, rough: 0.08, metal: 0.45, opacity: 0.66 });
+  b.mat("foam", { color: "#d7fbff", tex: "plain", tile: 12, rough: 0.2, opacity: 0.34, additive: true });
+
+  /** a flat carpet that also shows up on the tactical map */
+  const carpet = (x: number, z: number, w: number, d: number, m: string) =>
+    b.box(x, 0.004, z, w, 0.008, d, m, { preview: true });
+  /** stacked terraces: reads as a mountain from the air and as cover on foot */
+  const mount = (x: number, z: number, h: number, base: number, rock: string, cap: string, steps = 7) => {
+    for (let i = 0; i < steps; i++) {
+      const s = base * (1 - i / (steps + 0.6));
+      solid(x + (rng() - 0.5) * 2, i * (h / steps), z + (rng() - 0.5) * 2, s, h / steps + 0.02, s * 0.94, i >= steps - 2 ? cap : rock);
+    }
+    solid(x, h + 0.01, z, base * 0.2, 1.1, base * 0.19, cap);
+  };
+
+  // carpets first so every later prop sits on top of them
+  carpet(-262, -262, 300, 300, "snow");
+  carpet(268, -258, 286, 300, "ash");
+  carpet(262, 258, 300, 300, "jungle");
+  carpet(-262, 262, 300, 300, "moss");
+  carpet(-96, 152, 210, 150, "moss");
+  carpet(96, -166, 190, 150, "ash");
+
+  // north-west massif: three summits, snow line, glacier tongues
+  mount(-352, -236, 96, 128, "snowrock", "snow", 8);
+  mount(-236, -352, 82, 116, "snowrock", "snow", 8);
+  mount(-330, -348, 120, 150, "snowrock", "snow", 9);
+  mount(-196, -262, 48, 78, "snowrock", "snow", 6);
+  mount(-286, -196, 41, 70, "snowrock", "snow", 6);
+  for (let i = 0; i < 26; i++) {
+    const a = rng() * Math.PI * 2, rad = 96 + rng() * 96;
+    prop(-292 + Math.cos(a) * rad, 0.02, -292 + Math.sin(a) * rad, 6 + rng() * 16, 0.9 + rng() * 1.4, 5 + rng() * 14, i % 3 ? "snow" : "snowrock");
+  }
+  for (let i = 0; i < 34; i++) {
+    const x = -330 + rng() * 210, z = -150 + rng() * 96;
+    if (Math.abs(x) < 205 && Math.abs(z) < 205) continue;
+    const h = 5.5 + rng() * 5;
+    solid(x, 0, z, 0.8, h, 0.8, "bark");
+    for (let k = 0; k < 3; k++) prop(x, h * (0.52 + k * 0.26), z, h * (0.82 - k * 0.22), h * 0.3, h * (0.82 - k * 0.22), "pine");
+    prop(x, h, z, 1.5, 1.5, 1.5, "snow");
+  }
+
+  // north-east caldera: stepped ash cone, glowing throat, lava channels
+  mount(318, -300, 104, 148, "ashdark", "ash", 10);
+  prop(318, 103.4, -300, 34, 1.4, 34, "ashdark");
+  b.neon(318, 104.2, -300, 22, 1.1, 22, "#ff5a12");
+  prop(318, 104.9, -300, 9, 0.8, 9, "lava");
+  for (const [dx, dz, rot] of [[-58, 26, 0.4], [46, 58, -0.6], [12, -46, 1.7]]) {
+    for (let i = 0; i < 9; i++) {
+      const t = i / 9;
+      const x = 318 + dx * t + Math.cos(rot) * i * 2.4, z = -300 + dz * t + Math.sin(rot) * i * 2.4;
+      prop(x, 0.06 + 48 * (1 - t) * 0.02, z, 5.2 - t * 2, 0.3, 4.4 - t * 1.6, "lava");
+      if (i % 3 === 0) b.neon(x, 0.4, z, 3.4, 0.4, 3, "#ff7a2a");
+    }
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = 210 + rng() * 170, z = -350 + rng() * 190;
+    if (b.boxes.some((o) => o.solid && o.y >= 0 && Math.abs(x - o.x) < o.w / 2 + 5 && Math.abs(z - o.z) < o.d / 2 + 5)) continue;
+    if (rng() < 0.5) solid(x, 0, z, 3.4, 1.7, 3.1, "ashdark");
+    else { solid(x, 0, z, 0.72, 6 + rng() * 4, 0.72, "bark"); for (let k = 0; k < 2; k++) prop(x, 4.2 + k * 1.7, z, 4.4 - k, 1.5, 4.2 - k, "ashdark"); }
+  }
+
+  // south-east jungle: layered canopy domes with a cleared clearing
+  for (let i = 0; i < 150; i++) {
+    const x = 196 + rng() * 196, z = 190 + rng() * 200;
+    if (b.boxes.some((o) => o.solid && o.y >= 0 && Math.abs(x - o.x) < o.w / 2 + 4 && Math.abs(z - o.z) < o.d / 2 + 4)) continue;
+    const h = 6 + rng() * 6;
+    solid(x, 0, z, 0.9, h, 0.9, "bark");
+    prop(x, h * 0.62, z, h * 1.5, h * 0.5, h * 1.4, "jungle");
+    prop(x, h * 0.98, z, h * 1.05, h * 0.34, h * 0.98, "canopy");
+    if (i % 6 === 0) prop(x, h * 1.2, z, h * 0.55, h * 0.22, h * 0.5, "leaf");
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = 196 + rng() * 190, z = 200 + rng() * 180;
+    prop(x, 0.03, z, 5 + rng() * 9, 0.7 + rng() * 0.9, 4 + rng() * 8, "moss");
+  }
+
+  // south-west farmland: striped fields and hedgerows
+  for (let i = 0; i < 44; i++) {
+    const x = -350 + rng() * 200, z = 200 + rng() * 180;
+    if (b.boxes.some((o) => o.solid && o.y >= 0 && Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3)) continue;
+    const w = 16 + rng() * 26, d = 10 + rng() * 20;
+    prop(x, 0.02, z, w, 0.08, d, i % 3 === 0 ? "field" : "moss");
+    for (let k = -1; k <= 1; k += 2) prop(x, 0.1, z + k * d * 0.46, w, 0.5, 0.7, "leaf");
+  }
+
+  // coast: turquoise shallows and two lines of breakers all the way round
+  for (const side of [-1, 1]) {
+    for (let k = -400; k < 400; k += 20) {
+      prop(k, -2.88, side * 412, 20.4, 0.05, 24, "shallow");
+      prop(side * 412, -2.88, k, 24, 0.05, 20.4, "shallow");
+      prop(k, -2.84, side * 404, 20.4, 0.05, 6, "foam");
+      prop(side * 404, -2.84, k, 6, 0.05, 20.4, "foam");
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    const a = rng() * Math.PI * 2, rad = 402 + rng() * 22;
+    prop(Math.cos(a) * rad, -2.82, Math.sin(a) * rad, 10 + rng() * 22, 0.05, 6 + rng() * 14, "foam");
+  }
+
   for(let i=0;i<740;i++){
    const x=rng()*786-393,z=rng()*786-393;
    if(Math.max(Math.abs(x),Math.abs(z))<204||Math.abs(z+203)<11||Math.abs(z-229)<24||[-238,0,238,82,-82].some(a=>Math.abs(x-a)<8||Math.abs(z-a)<8)||x>160&&z<-170)continue;

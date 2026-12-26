@@ -135,6 +135,28 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [matchKey, setMatchKey] = useState(0);
   useEffect(() => startCloudSync(), []);
+  /* while a finger is dragging a menu we let the browser skip every
+     decorative animation and glow — scrolling stays at the display's
+     refresh rate even on older phones */
+  useEffect(() => {
+    const root = document.documentElement;
+    let idle = 0;
+    const mark = () => {
+      if (!root.classList.contains("rv-scroll")) root.classList.add("rv-scroll");
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => root.classList.remove("rv-scroll"), 130);
+    };
+    window.addEventListener("scroll", mark, { capture: true, passive: true });
+    window.addEventListener("touchmove", mark, { passive: true });
+    window.addEventListener("wheel", mark, { passive: true });
+    return () => {
+      window.clearTimeout(idle);
+      window.removeEventListener("scroll", mark, { capture: true } as EventListenerOptions);
+      window.removeEventListener("touchmove", mark);
+      window.removeEventListener("wheel", mark);
+      root.classList.remove("rv-scroll");
+    };
+  }, []);
   /* the lobby channel lives for the whole session so unread counts work anywhere */
   useEffect(() => {
     startGlobalChat();

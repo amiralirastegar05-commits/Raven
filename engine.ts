@@ -210,7 +210,7 @@ export interface EngineConfig {
 /* ------------------------------------------------------------------ */
 const EYE = 1.65;
 const BASE_FOV = 72;
-const ZOOM_DELAY = 0.25; // hold-to-zoom delay (seconds)
+const ZOOM_DELAY = 0.02; // aim-down-sights latency (was 250 ms — felt laggy)
 const WALK = 3.6;
 const RUN = 7.0;
 
@@ -1790,7 +1790,8 @@ export class Engine {
     if (wantScope && !this.scopedPrev) sfx.scopeIn();
     else if (!wantScope && this.scopedPrev) sfx.scopeOut();
     this.scopedPrev = wantScope;
-    this.scopeT += ((wantScope ? 1 : 0) - this.scopeT) * (1 - Math.exp(-dt * 11));
+    // the optic snaps in a few frames instead of easing over a fifth of a second
+    this.scopeT += ((wantScope ? 1 : 0) - this.scopeT) * (1 - Math.exp(-dt * 46));
     if (Math.abs(this.scopeT) < 0.001) this.scopeT = 0;
     const ease = this.scopeT * this.scopeT * (3 - 2 * this.scopeT);
     const fov = BASE_FOV + (this.scopeFovNow - BASE_FOV) * ease;

@@ -232,7 +232,10 @@ export function WheelScreen({ back }: { back: () => void }) {
     if (!res) return;
     setBusy(true);
     setWon(null);
-    const targetMod = ((-(res.index * step + step / 2)) % 360 + 360) % 360;
+    // the pointer sits at 12 o'clock and every label travels with the disc:
+    // landing exactly on the winner's centre means the slice under the needle
+    // is the prize the server already paid out for
+    const targetMod = ((-(res.index * step)) % 360 + 360) % 360;
     const currentMod = ((angle % 360) + 360) % 360;
     const delta = 360 * 5 + ((targetMod - currentMod) + 360) % 360;
     setAngle(angle + delta);
@@ -260,7 +263,7 @@ export function WheelScreen({ back }: { back: () => void }) {
             return (
               <div
                 key={s.id}
-                className="pointer-events-none absolute inset-2 rounded-full"
+                className="wheel-arm pointer-events-none absolute inset-2 rounded-full"
                 style={{ transform: `rotate(${angle + a}deg)` }}
               >
                 <div className="absolute left-1/2 top-[5%] flex -translate-x-1/2 flex-col items-center gap-[1px]">

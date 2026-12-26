@@ -5,50 +5,42 @@ import { authUser, isAdmin } from "./cloud";
 import DevPanel from "./DevPanel";
 
 /**
- * The way in: hold a finger on the raven mark in the main menu for ten seconds.
+ * The way in: tap the raven logotype ten times in a row (each tap within two
+ * seconds of the previous one) and the console asks the server whether this
+ * account is the creator. Nothing is drawn while tapping — no counter, no bar.
  * Access is checked server-side against the signed-in creator account — no
  * passwords are shipped in the client bundle.
  */
+const TAPS = 10;
+const GAP = 2000;
+
 export function useDevDoor() {
-  const [pct, setPct] = useState(0);
   const [ask, setAsk] = useState(false);
   const [open, setOpen] = useState(false);
-  const raf = useRef(0);
-  const started = useRef(0);
-  const holding = useRef(false);
+  const taps = useRef<number[]>([]);
 
-  const stop = useCallback(() => {
-    holding.current = false;
-    cancelAnimationFrame(raf.current);
-    if (!ask) setPct(0);
-  }, [ask]);
-
-  const begin = useCallback(() => {
-    if (holding.current || open) return;
-    holding.current = true;
-    started.current = performance.now();
-    const step = () => {
-      if (!holding.current) return;
-      const p = Math.min(1, (performance.now() - started.current) / 10000);
-      setPct(p);
-      if (p >= 0.999) {
-        holding.current = false;
-        setAsk(true);
-        return;
-      }
-      raf.current = requestAnimationFrame(step);
-    };
-    raf.current = requestAnimationFrame(step);
+  const tap = useCallback(() => {
+    if (open) return;
+    const now = performance.now();
+    taps.current = taps.current.filter((t) => now - t < GAP);
+    taps.current.push(now);
+    // quiet audible ticks only once the runner is clearly on to something
+    if (taps.current.length >= 5) sfx.tick();
+    if (taps.current.length >= TAPS) {
+      taps.current = [];
+      setAsk(true);
+    }
   }, [open]);
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => {
+    if (!open) return;
+    taps.current = [];
+  }, [open]);
 
-  return { pct, ask, setAsk, open, setOpen, begin, stop };
+  return { ask, setAsk, open, setOpen, tap };
 }
 
 export function DevDoor({ ask, setAsk, open, setOpen }: {
-  /** kept for the hook's shape; nothing is drawn while holding */
-  pct?: number;
   ask: boolean;
   setAsk: (v: boolean) => void;
   open: boolean;
@@ -78,7 +70,9 @@ export function DevDoor({ ask, setAsk, open, setOpen }: {
       }
     });
     return () => { alive = false; };
-  }, [ask, setAsk, setOpen]);
+  }, [ask, setAsk]);
+
+  if (!ask && !open) return null;
 
   return (
     <>

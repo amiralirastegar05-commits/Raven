@@ -376,6 +376,9 @@ html[dir="rtl"] .text-outline {
   to { transform: rotate(var(--to, 1440deg)); }
 }
 .wheel-disc { transition: transform 3.4s cubic-bezier(0.12, 0.75, 0.16, 1); }
+/* the prize arms must travel with the disc: without this they teleport to the
+   result at once and the wheel looks like it is only spinning its colours */
+.wheel-arm { transition: transform 3.4s cubic-bezier(0.12, 0.75, 0.16, 1); will-change: transform; }
 @keyframes gemPulse {
   0%, 100% { filter: drop-shadow(0 0 4px rgba(167, 139, 250, 0.6)); }
   50% { filter: drop-shadow(0 0 12px rgba(167, 139, 250, 0.95)); }
@@ -890,4 +893,36 @@ html[dir="rtl"] .text-outline {
 .hud-scanlines {
   background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 3px);
   opacity: 0.35; mix-blend-mode: overlay;
+}
+
+/* ------------------------------------------------------------------ */
+/* R16 · menu feel: scrolling and tapping had become heavy             */
+/* ------------------------------------------------------------------ */
+/* native scrolling already runs on the compositor; the manual drag in
+   App.tsx stays, but nothing decorative may repaint during the gesture */
+.scroll-y, .scroll-x { will-change: scroll-position; }
+.rv-page .scroll-y > *, .rv-page .scroll-x > *, .rv-page .rv-collection > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 12cqh;
+}
+html.rv-scroll :is(.rv-scene, .rv-item[data-tier="Mythic"] > div:first-child, .s-card, .rv-profile, .anim-float, .ring-spin, .ring-spin-rev, .disc-pulse, .nf-rain, .nf-search, .nf-mist) {
+  animation-play-state: paused !important;
+}
+html.rv-scroll :is(.rv-item, .rv-promo, .rv-item[data-tier]) {
+  box-shadow: none !important;
+  filter: none !important;
+  text-shadow: none;
+}
+html.rv-scroll :is(.rv-promo, .rv-multi, .rv-intel) img { transform: none !important; }
+/* every interactive surface answers immediately: no 300 ms tap delay, no
+   double-tap zoom, no grey flash over the artwork */
+button, [role="button"], .rv-dock button, .rv-bar nav button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:active, [role="button"]:active { transition-duration: .06s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .scroll-y > *, .scroll-x > * { content-visibility: visible; }
 }

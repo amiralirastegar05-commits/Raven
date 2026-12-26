@@ -1513,6 +1513,27 @@ export function mapPreviewURL(def: MapDef): string {
       c.strokeRect(x + 0.5, y + 0.5, Math.max(1, bx.w * sx - 1), Math.max(1, bx.d * sz - 1));
     }
   }
+  /* named drop zones: the battle-royale island reads as a map instead of a
+     grey plate once its hot spots are written on it */
+  if (def.id === "island") {
+    const POI: [string, number, number][] = [
+      ["SNOWPEAK", -300, -300], ["CALDERA", 318, -292], ["AIRFIELD", 113, -128],
+      ["RIVERPORT", -129, 40], ["CITY CENTER", -45, -40], ["RELAY", 0, -36],
+      ["FORT", 288, 318], ["JUNGLE", 300, 300], ["FARMS", -290, 290],
+      ["RESERVOIR", 0, 229], ["PRISON", 287, 304], ["LIGHTHOUSE", -171, 39],
+    ];
+    c.font = "800 8px 'Barlow Condensed', system-ui, sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    for (const [name, wx, wz] of POI) {
+      const px = pad + (wx + b.hx) * sx, py = pad + (wz + b.hz) * sz;
+      c.lineWidth = 2.4;
+      c.strokeStyle = "rgba(4,12,20,.85)";
+      c.strokeText(name, px, py);
+      c.fillStyle = "rgba(232,246,255,.95)";
+      c.fillText(name, px, py);
+    }
+  }
   void grad;
   const url = cv.toDataURL();
   previewCache.set(def.id, url);

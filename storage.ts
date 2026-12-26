@@ -181,6 +181,12 @@ export interface SaveData {
   rootStamp?: number;
   /** last successfully synced wallet snapshot (enables delta merge on spend) */
   walletBase?: { coins: number; gems: number };
+  /** when each equipped cosmetic was last changed (ms). The newest pick wins
+      across devices instead of "whatever this phone had" — that was why a
+      skin bought on one device never appeared on the other one. */
+  equipStamps?: Record<string, number>;
+  /** pending local edits that still have to reach the account */
+  syncDirty?: number;
 }
 
 const KEY = "blockstrike.save.v1";
@@ -322,8 +328,22 @@ export function getSave(): SaveData {
   return state;
 }
 
+const EQUIP_KEYS = ["skin", "weapon", "secondary", "dance"] as const;
+
 export function updateSave(patch: Partial<SaveData>, opts?: { fromSync?: boolean }) {
-  state = { ...state, ...patch };
+  /* remember when a cosmetic was put on: the merge needs to know which device
+     made the newest choice, values alone cannot tell */
+  const stamps: Record<string, number> = { ...(state.equipStamps || {}) };
+  let stamped = false;
+  for (const k of EQUIP_KEYS) {
+    const next = patch[k];
+    if (typeof next === "string" && next !== (state as unknown as Record<string, unknown>)[k]) {
+      stamps[k] = Date.now();
+      stamped = true;
+    }
+  }
+  state = { ...state, ...patch, ...(stamped ? { equipStamps: stamps } : null) };
+  if (!opts?.fromSync) state.syncDirty = Date.now();
   if (patch.custom) setCustomSkin(state.custom);
   persist();
   listeners.forEach((l) => l());
