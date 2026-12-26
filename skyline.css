@@ -582,3 +582,8 @@ html[dir=ltr] [data-screen=wheel] .rv-frame::before{transform:scaleX(-1)}
 .rv-pick-opt small{display:block;font-size:.78em;font-weight:700;color:#9fb6cd}
 .rv-pick-tick{width:1em;height:1em;flex:none;fill:none;stroke:#ffd267;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .rv-weapon-select .rv-pick{flex:1;min-width:0}
+
+/* offline badge: the lobby keeps working with no connection */
+.rv-offline{display:inline-flex;align-items:center;gap:.34em;padding:.2em .55em;border-radius:.3em;margin-inline-end:.4em;
+  font:800 .78em/1 var(--font-display);letter-spacing:.06em;color:#ffd9a0;background:#3a2a10cc;border:1px solid #a97a2c99}
+.rv-offline i{width:.42em;height:.42em;border-radius:50%;background:#ffb340;box-shadow:0 0 .5em #ffb340}

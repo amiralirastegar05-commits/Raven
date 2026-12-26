@@ -825,7 +825,7 @@ export default function GameScreen({
                   setGun(engineRef.current?.weapon.id||slot.id);
                   
                 }}
-                className="grid h-[clamp(30px,9vh,44px)] w-[clamp(34px,10.5vh,54px)] place-items-center rounded-lg border-2"
+                className="grid h-[clamp(34px,9.6vh,48px)] w-[clamp(58px,15.5cqw,86px)] place-items-center rounded-lg border-2 px-1"
                 style={{
                   touchAction: "manipulation",
                   borderColor: slot.active ? def.accent : "rgba(255,255,255,.22)",
@@ -835,7 +835,7 @@ export default function GameScreen({
                 }}
                 aria-label={def.name}
               >
-                <WeaponArt id={def.id} className="h-[70%] w-[86%]" />
+                <WeaponArt id={def.id} className="h-auto w-[92%] drop-shadow-[0_1px_2px_rgba(0,0,0,.6)]" />
               </button>
             );
           })}

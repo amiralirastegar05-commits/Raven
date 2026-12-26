@@ -319,3 +319,26 @@
 .nf-spectate b{font:900 1em Barlow;color:#eaf6ff;letter-spacing:.03em}
 .nf-spectate span{font:800 .95em Barlow;color:#ffd267}
 .nf-spectate button{padding:.1em .6em;border-radius:1em;border:1px solid #ffd26766;background:#ffd2671f;color:#ffe6a6;font:800 .85em Barlow}
+
+/* ------------------------------------------------------------------ */
+/* R16 · HUD collision guards: nothing in the top band may sit on top  */
+/* of something else, whatever the aspect ratio and language.          */
+/* ------------------------------------------------------------------ */
+.nf-clock{white-space:nowrap;overflow:hidden;max-width:calc(100% - 2*var(--side) - min(19cqw,30cqh) - 2.2em)}
+.nf-clock>span,.nf-clock>b{flex:0 0 auto}
+.nf-objective{top:calc(max(2.3cqh,env(safe-area-inset-top)) + 8.1cqh);max-width:min(56cqw,calc(100% - 2*var(--side) - min(19cqw,30cqh)));flex-wrap:nowrap;overflow:hidden;gap:.34em}
+.nf-objective>div{flex:0 1 auto;min-width:0;max-width:100%}
+.nf-objective .truncate{max-width:24cqw}
+.nf-feed{top:calc(max(2.3cqh,env(safe-area-inset-top)) + 15.4cqh);width:min(24%,34cqh)}
+.nf-feed>div{max-width:100%}
+.nf-map{border-radius:.46em}
+/* the weapon slots are wide cards: the rifle art was being cropped to a stamp */
+.nf-slings>button{min-width:clamp(58px,15.5cqw,86px)!important;min-height:clamp(34px,9.6vh,48px)!important;padding:.16em .2em}
+.nf-slings>button svg{width:88%!important;height:auto!important;max-height:100%}
+
+/* markers the tactical map carries itself */
+.nf-map-dot{width:.5em;height:.5em;margin:-.25em 0 0 -.25em;border-radius:50%;background:#ff5452;
+  box-shadow:0 0 0 1px #000a,0 0 6px #ff545299;z-index:3}
+.nf-map-dot.ally{background:#67faff;box-shadow:0 0 0 1px #000a,0 0 6px #67faff99}
+.nf-map-site{width:.46em;height:.46em;margin:-.23em 0 0 -.23em;border-radius:1px;background:#ffe47a;z-index:3}
+.nf-map-site.live{background:#52ffd9}

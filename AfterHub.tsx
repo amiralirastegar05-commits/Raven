@@ -25,7 +25,6 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  const tasks=[[t("دیده‌بان","Spotter"),s.stats.headshots,15],[t("جان‌سخت","Veteran"),s.stats.matches,30],[t("تک‌تیرانداز","Sniper"),s.stats.kills,100],[t("فاتح","Victor"),st.wins||0,5]] as const;
  const buy=(item:string,cost:number)=>{if(!unlockWeapon(item,cost)){show(t("ری‌کوین کافی نیست","Need more RayCoins"));return false}show("");sfx.coin();return true};
  const members=[s.name,"Shadow","Nika","Ramin"];
- const nextChannel=CHANNELS.find(([,,u])=>!st.channels?.[u])||CHANNELS[0];
  const claim=(url:string)=>{
   if(st.channels?.[url])return;
   addCoins(400);addGems(2);
@@ -48,8 +47,10 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <span>{t("برد","Range")} <bdi>{REACH[w.id]} m</bdi></span><span>{t("قدرت","Damage")} {w.damage||108}</span><span>{t("فاصله ضربه","Cycle")} <bdi>{w.cooldown}s</bdi></span></div>
  <button className="s-gold" data-buy={w.id} disabled={w.id===s.secondary} onClick={()=>{if(owned||buy(w.id,w.price)){updateSave({secondary:w.id});sfx.armor()}}}>{msg||(owned?w.id===s.secondary?t("مجهز","Equipped"):t("مجهز کن","Equip"):t("خرید و تجهیز","Buy & equip")+"    ◈ "+w.price.toLocaleString())}</button></div>
  </div>:<div className="s-hqcontent">
- <div className="s-card"><img alt="" src={tab==="channel"?posters.gulfdock:tab==="club"?posters.extraction:posters.oneshot}/><small>{tab==="channel"?"EITAA":"RAVEN  /  OFFLINE"}</small><h1>{tab==="channel"?nextChannel[1].toUpperCase():tab==="club"?st.clan||t("گروه شب","Night patrol"):t("جایزهٔ ورود","Check-in")}</h1>
- <b>{tab==="channel"?(fa?nextChannel[0]:nextChannel[1]):tab==="club"?members.join("  ·  "):t("روز ","Day ")+(got?st.days:streak)+" / 7"}</b></div>
+ <div className="s-card"><img alt="" src={tab==="channel"?posters.gulfdock:tab==="club"?posters.extraction:posters.oneshot}/>
+ <small>{tab==="channel"?"RAVEN  /  EITAA":tab==="club"?"RAVEN  /  CLUB":"RAVEN  /  OFFLINE"}</small>
+ <h1>{tab==="channel"?t("توسعه‌دهندگان","DEVELOPERS"):tab==="club"?st.clan||t("گروه شب","Night patrol"):t("جایزهٔ ورود","Check-in")}</h1>
+ <b>{tab==="channel"?CHANNELS.map(c=>fa?c[0]:c[1]).join("  ·  "):tab==="club"?members.join("  ·  "):t("روز ","Day ")+(got?st.days:streak)+" / 7"}</b></div>
  <section className="as-panel scroll-y">
  {tab==="rewards"?<>
  <h3>{t("هفت روز پیاپی","7-day streak")}</h3>

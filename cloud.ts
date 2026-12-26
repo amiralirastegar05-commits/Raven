@@ -84,6 +84,9 @@ async function rpcWith<T>(token: string, fn: string, args: Record<string, unknow
 }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000, token?: string): Promise<T> {
+  /* offline: fail in a millisecond instead of waiting out the socket timeout.
+     Everything local keeps working, the queued call is retried on reconnect. */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error(`${fn} offline`);
   const bearer = token || (await ensureAuthToken()) || CLOUD_ANON;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);

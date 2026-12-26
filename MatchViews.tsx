@@ -55,6 +55,25 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
     top: toPct(z, box.z0, box.z1) + "%",
   });
 
+  /* contacts: the old second radar that sat under this one is gone, so the
+     tactical map carries its markers itself */
+  const contacts: { x: number; z: number; ally: boolean }[] = [];
+  const sites: { x: number; z: number; live: boolean }[] = [];
+  if (engine) {
+    const p = engine.player;
+    try {
+      for (const f of engine.fighters) {
+        if (f === p || !f.alive || f.pos.distanceTo(p.pos) > 26) continue;
+        const ally = !!engine.field?.ally?.(f, p);
+        if (!ally && !engine.world.hasLOS(p.pos.x, p.pos.y + 1, p.pos.z, f.pos.x, f.pos.y + 1, f.pos.z)) continue;
+        contacts.push({ x: f.pos.x, z: f.pos.z, ally });
+      }
+      for (const v of engine.after.sites) if (v.mesh.visible) sites.push({ x: v.mesh.position.x, z: v.mesh.position.z, live: !!v.live });
+    } catch {
+      /* the map must draw even while a mode is still booting */
+    }
+  }
+
   const mark = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!engine) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -72,6 +91,12 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
           {radar && <i className="nf-map-zone" style={{ width: zonePct }} />}
           <i className="nf-map-me" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
           {wp && <i className="nf-map-pin" style={pin(wp.x, wp.z)} />}
+          {contacts.map((c, i) => (
+            <i key={"c" + i} className={"nf-map-dot" + (c.ally ? " ally" : "")} style={pin(c.x, c.z)} />
+          ))}
+          {sites.map((v, i) => (
+            <i key={"s" + i} className={"nf-map-site" + (v.live ? " live" : "")} style={pin(v.x, v.z)} />
+          ))}
         </span>
         <b><MapPinned size={11} />{wp ? wp.dist + " m" : fa ? "نقشه" : "map"}</b>
       </button>
@@ -88,6 +113,12 @@ function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
             {radar && <i className="nf-map-zone" style={{ width: zonePct }} />}
             <i className="nf-map-me big" style={{ ...pin(me.x, me.z), transform: "translate(-50%,-50%) rotate(" + -me.heading + "rad)" }} />
             {wp && <i className="nf-map-pin big" style={pin(wp.x, wp.z)}><span>{wp.dist} m</span></i>}
+            {contacts.map((c, i) => (
+              <i key={"bc" + i} className={"nf-map-dot" + (c.ally ? " ally" : "")} style={pin(c.x, c.z)} />
+            ))}
+            {sites.map((v, i) => (
+              <i key={"bs" + i} className={"nf-map-site" + (v.live ? " live" : "")} style={pin(v.x, v.z)} />
+            ))}
             <small className="n">N</small>
           </div>
           <footer>
