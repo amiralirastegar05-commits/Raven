@@ -82,7 +82,7 @@ export class AfterField{
    this.hands.add(b.mesh());this.hands.visible=false;e.camera.add(this.hands);
   }
   if(e.crowd){
-    if(e.cfg.settings.quality==="ultra"){
+    if(!e.xl&&e.cfg.settings.quality==="ultra"){
       this.water=new Reflector(new T.PlaneGeometry(688,41),{color:0x286887,clipBias:.003,textureWidth:448,textureHeight:256,multisample:0});
       this.water.rotation.x=-Math.PI/2;this.water.position.set(0,.168,229);
       this.water.visible=false;e.scene.add(this.water);
@@ -96,7 +96,7 @@ export class AfterField{
      for(const d of [-1,1]){q(x+d*4,.44,0,2.3,.81,3.38,"#1b2435");q(x+d*5.7,1.12,0,.57,.23,3.89,amber)}
     }
     this.train.add(b.mesh());f.root.add(this.train);
-    for(const [x,z] of [[-278,-289],[286,298],[-277,276],[271,-278],[-265,2],[5,276],[260,4],[283,275]]){
+    for(const [x,z] of e.xl?[[191,-198],[934,-161],[-813,828],[-781,-945]]:[[-278,-289],[286,298],[-277,276],[271,-278],[-265,2],[5,276],[260,4],[283,275]]){
       this.pane(x-3,z+7,4.7,1.86,true);this.pane(x+3,z+7,4.7,1.86,true);this.pane(x+9,z+11,5,2.2,false);
     }
     this.rebuild();
@@ -173,11 +173,11 @@ export class AfterField{
   if(e.phase!=="playing")return;
   if(this.duel&&e.time>this.limit){e.kill(p,this.duel,false);return}
   if(this.train){
-    const train=this.train,dx=(t*18)%820-392;train.position.set(dx,0,-203);
-    this.boarding=!e.dropBusy&&Math.abs(p.pos.z+203)<5.35&&p.pos.x>dx-42&&p.pos.x<dx+6&&p.pos.y<5;
+    const train=this.train,dx=e.xl?(t*31)%2310-1155:(t*18)%820-392,z=e.xl?-98:-203;train.position.set(dx,0,z);
+    this.boarding=!e.dropBusy&&Math.abs(p.pos.z-z)<5.35&&p.pos.x>dx-42&&p.pos.x<dx+6&&p.pos.y<5;
     if(this.riding){
-      if(dx>390||!p.alive||p.down){this.riding=false;p.pos.z+=5}
-      else{p.pos.set(dx,3.22,-203);p.vel.set(0,0,0)}
+      if(dx>(e.xl?1145:390)||!p.alive||p.down){this.riding=false;p.pos.z+=5}
+      else{p.pos.set(dx,3.22,z);p.vel.set(0,0,0)}
     }
     if(m==="br"&&!f.storm){
       const blend=Math.max(0,Math.min(1,(t-107)/16,(171-t)/10));
@@ -274,7 +274,7 @@ export class AfterField{
   if(f.ride)f.mount();this.returned=true;this.duel=foe;this.limit=e.time+23;this.returnAt.copy(p.pos);
   if(foe.car){foe.car.driver=null;foe.car=null}
   for(const [i,a] of [p,foe].entries()){
-   a.pos.set(i?14:-14,.05,0);a.yaw=i?Math.PI/2:-Math.PI/2;a.pitch=0;a.vel.set(0,0,0);a.health=100;a.armor=0;a.protectUntil=e.time+1.65;
+   a.pos.set(i?14:-14,.05,e.xl?21:0);a.yaw=i?Math.PI/2:-Math.PI/2;a.pitch=0;a.vel.set(0,0,0);a.health=100;a.armor=0;a.protectUntil=e.time+1.65;
   }
   e.giveAmmo(6);foe.ai!.target=p;foe.ai!.cd=2;f.note("فرصت دوم • دوئل را ببر","SECOND CHANCE • WIN YOUR DUEL");return true;
  }
@@ -282,7 +282,7 @@ export class AfterField{
   const e=this.e,m=e.mode,p=e.player,f=e.field;
   if(x===p||x===this.revive)this.release();
   if(x===this.duel&&p.alive){
-   this.duel=null;const a=e.snap(this.returnAt.x*.58,this.returnAt.z*.58);
+   this.duel=null;const a=e.xl?e.snap(e.xl.center.x+(this.returnAt.x-e.xl.center.x)*.45,e.xl.center.z+(this.returnAt.z-e.xl.center.z)*.45):e.snap(this.returnAt.x*.58,this.returnAt.z*.58);
    p.pos.set(a.x,a.y+.1,a.z);p.health=100;p.armor=40;p.protectUntil=e.time+2.5;
    f.note("پیروز شدی • بازگشت به نبرد","DUEL WON • BACK IN ACTION");
   }

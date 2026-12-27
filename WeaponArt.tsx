@@ -1,3 +1,31 @@
+import plate_atlas from "./assets/studio/atlas.webp";
+import plate_awm from "./assets/studio/awm.webp";
+import plate_cinder from "./assets/studio/cinder.webp";
+import plate_comet from "./assets/studio/comet.webp";
+import plate_drake from "./assets/studio/drake.webp";
+import plate_dynamo from "./assets/studio/dynamo.webp";
+import plate_falcon from "./assets/studio/falcon.webp";
+import plate_ghost from "./assets/studio/ghost.webp";
+import plate_harrier from "./assets/studio/harrier.webp";
+import plate_heavy from "./assets/studio/heavy.webp";
+import plate_lotusx from "./assets/studio/lotusx.webp";
+import plate_lynx from "./assets/studio/lynx.webp";
+import plate_nova from "./assets/studio/nova.webp";
+import plate_prism from "./assets/studio/prism.webp";
+import plate_rail from "./assets/studio/rail.webp";
+import plate_reef from "./assets/studio/reef.webp";
+import plate_rukh from "./assets/studio/rukh.webp";
+import plate_seer from "./assets/studio/seer.webp";
+import plate_sirocco from "./assets/studio/sirocco.webp";
+import plate_snowfall from "./assets/studio/snowfall.webp";
+import plate_solstice from "./assets/studio/solstice.webp";
+import plate_surge from "./assets/studio/surge.webp";
+import plate_titan from "./assets/studio/titan.webp";
+import plate_tundra from "./assets/studio/tundra.webp";
+import plate_umbra from "./assets/studio/umbra.webp";
+import plate_viper from "./assets/studio/viper.webp";
+import plate_zenith from "./assets/studio/zenith.webp";
+const studio:Record<string,string>={atlas:plate_atlas,awm:plate_awm,cinder:plate_cinder,comet:plate_comet,drake:plate_drake,dynamo:plate_dynamo,falcon:plate_falcon,ghost:plate_ghost,harrier:plate_harrier,heavy:plate_heavy,lotusx:plate_lotusx,lynx:plate_lynx,nova:plate_nova,prism:plate_prism,rail:plate_rail,reef:plate_reef,rukh:plate_rukh,seer:plate_seer,sirocco:plate_sirocco,snowfall:plate_snowfall,solstice:plate_solstice,surge:plate_surge,titan:plate_titan,tundra:plate_tundra,umbra:plate_umbra,viper:plate_viper,zenith:plate_zenith};
 import {profiles} from "./Forge";
 import {isMelee} from "./weapons";
 import type { WeaponId } from "./weapons";
@@ -99,6 +127,12 @@ export default function WeaponArt({
   const optic = attachments ? getScope(attachments.scope) : null;
   const charm = attachments ? getCharm(attachments.charm) : null;
   const sticker = attachments ? getSticker(attachments.sticker) : null;
+  if(studio[id])return <svg viewBox="0 0 768 236" role="img" aria-label={id} className={className} preserveAspectRatio="xMidYMid meet">
+   <image href={studio[id]} x="0" y="0" width="768" height="236"/>
+   {level>=5&&<path d="M296 124l13 -3 13 3 -11 9Z" fill="#ffdb72"/>}
+   {charm&&charm.id!=="none"&&<g><path d="M370 139v43" stroke={charm.color2} strokeWidth="4"/><path d="M370 165l12 15 -12 18 -12 -18Z" fill={charm.color}/></g>}
+   {sticker&&sticker.id!=="none"&&<path d="M339 108l16 -2 6 13 -15 9 -9 -7Z" stroke={sticker.color2} fill={sticker.color} strokeWidth="3"/>}
+  </svg>
   const u = `w-${id}`;
   const reach = REACH[L.body];
   const gold = level >= 5;

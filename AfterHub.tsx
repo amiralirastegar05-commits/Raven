@@ -36,7 +36,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
   show(ok?t("کپی شد","copied"):t("آدرس را لمس و کپی کن","select & copy"));
  };
  return <section className="s-hq as-hub" dir={fa?"rtl":"ltr"}>
- <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">04 / AFTERSHOCK</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
+ <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">XL / CASPIAN</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
  <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("کانال‌ها","Channels"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
  {tab==="blades"?<div className="as-blades">
  <section className="as-shelf scroll-y">

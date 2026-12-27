@@ -1,3 +1,4 @@
+import {water} from "./Caspian"
 import {isRoyale} from "./modes";
 import * as T from "three";
 import type {Engine,Fighter} from "./engine";
@@ -11,6 +12,7 @@ type Ride={g:T.Group;kind:VehicleKind;driver:Fighter|null;speed:number};
 type Sample={player:T.Vector3;positions:T.Vector3[]};
 const shades=["#49e9ff","#d5fd43","#d987ff"];
 export class StormField {
+ aboard=new Set<Fighter>();
  root=new T.Group();cfg=getSave().storm;fa=getSave().lang==="fa";
  size=this.cfg.size||1;
  pin=this.cfg.drop;
@@ -44,10 +46,12 @@ export class StormField {
  for(const [i,f] of this.squad.entries()){
  const marker=new T.Mesh(new T.OctahedronGeometry(.28),new T.MeshBasicMaterial({color:shades[i]}));
  this.root.add(marker);f.marker=marker;}
+ if(!e.xl){
  this.vehicle("boat",-128,39);this.vehicle("boat",-100,53);
  for(const x of [-249,-205,-70,15,111,225,323])this.vehicle("boat",x,222);
  for(const x of [-238,0,238])for(const z of [-320,-250,185,304,371])this.vehicle(z===304||z===-250?"tank":z===371?"heli":"armored",x,z);
  for(let i=0;i<12;i++)this.vehicle((["car","bike","heli"] as VehicleKind[])[i%3],[-82,0,82][Math.floor(i/4)],[-98,-29,33,93][i%4]);
+ }
  this.rain=makeRain(e.cfg.settings.quality==="low"?225:620);this.root.add(this.rain);this.rain.visible=false;
  }else if(!e.cfg.map.indoor&&e.mode!=="range"){
  this.intro=vehicleModel("heli");this.root.add(this.intro);
@@ -101,6 +105,8 @@ export class StormField {
  action(id:string){
  const e=this.e,p=e.player;if(e.paused||!p.alive||e.phase!=="playing"||p.down>0)return;
  if(e.after.locked)return;
+ if(id==="xlPower")e.xl?.power();
+ if(id==="xlLoot")e.xl?.open();
  if(id==="thermal"){e.after.thermal=!e.after.thermal;this.nv=false}
  if(id==="reload"){this.scores=0;this.shots=0;}
  if(id==="torch")this.torch=!this.torch;
@@ -150,7 +156,7 @@ export class StormField {
  this.clouds.push({mesh,life:10});sfx.clank();}
  }
  obscured(f:Fighter,o:Fighter){
- if(o.down>0||f.blind>0||this.ally(f,o))return true;
+ if(this.aboard.has(o)||o.down>0||f.blind>0||this.ally(f,o))return true;
  const e=this.e;
  if(e.mode==="prop"&&(!o.isPlayer||this.hidden()))return true;
  if(e.after?.duel&&o!==e.player&&o!==e.after.duel)return true;
@@ -237,13 +243,13 @@ export class StormField {
  }
  dispose(){disposeModel(this.root);}
 
- wet(p:T.Vector3){return Math.abs(p.x+129)<33&&Math.abs(p.z-40)<25||Math.abs(p.x)<345&&Math.abs(p.z-229)<21&&![-238,-82,0,82,238].some(x=>Math.abs(p.x-x)<5);}
+ wet(p:T.Vector3){if(this.e.xl)return water(p,this.e.xl.high);return Math.abs(p.x+129)<33&&Math.abs(p.z-40)<25||Math.abs(p.x)<345&&Math.abs(p.z-229)<21&&![-238,-82,0,82,238].some(x=>Math.abs(p.x-x)<5);}
  vehicle(kind:VehicleKind,x:number,z:number){
  const g=vehicleModel(kind);g.position.set(x,.06,z);this.root.add(g);
  this.rides.push({kind,g,driver:null,speed:0});}
  landed(){
  const e=this.e,p=e.player.pos;
- for(const [i,k] of (["car","bike","heli","tank","armored"] as VehicleKind[]).entries()){
+ for(const [i,k] of ((e.xl?["car","bike"]:["car","bike","heli","tank","armored"]) as VehicleKind[]).entries()){
  const a=e.player.yaw+(i-2)*.82+Math.PI;
  const q=e.snap(p.x-17*Math.sin(a),p.z-17*Math.cos(a));
  if(this.rides.every(v=>v.g.position.distanceTo(q as T.Vector3)>3)&&!this.wet(q as T.Vector3))this.vehicle(k,q.x,q.z);
@@ -253,11 +259,17 @@ export class StormField {
  const e=this.e,f=e.player;
  if(this.ride){
  const ride=this.ride;
+ if(e.xl){for(const [i,m] of Array.from(this.aboard).entries()){
+   const q=e.snap(f.pos.x-(i+1)*2,f.pos.z+4)
+   if(m.alive){m.pos.set(q.x,q.y+.12,q.z);m.vel.set(0,0,0)}
+ }this.aboard.clear()}
  const q=e.snap(f.pos.x+2*Math.cos(f.yaw),f.pos.z-2*Math.sin(f.yaw));
  ride.driver=null;ride.speed=0;this.ride=null;if(ride.kind!=="boat")ride.g.position.set(ride.g.position.x,.04,ride.g.position.z);
  f.pos.set(q.x,q.y+.04,q.z);f.vel.set(0,0,0);f.protectUntil=e.time+.5;
  }else if(this.near&&!this.near.driver&&!e.dropBusy){
- this.ride=this.near;this.ride.driver=f;f.pos.copy(this.ride.g.position);e.aimUp();e.fireUp();e.danceT=-1;
+ this.ride=this.near;this.ride.driver=f;
+ if(e.xl&&this.order===0)for(const m of this.squad)if(m.alive&&!m.down&&!m.landing&&m.pos.distanceTo(f.pos)<23&&this.aboard.size<(this.ride.kind==="bike"?1:3))this.aboard.add(m);
+ f.pos.copy(this.ride.g.position);e.aimUp();e.fireUp();e.danceT=-1;
  this.note("با جوی‌استیک حرکت کن و با کشیدن صفحه بپیچ","Steer with the stick or drag to turn");}
  }
  drive(dt:number){
@@ -267,13 +279,15 @@ export class StormField {
  const flying=v.kind==="heli",bike=v.kind==="bike";
  p.yaw-=dt*steer*(bike?2.52:1.86);
  const x=Math.sin(p.yaw),z=Math.cos(p.yaw);
- v.speed+=(acc*(flying?34:bike?29:v.kind==="boat"?27:v.kind==="tank"?14:21)-v.speed)*Math.min(1,dt*4);
- const nx=limit(p.pos.x-x*v.speed*dt,-396,396),nz=limit(p.pos.z-z*v.speed*dt,-396,396);
+ v.speed+=(acc*(flying?34:bike?29:v.kind==="boat"?27:v.kind==="tank"?14:21)*(e.xl?1.44:1)-v.speed)*Math.min(1,dt*4);
+ const edge=e.xl?1196:396
+ const nx=limit(p.pos.x-x*v.speed*dt,-edge,edge),nz=limit(p.pos.z-z*v.speed*dt,-edge,edge);
  if(flying){
- const h=e.world.standY(nx,nz,.8,65);p.pos.y+=limit((15+(isFinite(h)?h:0))-p.pos.y,-dt*8,dt*15);
+ const h=e.world.standY(nx,nz,.8,65);p.pos.y+=limit(((e.xl?54:15)+(isFinite(h)?h:0))-p.pos.y,-dt*8,dt*15);
  v.g.getObjectByName("rotor")!.rotation.y+=dt*30;
  }else p.pos.y=.05;
- if(e.world.isFree(nx,p.pos.y+.35,nz,bike?.45:1.05,1.6)&&(flying||(v.kind==="boat")===this.wet(new T.Vector3(nx,0,nz)))){
+ const valid=(cx:number,cz:number)=>e.world.isFree(cx,p.pos.y+.35,cz,bike?.45:1.05,1.6)&&(flying||(v.kind==="boat")===this.wet(new T.Vector3(cx,0,cz)))
+ if(valid(nx,nz)&&(!e.xl||valid((nx+p.pos.x)*.5,(nz+p.pos.z)*.5))){
  p.pos.x=nx;p.pos.z=nz;
  }else v.speed=0;
  p.vel.set(0,0,0);
@@ -320,7 +334,7 @@ export class StormField {
  }
  if(close){v=close;f.car=v;v.driver=f;}}
  if(v){speed*=2.4;v.g.position.copy(f.pos);v.g.rotation.y=Math.atan2(-wx,-wz);v.speed=speed;}
- if(this.wet(f.pos))speed*=.57;
+ if(this.wet(f.pos))speed*=e.xl?.76:.57;
  }
  if((e.mode==="melee"||f.spent||e.mode==="gungame"&&f.kills>=LADDER.length-1)&&victim){
  const d=Math.max(.1,victim.pos.distanceTo(f.pos));wx=(victim.pos.x-f.pos.x)/d;wz=(victim.pos.z-f.pos.z)/d;speed=8;
@@ -348,7 +362,7 @@ export class StormField {
  }
  airdrop(){
  const e=this.e,p=e.player;
- const q=e.snap(limit(p.pos.x*.6+15,-e.zoneR*.57,e.zoneR*.57),limit(p.pos.z*.7-18,-e.zoneR*.57,e.zoneR*.57));
+ const q=e.xl?e.snap(e.xl.center.x+(p.pos.x-e.xl.center.x)*.69+Math.min(96,e.zoneR*.2),e.xl.center.z+(p.pos.z-e.xl.center.z)*.65):e.snap(limit(p.pos.x*.6+15,-e.zoneR*.57,e.zoneR*.57),limit(p.pos.z*.7-18,-e.zoneR*.57,e.zoneR*.57));
  const g=new T.Group(),b=kit();
  b.part(0,.8,0,2,1.6,2,"#b82a28");b.part(0,1.65,0,2.06,.27,2.06,"#2691dd");
  for(const x of [-.7,.7])b.part(x,.9,0,.17,1.9,2.11,"#242734");
@@ -370,7 +384,7 @@ export class StormField {
  this.e.setWeapon(id);this.e.giveAmmo(getWeapon(id).reserve);}
  climate(dt:number){
  const e=this.e,r=this.rain!;const t=this.time;
- const on=e.mode==="lastsignal"?t>32:t>43&&t<109||t>165&&t<214;
+ const on=e.mode==="lastsignal"?t>32:e.xl?t>83&&t<109||t>249&&t<286:t>43&&t<109||t>165&&t<214;
  if(this.storm!==on){
  this.storm=on;r.visible=on;e.sun.intensity=this.originalSun*(on?.32:1);e.sky.group.visible=!on;
  e.scene.background=new T.Color(on?"#718897":e.cfg.map.sky[1]);

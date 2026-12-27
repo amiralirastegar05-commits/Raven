@@ -1,3 +1,4 @@
+import chart from "./assets/CaspianXL.png";
 import {BestPlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
@@ -19,13 +20,13 @@ import {teamOf} from "./teams";
 import {sfx} from "./audio";
 
 export function Insertion({mapId}:{mapId:string}){
- const lang=useLang(),s=useSave(),fa=lang==="fa",map=locMap(lang,getMap(mapId)),mode=getMode(s.mode);
+ const lang=useLang(),s=useSave(),fa=lang==="fa",map=locMap(lang,getMap(mapId)),mode=getMode(s.mode),xl=s.mode==="br"&&!s.storm.classicBR;
  return <div className="nf-load" dir="ltr">
-  <img src={locationArt(mapId)} alt=""/><RavenMark/>
+  <img src={xl?chart:locationArt(mapId)} alt=""/><RavenMark/>
   <section dir={fa?"rtl":"ltr"}>
-   <small>04 &nbsp; / &nbsp; {mode?.name.toUpperCase()} &nbsp; • &nbsp; OFFLINE</small>
-   <h2>{map.name}</h2>
-   <p>{isRoyale(s.mode)?(fa?"وقتی به محل فرود رسیدی بپر. چتر را خودت باز کن یا منتظر باز شدن خودکار آن بمان.":"Jump over your landing spot. Open the chute early or let it deploy automatically."):(fa?mode?.faDesc:mode?.desc)}</p>
+   <small>05 &nbsp; / &nbsp; {mode?.name.toUpperCase()} &nbsp; • &nbsp; OFFLINE</small>
+   <h2>{xl?(fa?"کاسپین بزرگ":"Caspian XL"):map.name}</h2>
+   <p>{xl?(fa?"نقشه را بزن و مقصد را نشانه بگذار. با تیمت به مقصد می‌پری. خط‌چین سفید زون بعدی را نشان می‌دهد.":"Mark the map to jump with your squad. The dashed circle shows the next safe zone."):isRoyale(s.mode)?(fa?"وقتی به محل فرود رسیدی بپر. چتر را خودت باز کن یا منتظر باز شدن خودکار آن بمان.":"Jump over your landing spot. Open the chute early or let it deploy automatically."):(fa?mode?.faDesc:mode?.desc)}</p>
    <div><i/></div>
   </section>
  </div>
@@ -157,7 +158,7 @@ export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
    <button type="button" onClick={()=>engine?.clearWaypoint()} title="clear"><X size={10}/></button>
   </div>}
   {air?<div className="nf-alt" dir="ltr"><ChevronsDown/><strong>{h.meta.alt} m</strong><small>{h.meta.drop==="plane"?t("br.plane"):h.meta.drop==="fall"?t("br.freefall"):t("br.chute")}</small>
-    <i><u style={{width:Math.min(100,h.meta.alt/1.23)+"%"}}/></i>
+    <i><u style={{width:Math.min(100,h.meta.alt/(engine?.xl?2.3:1.23))+"%"}}/></i>
   </div>:<div className="nf-vitals" dir="ltr">
     <div><HeartPulse/>{Math.max(0,Math.ceil(h.health))}{h.armor>0&&<><Shield/>{Math.ceil(h.armor)}</>}<b>{getWeapon(h.weaponId).name}</b>
     {isMelee(h.weaponId)?<strong>∞</strong>:<><strong className={h.mag<2?"empty":""}>{h.mag}</strong> / {h.reserve}</>}</div>
@@ -171,15 +172,16 @@ export function Results({r,mapId,onReplay,onExit}:{r:MatchResult;mapId:string;on
  const lang=useLang(),fa=lang==="fa",t=useT(),md=getMode(r.mode),n=nightState(getSave()),rank=division(n.rating,fa);
  const [play,open]=useState(false);const player=useRef<HTMLDivElement>(null);
  useEffect(()=>{const el=player.current;if(el?.parentElement)el.parentElement.scrollTop=el.offsetTop-el.parentElement.clientHeight*.42},[]);
+ const xl=r.mode==="br"&&!getSave().storm.classicBR;
  const title=r.won?t("game.victory"):r.rank<=3&&r.mode!=="duel"?t("game.wellPlayed"):t("game.over");
  const meta=isRoyale(r.mode)?(fa?"بازمانده‌ها ":"Survivors ")+r.meta.alive:r.mode==="zombie"?t("mode.wave")+" "+r.meta.wave:r.mode==="tdm"?r.teamKills.join(" • "):r.mode==="point"?r.meta.mine+" • "+r.meta.theirs:r.mode==="bounty"?r.meta.bountyKills+" "+t("mode.bounties"):r.meta.obj;
  return <div className="nf-result" dir="ltr">
-  <img src={locationArt(mapId)} alt=""/>
+  <img src={xl?chart:locationArt(mapId)} alt=""/>
   <section className="nf-briefing" dir={fa?"rtl":"ltr"}>
-   {r.replay?<button className="as-watch" onClick={()=>open(true)}>▶ {fa?"بازپخش تاکتیکی بهترین حذف":"BEST PLAY"} · {Math.round(r.replay.distance)}m</button>:<small>RAVEN &nbsp; / &nbsp; AFTER ACTION &nbsp; 04</small>}
+   {r.replay?<button className="as-watch" onClick={()=>open(true)}>▶ {fa?"بازپخش تاکتیکی بهترین حذف":"BEST PLAY"} · {Math.round(r.replay.distance)}m</button>:<small>RAVEN &nbsp; / &nbsp; AFTER ACTION &nbsp; 05</small>}
    {play&&r.replay&&<BestPlay r={r.replay} close={()=>open(false)}/>}
    <h1>{title}</h1>
-   <p>{fa?md?.fa:md?.name} &nbsp;·&nbsp; {locMap(lang,getMap(mapId)).name}</p>
+   <p>{fa?md?.fa:md?.name} &nbsp;·&nbsp; {xl?(fa?"کاسپین بزرگ":"Caspian XL"):locMap(lang,getMap(mapId)).name}</p>
    <div className="nf-place" dir="ltr"><Trophy/><strong>#{r.rank}</strong><b>/ {r.rows.length}</b><span>{r.mode==="range"?r.meta.obj+" "+(fa?"اصابت":"hits"):meta}</span></div>
    <div className="nf-stats">{[[t("menu.kills"),r.kills],[fa?"هدشات":"Headshots",r.headshots],[t("game.deaths"),r.deaths],[t("game.bestStreak"),r.bestStreak]].map(([key,v])=><div key={key}><strong>{v}</strong>{key}</div>)}</div>
    <div className="nf-awards" dir="ltr"><span><Coin size={18}/>+{r.coins}</span><span>+{r.xp} XP</span><span>+{n.lastPoints} RP</span><b>{rank.name}</b></div>

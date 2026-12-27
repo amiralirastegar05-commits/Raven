@@ -1,5 +1,5 @@
 /** Sniper rifle definitions. All of them kill in one shot — they differ in feel. */
-export type WeaponId = "smg" | "ar" | "sg" | "pistol" | "atlas" | "seer" | "sirocco" | "reef" | "cinder" | "prism" | "snowfall" | "rukh" | "lotusx" | "harrier" | "comet" | "dynamo" | "umbra" | "zenith" | "surge" | "karambit" | "balisong" | "sabre" | "katana" | "axe" | "machete" | "hammer" | "knuckle" | "rift" | "trident" | "lynx" | "solstice" | "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "ghost" | "falcon" | "tundra" | "drake" | "knife";
+export type WeaponId = "atlas" | "seer" | "sirocco" | "reef" | "cinder" | "prism" | "snowfall" | "rukh" | "lotusx" | "harrier" | "comet" | "dynamo" | "umbra" | "zenith" | "surge" | "karambit" | "balisong" | "sabre" | "katana" | "axe" | "machete" | "hammer" | "knuckle" | "rift" | "trident" | "lynx" | "solstice" | "awm" | "rail" | "heavy" | "viper" | "nova" | "titan" | "ghost" | "falcon" | "tundra" | "drake" | "knife" | "smg" | "ar" | "sg" | "pistol";
 export type WeaponRarity = "Mythic" | "Uncommon" | "Common" | "Rare" | "Epic" | "Legendary";
 
 export interface WeaponDef {
@@ -103,7 +103,7 @@ export const WEAPONS: WeaponDef[] = [
     mag: 10, reserve: 50, reload: 2.1,
   },
 
-  /* ---- automatic weapons: they fire while the trigger is held ---- */
+  /* ---- automatics and the sidearm: they fire while the trigger is held ---- */
   {
     id: "smg", icon: "rifle", name: "Wasp SMG", fa: "زنبور", tagline: "Full auto · close quarters", taglineFa: "رگبار · نبرد نزدیک",
     cooldown: 0.085, scopeFov: 26, recoil: 0.5, accent: "#3ef5c4", price: 1500, rarity: "Rare",
@@ -131,7 +131,6 @@ export const WEAPONS: WeaponDef[] = [
 export const WEAPON_ORDER: WeaponId[] = WEAPONS.slice().sort((a, b) => a.price - b.price).map((w) => w.id);
 
 /** weapons every player starts with */
-/** the new automatics are handed out so every player can try them at once */
 export const FREE_WEAPONS: WeaponId[] = ["awm", "lynx", "rail", "heavy", "atlas","karambit","knife","smg","pistol"];
 
 export const getWeapon = (id?: string | null): WeaponDef => WEAPONS.find((w) => w.id === id) || WEAPONS[0];

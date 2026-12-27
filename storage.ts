@@ -1,4 +1,3 @@
-import { DEFAULT_COS, sanitizeCosmetics, type Cosmetics } from "./cosmetics";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
 import {LOW_END} from "./perf";
@@ -7,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { FREE_WEAPONS,WEAPONS } from "./weapons";
 import { asMode, type MatchMode } from "./modes";
 import { CUSTOM_DEFAULT, CUSTOM_ID, setCustomSkin, type CustomSkinCfg } from "./skins";
+import { DEFAULT_COS, sanitizeCosmetics, type Cosmetics } from "./cosmetics";
 
 export type Quality = "low" | "medium" | "high" | "ultra";
 
@@ -116,11 +116,15 @@ export interface Stats {
 }
 
 export interface StormData {
+ classicBR?:boolean; xlDrop?:{x:number,z:number}|null; xlRole?:number;
  size?:1|2|4; drop?:{x:number,z:number}|null; checkin?:string;days?:number;prestige?:number;clan?:string;accessory?:number;mastery?:Record<string,number>;evolution?:Record<string,number>; lobby?:number; frame?:number; spin?:string;
  week?:string; claims?:number[]; wins?:number; kills?:number; runs?:number; blackout?:number;
  scale?:number; shadows?:boolean; shake?:boolean; grip?:boolean; barrel?:boolean; magazine?:boolean;
- /** creator channels the player has joined and taken the reward for */
- channels?:Record<string,number>;
+ /** creator channels already claimed (url -> 1) */
+ channels?: Record<string, number>;
+ /** gift codes already redeemed on this device (code -> true) */
+ giftCodes?: Record<string, string>;
+ qBump?: number;
 }
 export interface SaveData {
  storm: StormData;
@@ -210,7 +214,6 @@ function defaults(): SaveData {
     finishes: {},
     attachments: {},
     thirdPerson: false,
-    cos: DEFAULT_COS,
     weapon: "atlas",
     secondary: "knife",
     weapons: [...FREE_WEAPONS],
@@ -244,6 +247,7 @@ function defaults(): SaveData {
     achieved: [],
     wheelDay: "",
     records: {},
+    cos: { ...DEFAULT_COS },
   };
 }
 
@@ -265,6 +269,7 @@ function load(): SaveData {
       }
     }
     if(Array.isArray(p.unlocked))p.unlocked.push("arvand");
+    if(p.skin==="watch")p.skin="arvand";
     if(Array.isArray(p.weapons))p.weapons=p.weapons.filter((id:string)=>WEAPONS.some(w=>w.id===id));
     const known=Object.fromEntries(Object.keys(d).filter(key=>Object.prototype.hasOwnProperty.call(p,key)).map(key=>[key,p[key]]));
     return {

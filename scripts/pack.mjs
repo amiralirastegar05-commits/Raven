@@ -14,9 +14,13 @@ if (!existsSync(built)) {
 
 const notices = readFileSync(resolve(root,"THIRD-PARTY-NOTICES.txt"),"utf8");
 const html = readFileSync(built, "utf8").replace("</body>", () => '<script type="text/plain" id="type-icon-credits">'+notices+'</script></body>');
-// everything is inlined; only our own code may load resources
-if(!/connect-src[^"]*(https:|xorsueznslmcmkfqizqn)/.test(html)||/<script[^>]+\ssrc=|<link[^>]+href="https?:/i.test(html)){
-  throw new Error("publish check failed: unexpected external resources");
+/* The game itself boots from this one file with no external asset: every
+   script, style, font and image is inlined. It may still *call* the network for
+   the optional online layer (accounts, ranking, rooms, gift codes) — those calls
+   fail soft when the device is offline. What must never appear is an external
+   <script>/<link>/<img> that would break the offline boot. */
+if(/<script[^>]+\ssrc=|<link[^>]+href="https?:|<img[^>]+src="https?:/i.test(html)){
+  throw new Error("Offline check failed: the page loads an external resource.");
 }
 writeFileSync(built,html);
 writeFileSync(target, html);

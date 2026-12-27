@@ -1,3 +1,4 @@
+import {Character} from "./character";
 import * as THREE from "three";
 import type { SkinDef } from "./skins";
 
@@ -10,21 +11,47 @@ type Unit={down:number;car:unknown;skin:SkinDef; pos:THREE.Vector3; vel:THREE.Ve
 /** All distant operators share a single draw call. Visible canopies share a second one.
  * Positions come from the same fighters used for damage, navigation and the results. */
 export class Crowd {
-  private parts=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),4800);
+  private parts=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),6800);
   private chutes=new THREE.InstancedMesh(new THREE.SphereGeometry(1,12,5,0,Math.PI*2,0,1.46),new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),100);
   private at=new THREE.Object3D();
   private color=new THREE.Color();
+  // Display copies are independent of Fighter, aiming and physics. Only the
+  // nearest operators get articulated meshes. The remainder stay instanced.
+  private close=new Map<Unit,Character>()
+  private last=0
+  private scene:THREE.Scene
   constructor(scene:THREE.Scene){
+    this.scene=scene;
     for(const mesh of [this.parts,this.chutes]){
       mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.setColorAt(0,this.color);scene.add(mesh);
     }
   }
   draw(units:Unit[],eye:THREE.Vector3,t:number,low:boolean){
+    const dt=Math.max(.001,Math.min(.08,t-this.last))
+    this.last=t
+    const radius=low?20:37,cap=low?3:6
+    const near=units.filter(a=>a.alive&&!a.down&&!a.car&&!a.isPlayer&&!a.char&&!a.landing&&a.pos.distanceToSquared(eye)<radius*radius)
+    if(near.length>cap)near.sort((a,b)=>a.pos.distanceToSquared(eye)-b.pos.distanceToSquared(eye))
+    const pool=near.slice(0,cap)
+    for(const [actor,body] of this.close)if(!pool.includes(actor)||body.skin!==actor.skin){
+      body.dispose();this.close.delete(actor)
+    }
+    const add=pool.find(a=>!this.close.has(a))
+    if(add){
+      const body=new Character(add.skin,"",false,add.skin.gun||["atlas","awm","lynx","falcon","tundra","nova","surge","harrier","ghost","titan"][add.skin.id.charCodeAt(1)%10])
+      body.tag.visible=false
+      this.scene.add(body.root);this.close.set(add,body)
+    }
+    for(const [actor,body] of this.close){
+      body.root.position.copy(actor.pos);body.root.rotation.y=actor.yaw
+      const speed=Math.hypot(actor.vel.x,actor.vel.z)
+      body.update(dt,{speed,onGround:true,pitch:0,dir:1,dead:false,time:t})
+    }
     const ob=this.at,parts=this.parts,caps=this.chutes;
     let n=0,k=0;
     for(const f of units){
-      if(!f.alive||f.isPlayer||f.char||f.landing&&!f.landing.start)continue;
+      if(this.close.has(f)||!f.alive||f.isPlayer||f.char||f.landing&&!f.landing.start)continue;
       const d=f.pos.distanceToSquared(eye);
       if(!f.landing && d>(low?260*260:315*315))continue;
       const s=f.skin,u=f.pos,c=Math.cos(f.yaw),a=Math.sin(f.yaw);
@@ -82,7 +109,15 @@ export class Crowd {
         limb(0,1.67,-.28,.41,.083,.045,"#132238");
         limb(0,.84,0,.61,.115,.381,"#25313b");
         limb(0,1.15,.19,.41,.48,.22,"#243343");
-        limb(0,1.47,-.55,.086,.096,.32,s.accent);
+        limb(0,1.37,-.61,.086,.041,.32,s.accent);
+        limb(0,1.29,-1.363,.062,.062,.36,"#25323c")
+        limb(0,1.17,-.625,.084,.162,.09,s.gearColor)
+        if(s.id==="forge")limb(0,1.65,-.298,.335,.106,.035,"#ff8629")
+        if(s.id==="nautilus")limb(0,1.629,-.315,.443,.45,.152,"#ad7331")
+        if(s.id==="lilac")limb(-.132,1.652,-.326,.17,.174,.059,s.accent)
+        if(s.id==="plume"||s.id==="arvand")limb(0,2.095,0,.132,.295,.67,s.id==="arvand"?"#177871":"#ca2a39",.044)
+        if(s.id==="darya")for(const sign of [-1,1])limb(sign*.289,1.567,.209,.176,.52,.33,s.hair)
+        if(s.id==="serac"||s.id==="agate"||s.id==="flamewing")for(const sign of [-1,1])limb(sign*.329,1.945,.181,.115,.319,.195,s.accent,-.46)
       }
       if(fine){
         for(const sign of [-1,1]){
@@ -103,12 +138,12 @@ export class Crowd {
     parts.count=n;caps.count=k;
     for(const m of [parts,caps]){m.instanceMatrix.needsUpdate=true;m.instanceColor!.needsUpdate=true;}
   }
-  dispose(){for(const m of [this.parts,this.chutes]){m.removeFromParent();m.dispose();m.geometry.dispose();m.material.dispose();}}
+  dispose(){for(const body of this.close.values())body.dispose();this.close.clear();for(const m of [this.parts,this.chutes]){m.removeFromParent();m.dispose();m.geometry.dispose();m.material.dispose();}}
 }
 
 export function canopy(){
   const g=new THREE.Group(), points:THREE.Vector3[]=[];
-  const materials=["#1e3445","#ffa927","#ffd875"].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.FrontSide}));
+  const materials=["#1e3445","#ffa927","#ffd875"].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide}));
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
     const cell=new THREE.Mesh(new THREE.SphereGeometry(1,4,6,a,Math.PI/6+.004,0,1.49),materials[[0,1,1,1,1,0,0,1,2,1,1,0][i]]);

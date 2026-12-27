@@ -1,3 +1,4 @@
+import {inlays,relief,paintSurface} from "./Scenic";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AABB } from "./world";
@@ -832,7 +833,8 @@ export class MapBuilder {
       }));
   }
 
-  build(): BuiltMap {
+  build(id=""): BuiltMap {
+    inlays(this,id);
     // Ground contact shadows on existing architecture. Batch them by material.
     this.mat("_ao",{color:"#293a54",tex:"none",opacity:.15});
     this.mat("_edge",{color:"#e1dabc",tex:"metal",tile:4,rough:.55});
@@ -983,7 +985,7 @@ export class MapBuilder {
     }
 
     const group = new THREE.Group();
-    const texCache = new Map<TexKind, TexSet | null>();
+    const texCache = new Map<string, TexSet | null>();
     const getTex = (k: TexKind) => {
       if (!texCache.has(k)) texCache.set(k, makeTexSet(k));
       return texCache.get(k) || null;
@@ -1000,7 +1002,9 @@ export class MapBuilder {
         });
         continue;
       }
-      const ts = s.tex && s.tex !== "none" ? getTex(s.tex) : null;
+      const type=relief(name,id,s),cacheID="mat-"+type
+      if(type&&!texCache.has(cacheID))texCache.set(cacheID,paintSurface(type))
+      const ts=type?texCache.get(cacheID)||null:s.tex && s.tex!=="none"?getTex(s.tex):null;
       const m = new THREE.MeshStandardMaterial({
         vertexColors: true,
         color: s.color,
@@ -1019,9 +1023,12 @@ export class MapBuilder {
       if (s.sheen) m.emissive.lerp(new THREE.Color(s.sheen), 0.12);
       if (ts && ts.emissive && !s.emissive) {
         m.emissive = new THREE.Color("#ffffff");
-        m.emissiveIntensity = s.emissiveIntensity ?? 0.22;
+        m.emissiveIntensity = s.emissiveIntensity ?? (type==="windows"?.62:.9);
       }
       if(ts?.map)ts.map.anisotropy=4;
+      if(ts&&["steel","hatch","masonry","ice","tile"].includes(type)&&this.hx<180){
+        m.bumpMap=ts.map;m.bumpScale=.046;
+      }
       materials[name] = m;
     }
 
@@ -1030,7 +1037,7 @@ export class MapBuilder {
       const spec = this.mats[b.mat];
       if (!spec) continue;
       const geo = new THREE.BoxGeometry(b.w, b.h, b.d);
-      const T = spec.tile ?? 2;
+      const T = spec.tex==="windows"?Math.max(9,spec.tile??9):spec.tile??2;
       const uv = geo.attributes.uv as THREE.BufferAttribute;
       const ox = b.x - b.w / 2,
         oz = b.z - b.d / 2;

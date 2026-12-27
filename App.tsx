@@ -8,6 +8,7 @@ import { startGlobalChat } from "./globalChat";
 import GameScreen from "./GameScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import { MissionsScreen, WheelScreen } from "./Extras";
+import GiftCodes from "./GiftCodes";
 import { Splash, WarpTransition } from "./Intro";
 import { enterFullscreen } from "./common";
 import { sfx } from "./audio";
@@ -306,6 +307,7 @@ export default function App() {
 
               {screen === "missions" && <MissionsScreen back={toMenu} />}
               {screen === "wheel" && <WheelScreen back={toMenu} />}
+              {screen === "gift" && <GiftCodes back={toMenu} />}
               {screen === "account" && <CloudAccount back={toMenu} start="account" onSocial={() => go("social")} />}
               {screen === "online" && <RoomsScreen back={toMenu} onPlay={() => go("game")} initialCode={joinCode} onClearCode={() => setJoinCode("")} />}
               {screen === "board" && <SocialScreen back={toMenu} start="board" onRoom={(c) => { setJoinCode(c); go("online"); }} />}

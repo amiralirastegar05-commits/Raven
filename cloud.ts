@@ -474,14 +474,19 @@ export async function chatInbox(): Promise<Record<string, ChatPing>> {
 export type BoardPeriod = "day" | "week" | "month" | "year" | "all";
 
 export async function fetchPeriodBoard(mode: string, period: BoardPeriod, limit = 25, onlyOnline = false): Promise<BoardRow[]> {
-  const rows = await rpc<BoardRow[]>("raven_board_period", {
-    p_mode: mode,
-    p_period: period,
-    p_limit: limit,
-    p_key: playerKey(),
-    p_only_online: onlyOnline,
-  });
-  return (rows || []).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank), isMe: !!r.isMe }));
+  try {
+    const rows = await rpc<BoardRow[]>("raven_board_period", {
+      p_mode: mode,
+      p_period: period,
+      p_limit: limit,
+      p_key: playerKey(),
+      p_only_online: onlyOnline,
+    });
+    return (rows || []).map((r) => ({ ...r, value: Number(r.value), rank: Number(r.rank), isMe: !!r.isMe }));
+  } catch {
+    /* offline or blocked: an empty board is better than a crashed screen */
+    return [];
+  }
 }
 
 export interface PeriodPrize {
@@ -663,6 +668,109 @@ export async function adminGrantLog(limit = 20): Promise<AdminGrantRow[]> {
     return (rows || []).map((r) => ({ ...r, coins: Number(r.coins) || 0, gems: Number(r.gems) || 0 }));
   } catch {
     return [];
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* gift codes (کد هدیه)                                                */
+/* ------------------------------------------------------------------ */
+export interface GiftRedeemResult {
+  ok: boolean;
+  /** not_found | already | used_up | expired | inactive | no_player | bad_code | error */
+  reason?: string;
+  code?: string;
+  coins?: number;
+  gems?: number;
+  remaining?: number;
+}
+
+/** normalise a code the same way the server does, so the UI can echo it back */
+export function giftNorm(code: string): string {
+  return (code || "").toUpperCase().replace(/\s+/g, "");
+}
+
+/** a friendly random code: RAVEN-XXXX-XXXX (no 0/O/1/I to keep it readable) */
+export function giftNewCode(): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const pick = (n: number) => Array.from({ length: n }, () => abc[Math.floor(Math.random() * abc.length)]).join("");
+  return `RAVEN-${pick(4)}-${pick(4)}`;
+}
+
+/** redeem one code for this device's player; the reward lands via the grant queue */
+export async function giftRedeem(code: string): Promise<GiftRedeemResult> {
+  const clean = giftNorm(code);
+  if (clean.length < 4) return { ok: false, reason: "bad_code" };
+  try {
+    const r = await rpc<GiftRedeemResult>("raven_gift_redeem", { p_key: playerKey(), p_code: clean });
+    return r || { ok: false, reason: "error" };
+  } catch (e) {
+    return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 140) || "error" };
+  }
+}
+
+export interface GiftCodeRow {
+  code: string;
+  coins: number;
+  gems: number;
+  max_uses: number;
+  uses: number;
+  active: boolean;
+  note: string | null;
+  created_at: string;
+  expires_at: string | null;
+  redeems: number;
+}
+
+/** create (or overwrite) a code — creator JWT required */
+export async function adminGiftCreate(
+  code: string,
+  coins: number,
+  gems: number,
+  maxUses = 1,
+  days: number | null = null,
+  note = ""
+): Promise<{ ok: boolean; reason?: string; code?: string }> {
+  try {
+    return await rpc<{ ok: boolean; reason?: string; code?: string }>("raven_gift_create", {
+      p_code: giftNorm(code),
+      p_coins: Math.min(Math.max(0, Math.round(coins)), 1000000000),
+      p_gems: Math.min(Math.max(0, Math.round(gems)), 100000000),
+      p_max_uses: Math.max(1, Math.round(maxUses)),
+      p_days: days === null ? null : Math.max(0, Math.round(days)),
+      p_note: note.slice(0, 120),
+    });
+  } catch (e) {
+    return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 140) || "error" };
+  }
+}
+
+/** every code, newest first — creator JWT required */
+export async function adminGiftList(limit = 40): Promise<GiftCodeRow[]> {
+  try {
+    const r = await rpc<{ ok: boolean; rows?: GiftCodeRow[] }>("raven_gift_list", { p_limit: limit });
+    return (r?.rows || []).map((x) => ({ ...x, coins: Number(x.coins) || 0, gems: Number(x.gems) || 0 }));
+  } catch {
+    return [];
+  }
+}
+
+/** switch a code on or off — creator JWT required */
+export async function adminGiftSet(code: string, active: boolean): Promise<boolean> {
+  try {
+    const r = await rpc<{ ok: boolean }>("raven_gift_set", { p_code: giftNorm(code), p_active: active });
+    return !!r?.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** remove a code — creator JWT required */
+export async function adminGiftDelete(code: string): Promise<boolean> {
+  try {
+    const r = await rpc<{ ok: boolean }>("raven_gift_delete", { p_code: giftNorm(code) });
+    return !!r?.ok;
+  } catch {
+    return false;
   }
 }
 

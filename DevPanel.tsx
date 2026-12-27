@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
-import { Btn, Coin, Gem, Panel, PanelHead, Pick, TabStrip } from "./common";
+import { Btn, Coin, Gem, Panel, PanelHead, Pick, TabStrip, copyText } from "./common";
 import { SKINS } from "./skins";
 import { WEAPONS } from "./weapons";
 import { DANCES } from "./dances";
@@ -11,16 +11,17 @@ import { useLang } from "./i18n";
 import { BUILD_TAG } from "./build";
 import RootConsole from "./RootConsole";
 import {
-  adminDeposit, adminGrantLog, adminPlayers, authUser, chatWipe, claimPeriodPrize, fetchCloudStats,
-  fetchPeriodBoard, formatBoardValue, globalWipe,
-  type AdminGrantRow, type AdminPlayerRow, type BoardPeriod, type BoardRow, type CloudStats,
+  adminDeposit, adminGiftCreate, adminGiftDelete, adminGiftList, adminGiftSet, adminGrantLog, adminPlayers,
+  authUser, chatWipe, claimPeriodPrize, fetchCloudStats,
+  fetchPeriodBoard, formatBoardValue, giftNewCode, globalWipe,
+  type AdminGrantRow, type AdminPlayerRow, type BoardPeriod, type BoardRow, type CloudStats, type GiftCodeRow,
 } from "./cloud";
 import { probeServer } from "./net";
 
 const row = "flex items-center justify-between rounded-[8px] border border-white/10 bg-white/5 px-2 py-[5px] text-[11px]";
 const box = "rounded-[9px] border border-white/10 bg-white/5 px-2 py-1";
 
-type Tab = "live" | "deposit" | "board" | "economy" | "unlocks" | "system";
+type Tab = "live" | "deposit" | "gift" | "board" | "economy" | "unlocks" | "system";
 
 const PERIODS: { id: BoardPeriod; fa: string; en: string }[] = [
   { id: "day", fa: "روز", en: "day" },
@@ -54,6 +55,14 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
   const [period, setPeriod] = useState<BoardPeriod>("day");
   const [net, setNet] = useState<{ ok: boolean; ms: number; via: string; links: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  /* gift codes (کد هدیه) — minted here, redeemed by players in the lobby */
+  const [gCode, setGCode] = useState("");
+  const [gCoins, setGCoins] = useState("2500");
+  const [gGems, setGGems] = useState("25");
+  const [gUses, setGUses] = useState("1");
+  const [gDays, setGDays] = useState("");
+  const [giftRows, setGiftRows] = useState<GiftCodeRow[]>([]);
+  const [gBusy, setGBusy] = useState(false);
   const signedIn = !!authUser();
 
   const loadLive = async () => {
@@ -73,6 +82,14 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (tab === "deposit" && !listed) void refreshCredits();
   }, [tab, listed]);
+  const loadGifts = async () => {
+    setGBusy(true);
+    setGiftRows(await adminGiftList(40));
+    setGBusy(false);
+  };
+  useEffect(() => {
+    if (tab === "gift") void loadGifts();
+  }, [tab]);
   const loadBoard = async () => {
     setBusy(true);
     setBoard(await fetchPeriodBoard(mode, period, 25));
@@ -184,6 +201,7 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
             options={[
               { v: "live", label: t("وضعیت", "live") },
               { v: "deposit", label: t("واریز", "deposit") },
+              { v: "gift", label: t("کد هدیه", "gift code") },
               { v: "board", label: t("رتبه‌بندی", "board") },
               { v: "economy", label: t("اقتصاد", "economy") },
               { v: "unlocks", label: t("بازکردن‌ها", "unlocks") },
@@ -324,6 +342,117 @@ export default function DevPanel({ onClose }: { onClose: () => void }) {
                       <span className="shrink-0 text-white/35">{ago(g.created_at)}</span>
                     </div>
                   ))}
+                </div>
+              </>
+            )}
+
+            {tab === "gift" && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={gCode}
+                    onChange={(e) => setGCode(e.target.value.toUpperCase())}
+                    placeholder="RAVEN-XXXX-XXXX"
+                    className="min-w-0 flex-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-center font-mono text-[12px] tracking-widest"
+                    dir="ltr"
+                    spellCheck={false}
+                  />
+                  <Btn variant="dark" silent onClick={() => { setGCode(giftNewCode()); sfx.click(); }} className="shrink-0 px-2 py-1 text-[11px]">
+                    {t("تولید", "new")}
+                  </Btn>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label className="flex items-center gap-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1">
+                    <Coin size={13} />
+                    <input value={gCoins} onChange={(e) => setGCoins(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric"
+                      className="min-w-0 flex-1 bg-transparent text-[12px] outline-none" dir="ltr" placeholder="0" />
+                  </label>
+                  <label className="flex items-center gap-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1">
+                    <Gem size={13} />
+                    <input value={gGems} onChange={(e) => setGGems(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric"
+                      className="min-w-0 flex-1 bg-transparent text-[12px] outline-none" dir="ltr" placeholder="0" />
+                  </label>
+                  <label className="flex items-center gap-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[10px] text-white/50">
+                    {t("ظرفیت", "uses")}
+                    <input value={gUses} onChange={(e) => setGUses(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric"
+                      className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none" dir="ltr" placeholder="1" />
+                  </label>
+                  <label className="flex items-center gap-1 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[10px] text-white/50">
+                    {t("روز اعتبار", "days")}
+                    <input value={gDays} onChange={(e) => setGDays(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric"
+                      className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none" dir="ltr" placeholder="∞" />
+                  </label>
+                </div>
+                <Btn
+                  variant="green"
+                  silent
+                  className="w-full py-1.5 text-[12px]"
+                  onClick={async () => {
+                    const code = (gCode || giftNewCode()).toUpperCase().replace(/\s+/g, "");
+                    const coins = Number(gCoins || 0);
+                    const gems = Number(gGems || 0);
+                    if (!coins && !gems) {
+                      sfx.error();
+                      setMsg(t("مقدار ری‌کوین یا الماس را وارد کن", "enter a RayCoin or gem amount"));
+                      return;
+                    }
+                    setGBusy(true);
+                    const r = await adminGiftCreate(code, coins, gems, Number(gUses || 1), gDays === "" ? null : Number(gDays), "gift");
+                    setGBusy(false);
+                    if (r.ok) {
+                      sfx.buy();
+                      setGCode(code);
+                      setMsg(t(`کد ${code} ساخته شد`, `code ${code} created`));
+                      void loadGifts();
+                    } else {
+                      sfx.error();
+                      setMsg(r.reason === "forbidden" ? t("فقط حساب سازنده می‌تواند کد بسازد", "creator account only") : r.reason || "error");
+                    }
+                  }}
+                >
+                  {gBusy ? "…" : t("ساخت کد هدیه", "create gift code")}
+                </Btn>
+                <div className="flex items-center justify-between text-[11px] text-white/50">
+                  <span>{t("کدهای ساخته‌شده", "minted codes")}</span>
+                  <button type="button" onClick={() => void loadGifts()} className="rounded-full border border-white/20 px-2 py-[1px] text-[10px] font-black text-white/70">
+                    {gBusy ? "…" : t("بازخوانی", "reload")}
+                  </button>
+                </div>
+                {giftRows.length === 0 && <div className="py-3 text-center text-[11px] text-white/35">{t("هنوز کدی ساخته نشده", "no codes yet")}</div>}
+                {giftRows.map((g) => (
+                  <div key={g.code} className={row} style={{ borderColor: g.active ? "rgba(34,211,238,.45)" : "rgba(248,113,113,.45)" }}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <b className="truncate font-mono text-[11px] text-cyan-200" dir="ltr">{g.code}</b>
+                        <span className="flex items-center gap-0.5 text-amber-200" dir="ltr">{g.coins}<Coin size={11} /></span>
+                        {g.gems > 0 && <span className="flex items-center gap-0.5 text-fuchsia-200" dir="ltr">{g.gems}<Gem size={11} /></span>}
+                      </div>
+                      <div className="text-[10px] text-white/40" dir="ltr">
+                        {g.uses}/{g.max_uses} used{g.expires_at ? ` · until ${String(g.expires_at).slice(0, 10)}` : ""}
+                        {g.active ? "" : " · OFF"}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button type="button" onClick={async () => { await copyText(g.code); sfx.click(); setMsg(t("کد کپی شد", "code copied")); }}
+                        className="rounded-[7px] border border-white/20 px-1.5 py-[2px] text-[10px] font-black text-white/70">
+                        {t("کپی", "copy")}
+                      </button>
+                      <button type="button" onClick={async () => { const ok = await adminGiftSet(g.code, !g.active); if (ok) void loadGifts(); else sfx.error(); }}
+                        className="rounded-[7px] border border-white/20 px-1.5 py-[2px] text-[10px] font-black text-white/70">
+                        {g.active ? t("خاموش", "off") : t("روشن", "on")}
+                      </button>
+                      <button type="button" onClick={async () => { const ok = await adminGiftDelete(g.code); if (ok) { sfx.back(); void loadGifts(); } else sfx.error(); }}
+                        className="rounded-[7px] border border-red-300/40 px-1.5 py-[2px] text-[10px] font-black text-red-200">
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <div className="text-[10.5px] leading-relaxed text-white/45">
+                  {t(
+                    "کدها روی سرور ساخته می‌شوند؛ بازیکن در بخش «کد هدیه» واردش می‌کند و مبلغ همان کد یک بار به کیف پولش واریز می‌شود.",
+                    "Codes live on the server. A player redeems one in the gift-code screen and its fixed reward is paid out once."
+                  )}
                 </div>
               </>
             )}
