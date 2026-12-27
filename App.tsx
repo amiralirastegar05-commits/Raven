@@ -207,13 +207,18 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     let claiming = false;
+    let started = 0;
+    /* a single hung request must never freeze the payout loop for the session */
+    const wait = <T,>(p: Promise<T>, ms: number) =>
+      Promise.race([p, new Promise<undefined>((r) => window.setTimeout(r, ms))]);
     const pull = async (ensurePlayer = false) => {
-      if (claiming) return;
+      if (claiming && Date.now() - started < 20000) return;
       claiming = true;
+      started = Date.now();
       try {
         if (ensurePlayer) {
-          await joinCloudSafe();
-          if (authUser()) await linkAccount();
+          await wait(joinCloudSafe(), 5000);
+          if (authUser()) await wait(linkAccount(), 5000);
         }
         const g = await claimGrants();
         if (!alive || (!g.coins && !g.gems)) return;

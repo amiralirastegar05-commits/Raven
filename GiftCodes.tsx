@@ -3,8 +3,8 @@ import { Gift, Ticket, Check, Loader2 } from "lucide-react";
 import { Btn, Coin, Gem, ScreenFrame } from "./common";
 import { useLang } from "./i18n";
 import { sfx } from "./audio";
-import { updateSave, useSave } from "./storage";
-import { giftNorm, giftRedeem } from "./cloud";
+import { addCoins, addGems, updateSave, useSave } from "./storage";
+import { claimGrants, giftNorm, giftRedeem } from "./cloud";
 
 /**
  * «کد هدیه» — one short code, a fixed pile of RayCoins and gems.
@@ -30,7 +30,7 @@ export default function GiftCodes({ back }: { back: () => void }) {
   const save = useSave();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [note, setNote] = useState<{ kind: "ok" | "err" | "wait"; text: string } | null>(null);
   const [got, setGot] = useState<{ code: string; coins: number; gems: number } | null>(null);
   const history = Object.keys(save.storm.giftCodes || {}).slice(-6).reverse();
 
@@ -54,7 +54,6 @@ export default function GiftCodes({ back }: { back: () => void }) {
     setBusy(true);
     setNote(null);
     const r = await giftRedeem(clean);
-    setBusy(false);
     if (r.ok) {
       const coins = Math.max(0, Math.round(r.coins || 0));
       const gems = Math.max(0, Math.round(r.gems || 0));
@@ -62,20 +61,31 @@ export default function GiftCodes({ back }: { back: () => void }) {
       sfx.buy();
       setGot({ code: r.code || clean, coins, gems });
       setCode("");
-      /* the payout rides the normal grant queue — nudge the app to collect it now */
+      /* pay it now instead of waiting for the poll: the queue is claimed right
+         here, so the wallet really grows while the player is looking at it */
+      const paid = await claimGrants();
+      if (paid.coins) addCoins(paid.coins);
+      if (paid.gems) addGems(paid.gems);
+      setBusy(false);
       try {
         window.dispatchEvent(new Event("raven-claim-now"));
       } catch {
         /* ignore */
       }
+      const landed = paid.coins > 0 || paid.gems > 0;
       setNote({
-        kind: "ok",
-        text: fa
-          ? `${coins ? coins.toLocaleString("en-US") + " ری‌کوین " : ""}${gems ? "+ " + gems.toLocaleString("en-US") + " الماس " : ""}به کیف پول اضافه شد`
-          : `+${coins} RayCoins +${gems} gems added to your wallet`,
+        kind: landed ? "ok" : "wait",
+        text: landed
+          ? fa
+            ? `${paid.coins ? paid.coins.toLocaleString("en-US") + " ری‌کوین " : ""}${paid.gems ? "+ " + paid.gems.toLocaleString("en-US") + " الماس " : ""}به کیف پول اضافه شد`
+            : `+${paid.coins} RayCoins +${paid.gems} gems added to your wallet`
+          : fa
+            ? "کد ثبت شد؛ جایزه در صف پرداخت است و تا چند ثانیه آینده به کیف پول می‌رسد."
+            : "Code accepted — the reward is queued and lands in your wallet within seconds.",
       });
       return;
     }
+    setBusy(false);
     sfx.error();
     const msg = REASONS[r.reason || "error"] || REASONS.error;
     setNote({ kind: "err", text: msg[fa ? 0 : 1] });
@@ -119,10 +129,15 @@ export default function GiftCodes({ back }: { back: () => void }) {
           {note && (
             <div
               className={`mt-2 flex items-center gap-1.5 rounded-[9px] border px-2 py-1.5 text-[11px] font-bold ${
-                note.kind === "ok" ? "border-emerald-300/45 bg-emerald-400/10 text-emerald-200" : "border-red-300/45 bg-red-400/10 text-red-200"
+                note.kind === "ok"
+                  ? "border-emerald-300/45 bg-emerald-400/10 text-emerald-200"
+                  : note.kind === "wait"
+                    ? "border-amber-300/45 bg-amber-400/10 text-amber-100"
+                    : "border-red-300/45 bg-red-400/10 text-red-200"
               }`}
             >
               {note.kind === "ok" && <Check size={14} />}
+              {note.kind === "wait" && <Loader2 size={14} className="animate-spin" />}
               <span>{note.text}</span>
             </div>
           )}

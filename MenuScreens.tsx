@@ -666,10 +666,16 @@ function WeaponCard({
 }
 
 const tiers=["","Common","Uncommon","Rare","Epic","Legendary","Mythic"] as const;
+/** sentinel tier: "everything I already own", whatever its rarity */
+export const OWNED="owned";
+/** one predicate for every shop list, so the owned chip behaves the same everywhere */
+export const tierHit=(rarity:string,owned:boolean,tier:string)=>!tier||(tier===OWNED?owned:rarity===tier);
 function TierFilter({value,onSelect}:{value:string;onSelect:(value:string)=>void}){
  const fa=useLang()==="fa";
  return <div className="s-tiers">{tiers.map((r,i)=><button key={i} data-tier={r} aria-pressed={r===value} onClick={()=>{sfx.click();onSelect(r)}}>
- {fa?["همه","معمولی","غیرمعمول","کمیاب","اپیک","لجندری","متیک"][i]:r||"All"}</button>)}</div>;
+ {fa?["همه","معمولی","غیرمعمول","کمیاب","اپیک","لجندری","متیک"][i]:r||"All"}</button>)}
+ <button data-tier={OWNED} aria-pressed={value===OWNED} onClick={()=>{sfx.click();onSelect(value===OWNED?"":OWNED)}}>
+ {fa?"خریداری‌شده":"Owned"}</button></div>;
 }
 export function WeaponScreen({ back }: { back: () => void }) {
   const t = useT();
@@ -683,7 +689,10 @@ export function WeaponScreen({ back }: { back: () => void }) {
   const swipe = useRef(0);
   const w = getWeapon(sel);
   // swipe (or the arrow keys) walks the same order as the cards on the right
-  const cycle = useMemo(() => WEAPONS.filter((x) => !tier || x.rarity === tier).map((x) => x.id as typeof sel), [tier]);
+  const cycle = useMemo(
+    () => WEAPONS.filter((x) => !isMelee(x.id) && tierHit(x.rarity, save.weapons.includes(x.id), tier)).map((x) => x.id as typeof sel),
+    [tier, save.weapons]
+  );
   const step = (d: number) => {
     if (!cycle.length) return;
     const i = Math.max(0, cycle.indexOf(sel));
@@ -936,7 +945,7 @@ export function WeaponScreen({ back }: { back: () => void }) {
           </div>
           <TierFilter value={tier} onSelect={filter}/>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
-            {WEAPONS.filter(x=>!isMelee(x.id)&&(!tier||x.rarity===tier)).map((x) => (
+            {WEAPONS.filter(x=>!isMelee(x.id)&&tierHit(x.rarity,save.weapons.includes(x.id),tier)).map((x) => (
               <WeaponCard
                 key={x.id}
                 w={x}
@@ -1476,7 +1485,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               </div>
               <TierFilter value={tier} onSelect={filter}/>
               <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
-                {WEAPONS.filter(w=>!isMelee(w.id)&&(!tier||w.rarity===tier)).map((w) => (
+                {WEAPONS.filter(w=>!isMelee(w.id)&&tierHit(w.rarity,save.weapons.includes(w.id),tier)).map((w) => (
                   <WeaponCard
                     key={w.id}
                     w={w}
@@ -1538,7 +1547,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
             <>
           <TierFilter value={tier} onSelect={filter}/>
           <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3 lg:grid-cols-4">
-            {[...featured,...list].filter(s=>(!mySkins||save.unlocked.includes(s.id))&&(!tier||s.rarity===tier)).map((s) => (
+            {[...featured,...list].filter(s=>(!mySkins||save.unlocked.includes(s.id))&&tierHit(s.rarity,save.unlocked.includes(s.id),tier)).map((s) => (
               <SkinCard
                 key={s.id}
                 s={s}
@@ -1549,7 +1558,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               />
             ))}
           </div>
-          {mySkins&&tier&&!SKINS.some(s=>s.rarity===tier&&save.unlocked.includes(s.id))&&<p className="s-empty">{faName?"هنوز از این سطح اسکین نداری.":"No owned operators in this tier."}</p>}
+          {mySkins&&tier&&!SKINS.some(s=>tierHit(s.rarity,save.unlocked.includes(s.id),tier)&&save.unlocked.includes(s.id))&&<p className="s-empty">{faName?"هنوز اسکینی از این دسته نداری.":"No owned operators in this filter."}</p>}
+          {tier===OWNED&&!SKINS.some(s=>save.unlocked.includes(s.id))&&<p className="s-empty">{faName?"هنوز اسکینی نخریده‌ای.":"You do not own an operator yet."}</p>}
             </>
           )}
         </div>

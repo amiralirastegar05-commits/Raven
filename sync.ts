@@ -54,7 +54,25 @@ function maxStats(a: Stats | undefined, b: unknown): Stats {
 
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
 const big = (a: unknown, b: unknown) => Math.max(num(a, 0), num(b, 0));
-const stamp = (a: unknown, b: unknown) => (String(b || "") > String(a || "") ? String(b) : String(a || ""));
+/* Day stamps are stored with Date#toDateString ("Sat Dec 27 2026"), and those
+   strings sort by weekday name, not by date: a Wednesday beat a Saturday and
+   the daily wheel came back the moment a sync landed. Compare real dates. */
+const when = (v: unknown): number => {
+  const t = String(v ?? "").trim();
+  if (!t) return 0;
+  const ms = Date.parse(t);
+  if (Number.isFinite(ms)) return ms;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 0;
+};
+const stamp = (a: unknown, b: unknown) => {
+  const sa = String(a ?? ""), sb = String(b ?? "");
+  if (!sb) return sa;
+  if (!sa) return sb;
+  const ta = when(sa), tb = when(sb);
+  if (ta || tb) return tb > ta ? sb : sa;
+  return sb > sa ? sb : sa;
+};
 
 /** battle-pass card, rank rating and the seasonal counters travel too */
 function mergeStorm(local: SaveData["storm"], remote: unknown): SaveData["storm"] {
@@ -87,7 +105,11 @@ function mergeNight(local: SaveData["night"], remote: unknown): SaveData["night"
   return {
     ...base,
     tiers: Array.from(new Set([...(base.tiers || []), ...nums(r.tiers)])).sort((a, b) => a - b),
-    crates: big(base.crates, r.crates),
+    /* a case that was just opened must stay opened: taking the larger of the
+       two counts handed the case back on the next sync, and the player could
+       keep collecting its prize. Opening is local and immediate, so the local
+       counter wins; `opened` stays a max only so the total is not lost. */
+    crates: Math.max(0, Number(base.crates) || 0),
     opened: big(base.opened, r.opened),
     rating: big(base.rating, r.rating),
     music: base.music,
@@ -232,9 +254,24 @@ export async function pullCloud(): Promise<boolean> {
 export async function pushCloud(): Promise<boolean> {
   if (!authUser()) return false;
   const remote = await progressGet();
-  const merged = remote ? merge(getSave(), remote) : { ...getSave(), walletBase: { coins: getSave().coins, gems: getSave().gems } };
+  const snapshot = getSave();
+  let merged = remote
+    ? merge(snapshot, remote)
+    : { ...snapshot, walletBase: { coins: snapshot.coins, gems: snapshot.gems } };
   const ok = await progressPut(uploadable(merged));
-  if (ok) updateSave(merged, { fromSync: true });
+  if (!ok) return false;
+  /* the round trip takes a few hundred milliseconds and the player keeps
+     playing through it: a gift code, a case or the wheel can pay out in that
+     window, and writing the older merge back would silently undo it (the
+     "coins never arrive" report). Merge again, from the state as it is now. */
+  const fresh = getSave();
+  if (fresh !== snapshot) {
+    merged = remote
+      ? merge(fresh, remote)
+      : { ...fresh, walletBase: { coins: fresh.coins, gems: fresh.gems } };
+    void progressPut(uploadable(merged)).catch(() => false);
+  }
+  updateSave(merged, { fromSync: true });
   return ok;
 }
 

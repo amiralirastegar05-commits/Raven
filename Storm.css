@@ -90,6 +90,9 @@
 .s-layout small{position:absolute;bottom:3.6%;left:50%;transform:translateX(-50%);color:white;background:#031323aa;padding:.5em 1em;border-radius:.42em;pointer-events:none}
 .s-tools,.s-pop,.s-team,.s-tip,.s-replay,.s-flash,.s-nvg{position:absolute;z-index:33;pointer-events:none;display:flex;align-items:center;gap:.39em;color:#fff;font-size:1em;font-weight:800}
 .s-tools,.s-pop{top:2.25cqh;left:calc(var(--side) + 20cqh)}
+/* the flat gear strip can hold many buttons on a wide screen and up to a dozen
+   in a night match: let it wrap inside a bounded box instead of running off */
+.s-tools{flex-wrap:wrap;max-width:min(52cqw,62vh);row-gap:.32em}
 .s-tools button,.s-pop button{pointer-events:auto;touch-action:manipulation;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.14em;background:#091827b0;border:1px solid #b8d6e788;border-radius:.42em;min-width:8.4cqh;height:8.4cqh;padding:0 .32em}
 .s-tools button svg,.s-pop button svg,.s-tip svg{width:3.6cqh;height:3.6cqh}
 .s-tools span,.s-pop span{font-size:max(7px,1.74cqh);line-height:1.02;white-space:nowrap}
@@ -115,13 +118,15 @@
 .s-podium img{width:100%;height:100%;object-fit:cover}
 .s-podium figcaption{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#03101af5);padding:1.18em .4em .22em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.92em;text-align:center}
 .s-podium figcaption b{font:900 1.42em Barlow;color:#ffce6b}
-@container(max-aspect-ratio: 16/10){.s-hq nav button{padding:.3em}.s-map{gap:.5em;font-size:.93em}.s-map .s-island{height:min(100%,28cqw)}.s-tools{top:13cqh;left:var(--side)}.s-team{top:22%}.s-pop{top:23cqh}}
+@container(max-aspect-ratio: 16/10){.s-hq nav button{padding:.3em}.s-map{gap:.5em;font-size:.93em}.s-map .s-island{height:min(100%,28cqw)}.s-tools{top:13cqh;left:var(--side);max-width:min(56cqw,40vh)}.s-team{top:22%}.s-pop{top:23cqh}}
 @media(prefers-reduced-motion:reduce){.rv-scene,.rv-item[data-tier="Mythic"]>div:first-child:after,.s-card:after,.rv-profile:after{animation:none!important}}
 
 
 .s-wheel span svg{width:100%;height:auto;filter:drop-shadow(0 2px .08em #0008)}
-.s-tiers{display:flex;gap:.35em;padding:.44em .04em .6em;position:sticky;top:0;z-index:8;background:linear-gradient(#0d1d2d 83%,#0d1d2de3);direction:inherit}
-.s-tiers button{font-size:max(8px,1.98cqh);font-weight:850;color:var(--r,#fff);flex:1;white-space:nowrap;min-height:6.3cqh;line-height:1.28;background:#132639;border:1px solid #263d50;border-bottom:2px solid var(--r,#ffc85e);border-radius:.26em}
+/* eight categories (seven rarities + "owned") do not fit one phone-width row, so
+   they wrap instead of squeezing every label down to a sliver */
+.s-tiers{display:flex;flex-wrap:wrap;gap:.3em;padding:.4em .04em .5em;position:sticky;top:0;z-index:8;background:linear-gradient(#0d1d2d 83%,#0d1d2de3);direction:inherit}
+.s-tiers button{font-size:max(8px,1.48cqh);font-weight:850;color:var(--r,#fff);flex:0 1 auto;padding-inline:.6em;white-space:nowrap;min-height:4.3cqh;line-height:1.2;background:#132639;border:1px solid #263d50;border-bottom:2px solid var(--r,#ffc85e);border-radius:.26em}
 .s-tiers button[aria-pressed=true]{background:var(--r,#ffc85e);color:#051421}
 .s-empty{padding:1em;text-align:center;color:#c9d1dc}
 .nf-game:has(.s-team) .nf-feed{top:13%;left:calc(var(--side) + 20cqh);max-width:22cqw}
