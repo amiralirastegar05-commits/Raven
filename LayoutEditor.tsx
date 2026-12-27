@@ -1,11 +1,11 @@
 import {useState,useRef} from "react";
 import {createPortal} from "react-dom";
-import {Crosshair,Scan,ChevronsUp,RotateCcw,Save,X,Music2,Bomb,ChevronsDown,Move,Minimize2,Maximize2} from "lucide-react";
-import {CONTROL_BASE,CONTROL_IDS,CONTROL_LABEL,controlLayout,setLayout,useSave,type ControlId} from "./storage";
+import {Crosshair,Scan,ChevronsUp,RotateCcw,Save,X,Music2,Bomb,ChevronsDown,Move,Minimize2,Maximize2,ChevronLeft,ChevronRight,Eye,Plus,EyeOff} from "lucide-react";
+import {CONTROL_BASE,CONTROL_IDS,CONTROL_LABEL,controlHidden,controlLayout,setControlHidden,setLayout,useSave,type ControlId} from "./storage";
 import {stageRect,toStage} from "./stage";
 import {useLang} from "./i18n";
 import {locationArt} from "./Skyline";
-const glyph={fire:Crosshair,aim:Scan,jump:ChevronsUp,nade:Bomb,slide:ChevronsDown,dance:Music2,prone:Move};
+const glyph:Record<ControlId,typeof Crosshair>={fire:Crosshair,aim:Scan,jump:ChevronsUp,nade:Bomb,slide:ChevronsDown,dance:Music2,prone:Move,leanL:ChevronLeft,leanR:ChevronRight,inspect:Eye,nadeType:Bomb,heal:Plus};
 const clamp=(x:number,l:number,h:number)=>Math.min(h,Math.max(l,x));
 export default function LayoutEditor({onClose}:{onClose:()=>void}){
  const s=useSave(),fa=useLang()==="fa",cfg=s.settings;
@@ -30,12 +30,13 @@ export default function LayoutEditor({onClose}:{onClose:()=>void}){
  <button aria-label="cancel" onClick={onClose}><X/></button>
  <label>{CONTROL_LABEL[sel][fa?"fa":"en"]} &nbsp; {Math.round(b.size*100)}%<input type="range" min={55} max={190} value={Math.round(b.size*100)} onChange={ev=>edit(sel,b.x,b.y,+ev.target.value/100)}/></label>
  <button onClick={()=>change(controlLayout({...cfg,layout:{}}))}><RotateCcw/>{fa?"پیش‌فرض":"Reset"}</button>
+ <button aria-pressed={controlHidden(cfg,sel)} onClick={()=>{setControlHidden(sel,!controlHidden(cfg,sel));}}>{controlHidden(cfg,sel)?<Eye/>:<EyeOff/>}{controlHidden(cfg,sel)?(fa?"نمایش":"Show"):(fa?"حذف":"Hide")}</button>
  <button className="s-gold" onClick={()=>{setLayout(draft);onClose();}}><Save/>{fa?"ذخیره":"Save"}</button>
  </>}
  </header>
  {CONTROL_IDS.map(id=>{
  const v=draft[id],size=CONTROL_BASE[id]*cfg.controlScale*v.size,G=glyph[id];
- return <button key={id} aria-label={id} className="s-key" aria-pressed={id===sel} style={{left:v.x*100+"%",top:v.y*100+"%",width:size,height:size}}
+ return <button key={id} aria-label={CONTROL_LABEL[id][fa?"fa":"en"]} className="s-key" data-off={controlHidden(cfg,id)||undefined} aria-pressed={id===sel} style={{left:v.x*100+"%",top:v.y*100+"%",width:size,height:size}}
  onPointerDown={ev=>{
  select(id);ev.currentTarget.setPointerCapture(ev.pointerId);
  const r=stageRect(root.current!),a=toStage(ev.clientX,ev.clientY),x=a.x-r.left-v.x*r.width,y=a.y-r.top-v.y*r.height;

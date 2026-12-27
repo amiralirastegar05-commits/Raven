@@ -7,7 +7,14 @@
 .xl-paper>img{filter:saturate(.91) brightness(.92)}
 .xl-paper>small,.xl-mini small{position:absolute;background:#031623d9;color:#b9edff;font:800 1.8cqh Barlow;padding:.3em .65em;bottom:0;left:0;pointer-events:none}
 .xl-paper .xl-marker{position:absolute;display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);padding:.38em .3em;font:850 clamp(7px,2.02cqh,18px)/1.44 var(--font-body);color:white;white-space:nowrap;overflow:visible}
-.xl-marker span{padding:.02em .43em;border-radius:.32em;background:#041727da;border:1px solid #cae7ff70;box-shadow:0 .16em .5em #000a}
+/* fourteen labels on one paper all printed on top of each other. The marker
+   itself stays, the name only shows for the one you are on (or hovering) */
+.xl-marker::before{content:"";width:.52em;height:.52em;border-radius:1px;background:#ffd272;box-shadow:0 0 0 1px #041727,0 0 .4em #ffd27280}
+.xl-paper .xl-marker{opacity:.92}
+.xl-marker span{position:absolute;left:50%;bottom:100%;margin-bottom:.12em;transform:translateX(-50%);
+  padding:.02em .43em;border-radius:.32em;background:#041727da;border:1px solid #cae7ff70;box-shadow:0 .16em .5em #000a;
+  opacity:0;pointer-events:none;transition:opacity .15s}
+.xl-marker:hover span,.xl-marker:focus-visible span,.xl-marker[aria-pressed=true] span{opacity:1}
 .xl-marker span[data-hot=true]{border-color:#ffb130;color:#ffe9a4;background:#352101e8}
 .xl-marker:is(:hover,[aria-pressed=true]) span{outline:1px solid white;color:#1c1102;background:#ffc651}
 .xl-paper .xl-marker[aria-pressed=true]{z-index:3}

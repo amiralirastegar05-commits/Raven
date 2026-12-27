@@ -2,7 +2,7 @@ import {XLHUD} from "./CaspianUI";
 import {Overlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {useState,type ReactNode} from "react";
-import {Aperture,Flashlight,Backpack,Box,ChevronLeft,ChevronRight,Eye,ScanEye,Car,UsersRound,TriangleAlert,Crosshair,RotateCcw,Plus,CloudRain,Helicopter,Ship,Bike} from "lucide-react";
+import {Flashlight,Backpack,Box,Eye,ScanEye,Car,UsersRound,Crosshair,RotateCcw,CloudRain,Helicopter,Ship,Bike} from "lucide-react";
 import type {Engine} from "./engine";
 import {getWeapon,LADDER} from "./weapons";
 import {useLang} from "./i18n";
@@ -19,7 +19,6 @@ export function FieldHUD({e}:{e:Engine}){
  :m==="survival"?t("موج ","WAVE ")+e.wave+"/5"+(boss?"   •   BOSS   "+Math.ceil(boss.health):"")
  :m==="gungame"?Math.min(10,p.kills+1)+"/10  •  "+(p.kills<9?" → "+getWeapon(LADDER[p.kills+1]).name:t("حذف نهایی","FINAL KILL"))
  :e.xl&&e.dropBusy?"":br?(f.ride?Math.round(Math.abs(f.ride.speed)*3.6)+" km/h":f.swim?t("شنا","SWIMMING"):f.crate?t("تدارکات","AIRDROP")+" "+Math.round(p.pos.distanceTo(f.crate.position))+" m":f.storm?t("باران","RAIN"):e.xl?.location||""):"";
- const grenades=fa?["انفجاری","دودزا","نورزا"]:["Frag","Smoke","Flash"];
  return <>
  {e.xl&&e.phase==="playing"&&p.alive&&!f.replay&&<XLHUD e={e}/>}
  <Overlay e={e}/>
@@ -31,14 +30,9 @@ export function FieldHUD({e}:{e:Engine}){
  {tip&&<div className="s-tip" data-alert={f.cut||!!boss} dir="ltr">{f.storm&&<CloudRain/>}{tip}</div>}
  {br&&f.squad.length>0&&<div className="s-team">{f.squad.map((a,i)=><div key={i} style={{color:["#49e9ff","#d5fd43","#d987ff"][i]}}>{a.alive?(a.down?"✚ "+Math.round(a.down):"◆"):"×"} {a.name}<i style={{width:Math.max(1,a.health)+"%"}}/></div>)}</div>}
  {!e.dropBusy&&<div className="s-tools" dir="ltr">
- {/* the gear sheet is gone: lean, inspect, grenade and the heal kit are on the
-    strip itself so a switch never costs two taps in the middle of a fight */}
- {!f.ride&&btn("left",t("خم چپ","Lean L"),<ChevronLeft/>,f.lean===-1)}
- {!f.ride&&btn("right",t("خم راست","Lean R"),<ChevronRight/>,f.lean===1)}
- {!f.ride&&btn("inspect",t("بررسی","Inspect"),<Eye/>,f.inspect>0)}
- {!f.ride&&btn("nade",grenades[f.grenade],f.grenade===0?<Aperture/>:f.grenade===1?<CloudRain/>:<TriangleAlert/>,!!f.grenade)}
+ {/* lean / inspect / grenade type / heal are ordinary on-screen controls now:
+    the layout editor can move, resize or hide them (see ActionButtons) */}
  {m==="range"&&btn("reload",t("بازنشانی","Reset"),<RotateCcw/>)}
- {!f.ride&&btn("heal","× "+f.kits,<Plus/>)}
  {night&&btn("nv",t("دید در شب","Night vision"),<ScanEye/>,f.nv)}
  {night&&btn("thermal",t("حرارتی","Thermal"),<Eye/>,e.after.thermal)}
  {night&&btn("torch",t("چراغ‌قوه","Light"),<Flashlight/>,f.torch)}

@@ -68,7 +68,42 @@ function Stage({ children }: { children: ReactNode }) {
   // publish the geometry before children render so pointer math can use it
   setStageGeometry(forceLandscape, dim.w, dim.h);
 
-  const drag = useRef<{ id: number; x: number; y: number; el: HTMLElement; sl: number; st: number; l: number; t: number; q: boolean } | null>(null);
+  type Drag = {
+    id: number; x: number; y: number; el: HTMLElement;
+    sl: number; st: number; l: number; t: number; q: boolean; x2: number; y2: number;
+    kids: HTMLElement[]; rtl: boolean; maxX: number; maxY: number; direct: boolean;
+  };
+  const drag = useRef<Drag | null>(null);
+
+  /* the stage is turned 90°, so the browser cannot scroll it natively and the
+     finger has to be translated into scrollTop/scrollLeft by hand. Writing those
+     offsets every frame means a layout + a full repaint of the list, which is why
+     the menus felt like they were inching along. Instead the drag only *pans* the
+     layer with a compositor transform, and the real scroll offset is committed
+     once, when the finger lifts. */
+  const pan = (d: Drag, dx: number, dy: number) => {
+    const wantX = d.sl - dx;
+    const wantY = d.st - dy;
+    const tx = d.rtl ? Math.min(0, Math.max(-d.maxX, wantX)) : Math.min(d.maxX, Math.max(0, wantX));
+    const ty = Math.min(d.maxY, Math.max(0, wantY));
+    d.l = tx;
+    d.t = ty;
+    if (!d.direct) return;
+    const tf = `translate3d(${d.sl - tx}px,${d.st - ty}px,0)`;
+    for (const k of d.kids) k.style.transform = tf;
+  };
+
+  const commit = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    for (const k of d.kids) {
+      k.style.transform = "";
+      k.style.willChange = "";
+    }
+    if (d.el.scrollLeft !== d.l) d.el.scrollLeft = d.l;
+    if (d.el.scrollTop !== d.t) d.el.scrollTop = d.t;
+  };
 
   /** find the nearest scroll container of a touch target */
   const scroller = (target: EventTarget | null): HTMLElement | null => {
@@ -102,7 +137,21 @@ function Stage({ children }: { children: ReactNode }) {
         if (!forceLandscape) return;
         const el = scroller(e.target);
         if (!el) return;
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, el, sl: el.scrollLeft, st: el.scrollTop, l: el.scrollLeft, t: el.scrollTop, q: false };
+        /* only pan by transform when the scroller really has a handful of blocks:
+           translating thirty siblings would promote thirty layers, which costs
+           more than the repaint it saves */
+        const all = Array.from(el.children).filter((k): k is HTMLElement => k instanceof HTMLElement);
+        const direct = all.length > 0 && all.length <= 8;
+        const kids = direct ? all : [];
+        for (const k of kids) k.style.willChange = "transform";
+        drag.current = {
+          id: e.pointerId, x: e.clientX, y: e.clientY, el,
+          sl: el.scrollLeft, st: el.scrollTop, l: el.scrollLeft, t: el.scrollTop, q: false, x2: 0, y2: 0,
+          kids, rtl: getComputedStyle(el).direction === "rtl",
+          maxX: Math.max(0, el.scrollWidth - el.clientWidth),
+          maxY: Math.max(0, el.scrollHeight - el.clientHeight),
+          direct,
+        };
         // Do not redirect taps on scrollable menu buttons to the stage.
         if (!el.closest(".rv-page")) e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -114,31 +163,24 @@ function Stage({ children }: { children: ReactNode }) {
           if (Math.hypot(dl.x,dl.y)<6) return;
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
         }
-        /* a finger can report 120–240 moves a second; writing scroll offsets that
-           often queues one layout per event, which is what made the pages inch
-           along instead of following the thumb. Keep only the newest target and
-           flush it once per frame. */
-        d.l = d.sl - dl.x;
-        d.t = d.st - dl.y;
-        if (d.q) return;
+        /* the finger can report 120–240 moves a second: keep the newest delta and
+           paint one transform per frame */
+        if (d.q) {
+          d.x2 = dl.x; d.y2 = dl.y;
+          return;
+        }
         d.q = true;
+        d.x2 = dl.x; d.y2 = dl.y;
         requestAnimationFrame(() => {
           const g = drag.current;
           if (!g || g !== d) return;
           g.q = false;
-          if (g.el.scrollLeft !== g.l) g.el.scrollLeft = g.l;
-          if (g.el.scrollTop !== g.t) g.el.scrollTop = g.t;
+          pan(g, g.x2, g.y2);
         });
       }}
-      onPointerUp={() => {
-        drag.current = null;
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
-      onLostPointerCapture={() => {
-        drag.current = null;
-      }}
+      onPointerUp={commit}
+      onPointerCancel={commit}
+      onLostPointerCapture={commit}
     >
       {children}
     </div>
@@ -168,7 +210,7 @@ export default function App() {
         if (document.visibilityState === "visible" && prev) { spent += now - prev; n++; }
         prev = now;
         if (n < 36) { requestAnimationFrame(tick); return; }
-        if (spent / n > 25) root.classList.add("rv-lean");
+        if (spent / n > 19) root.classList.add("rv-lean");
       };
       requestAnimationFrame(tick);
     };

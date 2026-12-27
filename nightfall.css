@@ -280,7 +280,9 @@
 .nf-map>b{display:flex;align-items:center;justify-content:center;gap:.3em;padding:.22em;font:bold .92em Barlow;color:#eaf6ff;
   background:linear-gradient(180deg,#0d2233,#071522)}
 .nf-map>b svg{width:1.05em;height:1.05em;color:#7ce4ff}
-.nf-zone{position:absolute;z-index:4;top:calc(2.3cqh + min(19cqw,30cqh));right:var(--side);display:flex;align-items:center;gap:.4em;
+/* the landmark map lives in this corner in Caspian XL; the zone timer has to
+   start under it, otherwise the two print on top of each other */
+.nf-zone{position:absolute;z-index:4;top:calc(2.3cqh + min(14cqw,24cqh) + 7.5cqh);right:var(--side);display:flex;align-items:center;gap:.4em;
   padding:.1em .3em;font:bold .95em Barlow;color:#dff6ff;text-shadow:0 1px 3px #000}
 .nf-zone svg{width:1.05em;height:1.05em;color:#9dfcff}
 .nf-zone.danger{color:#ffb9a5}

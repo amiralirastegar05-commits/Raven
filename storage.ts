@@ -14,7 +14,21 @@ export type Quality = "low" | "medium" | "high" | "ultra";
 /* on-screen control layout                                            */
 /* ------------------------------------------------------------------ */
 /** the buttons the player may drag around and resize */
-export type ControlId = "fire" | "aim" | "jump" | "nade" | "slide" | "prone" | "dance";
+export type ControlId =
+  | "fire"
+  | "aim"
+  | "jump"
+  | "nade"
+  | "slide"
+  | "prone"
+  | "dance"
+  /* the gear buttons that used to live behind a sheet: now they are ordinary
+     controls, so they can be dragged, resized or hidden like the rest */
+  | "leanL"
+  | "leanR"
+  | "inspect"
+  | "nadeType"
+  | "heal";
 
 /** x/y are the centre of the button as a fraction of the screen (0..1) */
 export interface BtnBox {
@@ -25,7 +39,10 @@ export interface BtnBox {
 }
 
 /** reference diameter in px at controlScale = 1 */
-export const CONTROL_BASE: Record<ControlId, number> = { fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58, dance: 54 };
+export const CONTROL_BASE: Record<ControlId, number> = {
+  fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58, dance: 54,
+  leanL: 54, leanR: 54, inspect: 50, nadeType: 54, heal: 50,
+};
 
 export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   fire: { en: "Fire", fa: "شلیک" },
@@ -35,9 +52,17 @@ export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   slide: { en: "Slide", fa: "سرخوردن" },
   prone: { en: "Down", fa: "دراز کشیدن" },
   dance: { en: "Dance", fa: "رقص" },
+  leanL: { en: "Lean left", fa: "خم چپ" },
+  leanR: { en: "Lean right", fa: "خم راست" },
+  inspect: { en: "Inspect", fa: "بررسی" },
+  nadeType: { en: "Grenade type", fa: "نوع نارنجک" },
+  heal: { en: "Heal kit", fa: "کیت درمان" },
 };
 
-export const CONTROL_IDS: ControlId[] = ["fire", "aim", "jump", "nade", "slide", "dance"];
+export const CONTROL_IDS: ControlId[] = [
+  "fire", "aim", "jump", "nade", "slide", "dance",
+  "leanL", "leanR", "inspect", "nadeType", "heal",
+];
 
 /** right-handed defaults, mirrored for left-handed players */
 function baseLayout(s: Settings): Record<ControlId, BtnBox> {
@@ -50,6 +75,13 @@ function baseLayout(s: Settings): Record<ControlId, BtnBox> {
     slide: { x: mirror(0.78) + (s.padX || 0) / 100, y: 0.88 + (s.padY || 0) / 100, size: 0.66 },
     prone: { x: mirror(0.63) + (s.padX || 0) / 100, y: 0.92 + (s.padY || 0) / 100, size: 0.6 },
     dance: { x: mirror(0.92) + (s.padX || 0) / 100, y: 0.40 + (s.padY || 0) / 100, size: 0.7 },
+    /* a quiet column down the free edge: the top band belongs to the score chip
+       and the map, so these no longer sit on either of them */
+    leanL: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.30 + (s.padY || 0) / 100, size: 0.5 },
+    leanR: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.375 + (s.padY || 0) / 100, size: 0.5 },
+    inspect: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.45 + (s.padY || 0) / 100, size: 0.48 },
+    nadeType: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.525 + (s.padY || 0) / 100, size: 0.52 },
+    heal: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.60 + (s.padY || 0) / 100, size: 0.48 },
   };
 }
 
@@ -69,6 +101,16 @@ export function controlLayout(s: Settings): Record<ControlId, BtnBox> {
     out[id] = clampBox(b && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.size) ? { x: b.x, y: b.y, size: b.size } : base[id]);
   }
   return out;
+}
+
+/** controls the player switched off in the layout editor */
+export function controlHidden(s: Settings, id: ControlId): boolean {
+  return (s.hiddenControls || []).includes(id);
+}
+export function setControlHidden(id: ControlId, off: boolean) {
+  const s = getSave().settings;
+  const next = (s.hiddenControls || []).filter((x) => x !== id && CONTROL_IDS.includes(x));
+  updateSave({ settings: { ...s, hiddenControls: off ? [...next, id] : next } });
 }
 
 /** px diameter for a control at the current control scale */
@@ -104,6 +146,8 @@ export interface Settings {
   aimToggle: boolean;
   /** free-form button placement from the layout editor (empty = defaults) */
   layout: Partial<Record<ControlId, BtnBox>>;
+  /** controls switched off in the layout editor */
+  hiddenControls?: ControlId[];
 }
 
 export interface Stats {

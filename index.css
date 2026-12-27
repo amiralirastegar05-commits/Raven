@@ -900,10 +900,13 @@ html[dir="rtl"] .text-outline {
 /* ------------------------------------------------------------------ */
 /* native scrolling already runs on the compositor; the manual drag in
    App.tsx stays, but nothing decorative may repaint during the gesture */
-.scroll-y, .scroll-x { will-change: scroll-position; }
-.rv-page .scroll-y > *, .rv-page .scroll-x > *, .rv-page .rv-collection > * {
+/* `will-change: scroll-position` asks the browser to keep a raster of the whole
+   list; on a phone that is memory thrash, not smoothness. The same goes for
+   content-visibility on every child: it re-runs intersection work each frame and
+   it leaves holes while a drag is being panned by transform. Both are gone. */
+.rv-page .rv-collection > * {
   content-visibility: auto;
-  contain-intrinsic-size: auto 12cqh;
+  contain-intrinsic-size: auto 30cqw;
 }
 html.rv-scroll :is(.rv-scene, .rv-item[data-tier="Mythic"] > div:first-child, .s-card, .rv-profile, .anim-float, .ring-spin, .ring-spin-rev, .disc-pulse, .nf-rain, .nf-search, .nf-mist) {
   animation-play-state: paused !important;
@@ -914,6 +917,13 @@ html.rv-scroll :is(.rv-item, .rv-promo, .rv-item[data-tier]) {
   text-shadow: none;
 }
 html.rv-scroll :is(.rv-promo, .rv-multi, .rv-intel) img { transform: none !important; }
+/* the artwork inside a card carries its own drop-shadow; thirty of those are the
+   expensive part of a scroll frame, so they are dropped while a finger moves */
+html.rv-scroll :is(.rv-item, .s-card, .rv-promo) * {
+  filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
 /* filters and backdrop filters are the two things that make a scroll frame
    expensive: each one re-reads the pixels behind it. While a finger is moving
    the page we show the plain gradients and shadows instead. */
@@ -950,6 +960,13 @@ html.rv-lean .rv-frame::before { filter: none !important; }
 html.rv-lean :is(.rv-scene, .anim-float, .ring-spin, .ring-spin-rev, .disc-pulse, .nf-rain, .nf-search, .nf-mist, .hud-lowhp, .rv-splash .rv-mark) {
   animation: none !important;
 }
+/* a mid-range phone that still stutters: the cards keep their art and their
+   borders, but nothing soft is painted at all */
+html.rv-lean :is(.rv-item, .s-card, .rv-promo, .rv-multi, .rv-intel) * {
+  filter: none !important;
+  text-shadow: none !important;
+}
+html.rv-lean .rv-page .rv-collection > * { content-visibility: visible; }
 html.rv-lean .rv-launch:after { display: none !important; }
 html.rv-lean .rv-page { animation-duration: .01s !important; }
 /* every interactive surface answers immediately: no 300 ms tap delay, no

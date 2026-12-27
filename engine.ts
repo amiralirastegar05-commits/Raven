@@ -211,7 +211,12 @@ export interface EngineConfig {
 /* ------------------------------------------------------------------ */
 const EYE = 1.65;
 const BASE_FOV = 72;
-const ZOOM_DELAY = 0.02; // aim-down-sights latency (was 250 ms — felt laggy)
+/* how long the trigger takes to settle into the optic, and how long the sights
+   themselves take to come up. Both were trimmed to a couple of frames in the
+   "snappy" pass; that read as teleporting, so they are back to a soft 0.2 s. */
+const ZOOM_DELAY = 0.2;
+const ADS_IN = 0.26;
+const ADS_OUT = 0.19;
 const WALK = 3.6;
 const RUN = 7.0;
 
@@ -494,6 +499,8 @@ export class Engine {
 
   // camera state
   scopeT = 0;
+  /* 0..1, how far the sights are up: the camera uses it to sit behind the optic */
+  scopeEase = 0;
   scopedPrev = false;
   recoilPitch = 0;
   vmRecoil = 0;
@@ -542,7 +549,7 @@ export class Engine {
     /* the sharpest ratio this device can ask for; the governor below trims it
        whenever a frame budget is missed, so a quality bump never turns into lag */
     this.baseDpr = (getSave().storm.scale || 1) * Math.min(dpr,
-      q === "low" ? 1 : isRoyale(this.mode) ? (q === "ultra" ? 1.75 : q === "medium" ? 1.25 : 1.5)
+      q === "low" ? 1 : isRoyale(this.mode) ? (q === "ultra" ? 2 : q === "medium" ? 1.25 : 1.5)
         : q === "ultra" ? 2.5 : q === "medium" ? 1.5 : 2);
     this.renderer.setPixelRatio(this.baseDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1237,7 +1244,7 @@ export class Engine {
   }
   releaseTrigger(){this.fire.held=false;this.fire.pending=false;this.fire.zoomed=false;this.aimHeld=false;this.reloadT=0;this.jumpQueued=0}
   get canAct() {
-    return this.phase === "playing" && this.player.alive && !this.paused && !this.dropBusy && !this.player.down && !this.field?.ride && !this.after?.locked;
+    return this.phase === "playing" && this.player.alive && !this.paused && !this.dropBusy && !this.player.down && !this.after?.locked;
   }
   fireDown() {
     if (!this.canAct || this.fire.held) return;
@@ -1268,12 +1275,15 @@ export class Engine {
     this.aimHeld = false;
   }
   jump() {
+    /* no bunny-hopping off a moving bike */
+    if (this.field?.ride || this.dropBusy) return;
     this.jumpQueued = 0.15;
   }
 
   /** dive forward along the floor; Ghost slides noticeably longer */
   slide() {
     const p = this.player;
+    if (this.field?.ride) return;
     if (!this.canAct || !p.onGround || this.slideCd > 0 || this.prone) return;
     const hs = Math.hypot(p.vel.x, p.vel.z);
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
@@ -1299,7 +1309,7 @@ export class Engine {
 
   /** signature dance: third-person emote, cancelled as soon as you move or shoot */
   dance(kind?: string) {
-    if (!this.canAct) return;
+    if (!this.canAct || this.field?.ride) return;
     if (kind) this.danceKind = kind;
     this.danceT = 0;
     this.prone = false;
@@ -1382,17 +1392,41 @@ export class Engine {
     }
   };
 
+  /** weapon handling while a vehicle is being driven */
+  private rideFire(dt: number) {
+    const p = this.player;
+    this.fire.cd = Math.max(0, this.fire.cd - dt);
+    if (this.reloadT > 0) this.reloadT = Math.max(0, this.reloadT - dt);
+    if (this.scopeT > 0) this.scopeT = Math.max(0, this.scopeT - dt / ADS_OUT);
+    if (!p.alive || this.paused || this.phase !== "playing" || p.down > 0) return;
+    if ((this.reloadT <= 0) && (this.fire.held || AUTO.has(this.weapon.id))) {
+      if (this.fire.cd <= 0) this.shootPlayer(false);
+    }
+  }
+
   /* ---------------------------------------------------------------- */
   /* main loop                                                        */
   /* ---------------------------------------------------------------- */
   /** "vivid" colour grade – punchy saturation like a stylised poster */
   private vividState: boolean | null = null;
 
+  /** the lowest render ratio the adaptive loop may pick before the picture
+   *  stops looking sharp. This is the fix for "ultra still looks blurry": the
+   *  governor used to slam the ratio to 0.8 for a couple of slow frames and
+   *  leave it there, which on a 2x screen is half resolution. */
+  private dprFloor() {
+    const q = this.cfg.settings.quality;
+    const want = q === "ultra" ? 1.6 : q === "high" ? 1.25 : q === "medium" ? 1.1 : 1;
+    return Math.min(this.baseDpr, want);
+  }
+
   /** render at the sharpest ratio that still fits the frame budget */
   private applyResolution() {
-    let f = this.perfZoomedOut ? 0.66 : 1;
-    if (this.dropQuality) f = Math.min(f, 0.7);
-    const ratio = Math.max(0.55, this.baseDpr * f);
+    let f = 1;
+    if (this.dropQuality) f = this.crowd ? 0.78 : 0.82;
+    else if (this.perfZoomedOut) f = this.crowd ? 0.84 : 0.88;
+    const ratio = Math.max(this.dprFloor(), this.baseDpr * f);
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) < 0.02) return;
     this.renderer.setPixelRatio(ratio);
   }
 
@@ -1443,14 +1477,15 @@ export class Engine {
       this.fps = Math.round(this.fpsFrames / this.fpsAcc);
       this.fpsAcc = 0;
       this.fpsFrames = 0;
-      // adaptive resolution: a phone that cannot hold ~45 fps renders at 1x
-      // no matter what preset was picked, which is the single biggest win
+      /* adaptive resolution: one gentle step down after three slow half-seconds,
+         and an immediate step back up once the frame budget is comfortable
+         again. It never undercuts dprFloor(), so a sharp preset stays sharp. */
       if (this.fps < 45) this.slowRuns=Math.min(14,this.slowRuns+1);
-      else if (this.fps > 56 && this.slowRuns > 0) this.slowRuns--;
-      if (!this.perfZoomedOut && this.slowRuns >= 4) {
+      else if (this.fps > 54 && this.slowRuns > 0) this.slowRuns=Math.max(0,this.slowRuns-2);
+      if (!this.perfZoomedOut && this.slowRuns >= 6) {
         this.perfZoomedOut = true;
-        this.renderer.setPixelRatio(Math.min(this.renderer.getPixelRatio(),this.crowd ? .8 : .95));
-      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 58) {
+        this.applyResolution();
+      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 56) {
         this.perfZoomedOut = false;
         this.applyResolution();
       }
@@ -1806,10 +1841,13 @@ export class Engine {
     if (wantScope && !this.scopedPrev) sfx.scopeIn();
     else if (!wantScope && this.scopedPrev) sfx.scopeOut();
     this.scopedPrev = wantScope;
-    // the optic snaps in a few frames instead of easing over a fifth of a second
-    this.scopeT += ((wantScope ? 1 : 0) - this.scopeT) * (1 - Math.exp(-dt * 46));
-    if (Math.abs(this.scopeT) < 0.001) this.scopeT = 0;
-    const ease = this.scopeT * this.scopeT * (3 - 2 * this.scopeT);
+    /* the rifle is shouldered over ADS_IN, eased with a slight overshoot at the
+       very top so the optic settles instead of popping */
+    this.scopeT = clamp(this.scopeT + (wantScope ? dt / ADS_IN : -dt / ADS_OUT), 0, 1);
+    if (this.scopeT < 0.001 || this.scopeT > 0.999) this.scopeT = wantScope ? 1 : 0;
+    const t0 = this.scopeT;
+    const ease = t0 * t0 * t0 * (t0 * (t0 * 6 - 15) + 10);
+    this.scopeEase = ease;
     const fov = BASE_FOV + (this.scopeFovNow - BASE_FOV) * ease;
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
@@ -1830,7 +1868,14 @@ export class Engine {
     }
     this.swayX += (clamp(-dyaw * k * 1.2, -0.05, 0.05) - this.swayX) * Math.min(1, dt * 10);
     this.swayY += (clamp(dpit * k * 1.2, -0.04, 0.04) - this.swayY) * Math.min(1, dt * 10);
-    if(this.field.ride){this.field.drive(dt);return;}
+    if(this.field.ride){
+      this.field.drive(dt);
+      /* hands stay on the wheel, but the weapon is not stowed: shooting from a
+         bike, a boat or a car now works. The optic stays down (no scoping while
+         driving) and the recoil is a little wider. */
+      this.rideFire(dt);
+      return;
+    }
     if (st.aimAssist&&!this.dropBusy) this.updateAssist(dt);
 
     // --- movement ---
@@ -1988,8 +2033,18 @@ export class Engine {
       cam.lookAt(p.pos.x + fwx * 12, eyeY + fwy * 12 + 0.1, p.pos.z + fwz * 12);
       cam.rotation.z = roll;
     } else {
-      cam.position.set(p.pos.x, eyeY + bobY, p.pos.z);
-      cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll);
+      /* bring the eye to the optic: a small forward push plus a hair of lift as
+         the sights come up, so pressing aim reads as the rifle moving, not as a
+         hard cut to a zoomed field of view */
+      const ads = this.scopeEase;
+      const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+      const push = 0.085 * ads;
+      cam.position.set(
+        p.pos.x - Math.sin(p.yaw) * cp * push,
+        eyeY + bobY + sp * push + 0.012 * ads,
+        p.pos.z - Math.cos(p.yaw) * cp * push
+      );
+      cam.rotation.set(p.pitch + this.recoilPitch, p.yaw, roll - 0.012 * ads);
     }
     if (this.shake > 0.001&&getSave().storm.shake!==false) {
       const k = this.shake * this.shake;

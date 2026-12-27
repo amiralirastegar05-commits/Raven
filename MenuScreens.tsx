@@ -22,7 +22,7 @@ import gunBg from "./assets/gun-bg.webp";
 import { BUILD_TAG } from "./build";
 import { DevDoor, useDevDoor } from "./DevDoor";
 import { useGlobalChat } from "./globalChat";
-import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
+import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, Pick, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
@@ -459,9 +459,13 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
           </div>
           <label className="rv-weapon-select"><span><Crosshair/>{fa?"سلاح":"Weapon"}</span>
             {mode.id==="melee"?<b>{gunName(save.secondary,fa)}</b>:skin.gun?<b>{gunName(skin.gun,fa)} · {t("setup.signature")}</b>:
-              <select value={save.weapon} onChange={e=>{sfx.click();updateSave({weapon:e.target.value});}}>
-              {WEAPONS.filter(w=>!isMelee(w.id)&&save.weapons.includes(w.id)).map(w=><option key={w.id} value={w.id}>{gunName(w.id,fa)}</option>)}
-              </select>}
+              /* the native <select> dropped a white browser slab over the dark
+                 game shell — Pick draws the list in the same language as the rest */
+              <Pick
+                value={save.weapon}
+                options={WEAPONS.filter(w=>!isMelee(w.id)&&save.weapons.includes(w.id)).map(w=>({v:w.id,label:gunName(w.id,fa)}))}
+                onChange={(v)=>{sfx.click();updateSave({weapon:v});}}
+              />}
           </label>
         </div>
         <Launch label={t("setup.start")} action={start}/>

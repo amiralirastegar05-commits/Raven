@@ -6,7 +6,7 @@ import {useSave,getSave,updateSave} from "./storage"
 import {toStage} from "./stage"
 import {sfx} from "./audio"
 import {type Point,sites,nearest,routes,projection,plan,shuffle,clamp,dist,classes,bridge,FLIGHT} from "./Caspian"
-import chart from "./assets/CaspianXL.png"
+import chart from "./assets/caspianTopo.webp"
 import "./Caspian.css"
 
 const color=["#ffd272","#69efff","#8fffbe","#eeabff"]
