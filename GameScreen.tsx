@@ -9,11 +9,12 @@ import { Icon } from "./icons";
 import { Results,Tactical,Insertion } from "./MatchViews";
 import { getMap, pickMapId } from "./maps";
 import { getSkin } from "./skins";
-import { CONTROL_BASE, controlLayout, getSave, updateSave, useSave, type ControlId, type Difficulty } from "./storage";
+import { CONTROL_BASE, controlHidden, controlLayout, getSave, updateSave, useSave, type ControlId, type Difficulty } from "./storage";
 import { sfx } from "./audio";
 import { Avatar, Btn, IconPause, IconSkull, IconUp } from "./common";
 import { SettingsPanel } from "./MenuScreens";
 import { useLang, useT } from "./i18n";
+import { ChevronLeft, ChevronRight, Eye, Bomb, Plus } from "lucide-react";
 import { getMode } from "./modes";
 import { getWeapon } from "./weapons";
 import { attachmentsOf } from "./attachments";
@@ -198,6 +199,7 @@ const ActionButtons = memo(function ActionButtons({
     transform: `translate(-50%, -50%) scale(${on ? 0.93 : 1})`,
     transition: "transform 0.08s",
   });
+  const riding = !!engineRef.current?.field.ride;
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
@@ -252,7 +254,7 @@ const ActionButtons = memo(function ActionButtons({
       </div>
       {/* SCOPE */}
       <div
-        hidden={blade||disguised} {...aimProps}
+        hidden={blade||disguised||riding} {...aimProps}
         className="nf-action pointer-events-auto absolute z-20 select-none"
         style={box("aim", aimPressed)}
       >
@@ -283,6 +285,7 @@ const ActionButtons = memo(function ActionButtons({
       </div>
       {/* JUMP */}
       <div
+        hidden={riding}
         className="nf-action pointer-events-auto absolute z-20 select-none"
         style={box("jump", jumpPressed)}
         onPointerDown={(e) => {
@@ -302,6 +305,7 @@ const ActionButtons = memo(function ActionButtons({
       </div>
       {/* SLIDE */}
       <div
+        hidden={riding}
         className="nf-action pointer-events-auto absolute z-20 select-none"
         style={box("slide", slidePressed)}
         onPointerDown={(e) => {
@@ -320,8 +324,46 @@ const ActionButtons = memo(function ActionButtons({
           <Icon name="slide" size={size("slide") * 0.5} fill color="#d9f99d" />
         </div>
       </div>
+      {/* GEAR — lean, inspect, grenade type and the heal kit. These are ordinary
+          controls now: the layout editor can move, resize or hide each one. */}
+      {(["leanL", "leanR", "inspect", "nadeType", "heal"] as const).map((id) => {
+        const on =
+          id === "leanL" ? engineRef.current?.field.lean === -1
+          : id === "leanR" ? engineRef.current?.field.lean === 1
+          : id === "inspect" ? (engineRef.current?.field.inspect ?? 0) > 0
+          : id === "nadeType" ? (engineRef.current?.field.grenade ?? 0) > 0
+          : true;
+        const label = tt(`gear.${id}` as "gear.leanL" | "gear.leanR" | "gear.inspect" | "gear.nadeType" | "gear.heal");
+        return (
+          <div
+            key={id}
+            hidden={controlHidden(s, id) || !!engineRef.current?.field.ride}
+            className="nf-action pointer-events-auto absolute z-20 select-none"
+            style={box(id, on)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              sfx.resume();
+              const action = id === "leanL" ? "left" : id === "leanR" ? "right" : id === "inspect" ? "inspect" : id === "nadeType" ? "nade" : "heal";
+              engineRef.current?.field.action(action);
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className={`absolute inset-0 rounded-full border-[3px] ${on ? "border-[#5eead4] bg-[#0f766e]/55" : "border-white/40 bg-black/45"}`} />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90">
+              {id === "leanL" ? <ChevronLeft size={size(id) * 0.5} strokeWidth={2.4} />
+                : id === "leanR" ? <ChevronRight size={size(id) * 0.5} strokeWidth={2.4} />
+                : id === "inspect" ? <Eye size={size(id) * 0.44} strokeWidth={2.2} />
+                : id === "nadeType" ? <Bomb size={size(id) * 0.44} strokeWidth={2.1} />
+                : <Plus size={size(id) * 0.5} strokeWidth={2.8} />}
+            </div>
+            <div className="font-display text-outline pointer-events-none absolute inset-x-0 -bottom-3.5 text-center text-[9px] text-white/85">{label}</div>
+          </div>
+        );
+      })}
       {/* DANCE — signature emote for the selected character */}
       <div
+        hidden={riding}
         className="nf-action pointer-events-auto absolute z-20 select-none"
         style={box("dance")}
         onPointerDown={(e) => {
@@ -804,7 +846,7 @@ export default function GameScreen({
 
       {hud&&!paused&&!result&&engineRef.current&&<FieldHUD e={engineRef.current}/>}
       {/* two-rifle loadout: tap to flick, or press Q */}
-      {playing && !air && activeMode!=="gungame"&&activeMode!=="melee"&&!(activeMode==="infection"&&engineRef.current?.player.team===1)&& !engineRef.current?.after.locked && !engineRef.current?.field.ride && (
+      {playing && !air && activeMode!=="gungame"&&activeMode!=="melee"&&!(activeMode==="infection"&&engineRef.current?.player.team===1)&& !engineRef.current?.after.locked && (
         <div className="nf-slings pointer-events-auto absolute left-[max(6px,env(safe-area-inset-left))] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1">
           {[
             { id: gun, active: true },
@@ -898,7 +940,7 @@ export default function GameScreen({
         <>
           <Joystick engineRef={engineRef} scale={scale} />
           <LookZone engineRef={engineRef} />
-          {!air&&!engineRef.current?.field.ride&&!engineRef.current?.after.locked&&<>
+          {!air&&!engineRef.current?.after.locked&&<>
           <ActionButtons blade={isMelee(hud?.weaponId??gun)} disguised={!!engineRef.current?.field.prop} engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} mode={activeMode} />
           {/* reload */}
           <button

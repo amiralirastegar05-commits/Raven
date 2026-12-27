@@ -270,6 +270,9 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
 .rv-weapon-select{justify-content:space-between;gap:.6em}
 .rv-weapon-select select{background:#162738;min-width:61%;max-width:72%;border:1px solid var(--edge);border-radius:.19em;padding:.1em .68em;color:white;height:7cqh;font-size:.97em;font-weight:800;cursor:pointer}
 .rv-weapon-select b{font-size:.88em;color:#ffd163}
+/* the setup row now uses the in-game dropdown instead of a native select */
+.rv-weapon-select .rv-pick{min-width:61%;max-width:72%}
+.rv-weapon-select .rv-pick-face{height:7cqh;font-size:.97em}
 .rv-brief .rv-launch{height:10.4cqh;font-size:1.82em}
 .rv-picker{position:absolute;inset:0;z-index:8;background:linear-gradient(118deg,#101f2e,#081321);padding:2cqh var(--gutter);animation:rvEnter .16s both}
 .rv-picker .rv-atlas-head{justify-content:flex-start}

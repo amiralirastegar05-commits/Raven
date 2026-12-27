@@ -264,12 +264,23 @@ const en = {
   "game.engineError": "Couldn't start the 3D engine",
   "game.leaveConfirm": "Leave the match?",
 
+  "gear.leanL": "Lean left",
+  "gear.leanR": "Lean right",
+  "gear.inspect": "Inspect",
+  "gear.nadeType": "Grenade",
+  "gear.heal": "Heal",
+
 
 };
 
 export type StrKey = keyof typeof en;
 
 const fa: Record<StrKey, string> = {
+  "gear.leanL": "خم چپ",
+  "gear.leanR": "خم راست",
+  "gear.inspect": "بررسی",
+  "gear.nadeType": "نارنجک",
+  "gear.heal": "درمان",
   "menu.matches": "مسابقه‌ها",
   "prof.rate": "درصد برد",
   "prof.heads": "هدشات",
