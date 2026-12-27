@@ -1,3 +1,4 @@
+import {XLHUD} from "./CaspianUI";
 import {Overlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {useState,type ReactNode} from "react";
@@ -17,9 +18,10 @@ export function FieldHUD({e}:{e:Engine}){
  :m==="prop"?(f.hidden()?t("مخفی","HIDDEN"):t("در دید دشمن","EXPOSED"))
  :m==="survival"?t("موج ","WAVE ")+e.wave+"/5"+(boss?"   •   BOSS   "+Math.ceil(boss.health):"")
  :m==="gungame"?Math.min(10,p.kills+1)+"/10  •  "+(p.kills<9?" → "+getWeapon(LADDER[p.kills+1]).name:t("حذف نهایی","FINAL KILL"))
- :br?(f.ride?Math.round(Math.abs(f.ride.speed)*3.6)+" km/h":f.swim?t("شنا","SWIMMING"):f.crate?t("تدارکات","AIRDROP")+" "+Math.round(p.pos.distanceTo(f.crate.position))+" m":f.storm?t("باران","RAIN"):""):"";
+ :e.xl&&e.dropBusy?"":br?(f.ride?Math.round(Math.abs(f.ride.speed)*3.6)+" km/h":f.swim?t("شنا","SWIMMING"):f.crate?t("تدارکات","AIRDROP")+" "+Math.round(p.pos.distanceTo(f.crate.position))+" m":f.storm?t("باران","RAIN"):e.xl?.location||""):"";
  const grenades=fa?["انفجاری","دودزا","نورزا"]:["Frag","Smoke","Flash"];
  return <>
+ {e.xl&&e.phase==="playing"&&p.alive&&!f.replay&&<XLHUD e={e}/>}
  <Overlay e={e}/>
  {!f.replay&&night&&f.nv&&<div className="s-nvg"/>}
  {!f.replay&&p.blind>0&&<div className="s-flash" style={{opacity:Math.min(.97,p.blind)}}/>}

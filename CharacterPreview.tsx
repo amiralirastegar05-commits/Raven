@@ -3,18 +3,18 @@ import {disposeModel} from "./StormModels";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { dressMannequin } from "./Showcase";
+
 import { toStage } from "./stage";
 import { bodyURL } from "./skins";
 import { getSave } from "./storage";
 import {applyFinish} from "./finishes";
 import { Character } from "./character";
-import type { SkinDef } from "./skins";
 import type { Cosmetics } from "./cosmetics";
+import type { SkinDef } from "./skins";
 import { LOW_END } from "./perf";
 
 /** Interactive rotating 3D preview of a block character. */
-export default function CharacterPreview({ skin, cos, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0, hero=false, weapon }: { skin: SkinDef; cos?: Cosmetics; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number; hero?:boolean; weapon?:string }) {
+export default function CharacterPreview({ skin, className = "", accent = "#38bdf8", walk = false, platform = true, dance = null, paused = false, drop = 0, hero=false, weapon, cos }: { skin: SkinDef; className?: string; accent?: string; walk?: boolean; platform?: boolean; dance?: string | null; paused?: boolean; drop?: number; hero?:boolean; weapon?:string; cos?: Cosmetics }) {
   const host = useRef<HTMLDivElement>(null);
   /** stops the draw loop while something covers the preview (no stale frame lost) */
   const pausedRef = useRef(paused);
@@ -95,15 +95,15 @@ export default function CharacterPreview({ skin, cos, className = "", accent = "
       const m=new THREE.Points(geo,new THREE.PointsMaterial({color:polar?0xcdeaff:0xffb255,size:polar?.023:.012,transparent:true,opacity:.81,depthWrite:false}));
       drift.add(m);const rim=new THREE.DirectionalLight(polar?0x51dfee:0xff9239,3.8);rim.position.set(-2,3,-2);scene.add(rim);
     }
-    let releaseKit:(()=>void)|undefined;
+
     const setSkin = (s: SkinDef) => {
-      releaseKit?.();
+
       if (char) char.dispose();
-      char = new Character(s, "", false, weapon, cos);
+      char = new Character(s, "", false,weapon,cos);
       if(hero)uniform(char,pref.accessory,true);
       evolve(char,getSave().storm.evolution?.[s.id]||1);if(weapon)evolveRifle(char.gunPivot,weapon,getSave().weaponLevels[weapon]||1);
       char.tag.visible = false;
-      if(hero && s.id==="rookie")releaseKit=dressMannequin(char);
+
       if(weapon)applyFinish(char.gunPivot.children[0],getSave().finishes[weapon]);
       holder.add(char.root);
     };
@@ -223,7 +223,7 @@ export default function CharacterPreview({ skin, cos, className = "", accent = "
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
-      releaseKit?.();
+
       char?.dispose();
       disc.geometry.dispose();
       (disc.material as THREE.Material).dispose();
@@ -237,7 +237,7 @@ export default function CharacterPreview({ skin, cos, className = "", accent = "
       api.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accent, walk, drop, platform, hero, weapon]);
+  }, [accent, walk, drop, platform, hero, weapon, cos]);
 
   useEffect(() => {
     api.current?.setSkin(skin);

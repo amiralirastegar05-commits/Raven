@@ -55,7 +55,7 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
  const [tab,select]=useState(0),[stage,animate]=useState(0),[reward,reveal]=useState("");
  const timer=useRef(0);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const title={online:t("لابی آنلاین","Online lobby"),pass:t("بتل‌پس پس‌لرزه","Aftershock pass"),board:t("رتبه‌بندی شخصی","My division"),crate:t("صندوق تدارکات","Supply cases"),account:t("پروندهٔ بازیکن","Player card")};
+ const title={online:t("لابی آنلاین","Online lobby"),pass:t("بتل‌پس کاسپین","Caspian pass"),board:t("رتبه‌بندی شخصی","My division"),crate:t("صندوق تدارکات","Supply cases"),account:t("پروندهٔ بازیکن","Player card")};
  const poster={online:[art.squad,art.glacier,art.island][tab],account:art.glacier,board:art.deck,crate:art.cache,pass:posters.serac};
  const nav=(p:Screen)=>{sfx.click();go(p)};
  const modes=[t("تیمی","Squad"),t("دوئل","Duel"),t("بتل رویال","Battle Royale")];
@@ -71,22 +71,22 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
  <div className={"nf-hub nf-"+page+"-view"} dir="ltr">
   <div className={"nf-poster stage"+stage}>
    <img key={poster[page].slice(-55)} src={poster[page]} alt=""/>
-   <div className="nf-kicker"><i/> RAVEN &nbsp; / &nbsp; AFTERSHOCK &nbsp; 04</div>
+   <div className="nf-kicker"><i/> RAVEN &nbsp; / &nbsp; CASPIAN XL</div>
    {page==="board"&&<div className="nf-medal"><Shield/><Trophy/><b>{["I","II","III","IV","V","VI","VII"][d.i]}</b></div>}
    <div className="nf-caption" dir={fa?"rtl":"ltr"}>
-    {page==="online"&&<><small>ROOMS</small><strong>{label[tab]}</strong></>}
+    {page==="online"&&<><small>LOCAL PREVIEW</small><strong>{label[tab]}</strong></>}
     {page==="pass"&&<><small>SERAC &nbsp; / &nbsp; 100</small><strong>{t("یخچال","Serac")}</strong></>}
     {page==="account"&&<><Avatar size={48} skinId={s.skin}/><strong>{s.name}</strong></>}
     {page==="board"&&<><small>{n.rating} RP</small><strong>{d.name}</strong></>}
-    {page==="crate"&&<><small>{stage===2?"SUPPLY RECEIVED":"AFTERSHOCK"}</small><strong aria-live="polite">{reward||(stage===1?t("در حال باز شدن…","Opening…"):t("محمولهٔ شبانه","Midnight drop"))}</strong></>}
+    {page==="crate"&&<><small>{stage===2?"SUPPLY RECEIVED":"CASPIAN XL"}</small><strong aria-live="polite">{reward||(stage===1?t("در حال باز شدن…","Opening…"):t("محمولهٔ شبانه","Midnight drop"))}</strong></>}
    </div>
   </div>
   <section className="nf-sheet scroll-y" dir={fa?"rtl":"ltr"}>
    {page==="online"&&<>
-    <h2><WifiOff/>{t("اتاق و وای‌فای","Rooms & nearby")}</h2>
+    <h2><WifiOff/>{t("نسخهٔ نمایشی","Offline preview")}</h2>
     <div className="nf-pills">{modes.map((m,i)=>{const Icon=[Shield,Crosshair,Plane][i];return <button key={m} onClick={()=>{sfx.click();select(i)}} aria-pressed={tab===i}><Icon/>{m}</button>})}</div>
     <div className="nf-slots">{[s.name,...Array(tab===0?3:1).fill(t("جای خالی","Vacant"))].map((name,i)=><div key={i}>{!i?<Avatar skinId={s.skin} size={38}/>:<Lock/>}<b>{name}</b><small>{!i?"01":("0"+(i+1))}</small></div>)}</div>
-    <p>{t("برای ساخت اتاق یا اتصال نزدیک، از صفحهٔ بازی گروهی استفاده کن.","Use the play-together screen to host a room or link nearby.")}</p>
+    <p>{t("لابی نمایشی است. اتصال به سرور غیرفعال است.","Preview only. Server connection disabled.")}</p>
     <button className="nf-go" onClick={()=>{updateSave({mode:(["tdm","duel","br"] as const)[tab],map:tab===2?"island":s.map==="island"?"milad":s.map});nav("play")}}>{t("تمرین آفلاین با ربات‌ها","Practice offline with bots")}<ChevronRight/></button>
    </>}
    {page==="pass"&&<>

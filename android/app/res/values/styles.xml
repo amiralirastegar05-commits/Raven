@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Raven Caspian XL</string>
+    <color name="ink">#07121F</color>
+    <style name="GameTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowDisablePreview">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:colorAccent">#FFB52B</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

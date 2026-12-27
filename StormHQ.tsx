@@ -40,7 +40,7 @@ function checkImport(raw:string):SaveData{
  if(["__proto__","constructor","prototype"].includes(k)||typeof v==="number"&&(!Number.isFinite(v)||Math.abs(v)>1e14))throw Error();
  if(typeof v==="string"&&(v.length>512&&k!=="photo"||/https?:|javascript:|url\s*\(/i.test(v)))throw Error();
  return v;});
- if(!data||data.format!=="RAVEN-3"&&data.format!=="RAVEN-4")throw Error();
+ if(!data||data.format!=="RAVEN-3"&&data.format!=="RAVEN-4"&&data.format!=="RAVEN-5"&&data.format!=="RAVEN-XL")throw Error();
  const s=data.progress;
  const isRecord=(o:unknown)=>o&&typeof o==="object"&&!Array.isArray(o);
  if(!s||keys.some(k=>typeof s[k]!=="string")||typeof s.name!=="string"||!/^[\p{L}\p{N}_\- ]{1,24}$/u.test(s.name.trim()))throw Error();
@@ -57,6 +57,9 @@ function checkImport(raw:string):SaveData{
  for(const key of ["lobby","frame"])if(s.storm[key]!=null&&![0,1,2].includes(s.storm[key]))throw Error();
  for(const n of Object.values(s.stats))if(!Number.isFinite(n))throw Error();
  delete s.storm.pet;
+ if(s.skin==="watch")s.skin="arvand";
+ if(!Number.isInteger(s.storm.xlRole)||s.storm.xlRole<0||s.storm.xlRole>3)s.storm.xlRole=0;
+ const spot=s.storm.xlDrop;if(spot&&(!Number.isFinite(spot.x)||!Number.isFinite(spot.z)||Math.abs(spot.x)>1200||Math.abs(spot.z)>1200))throw Error();
  s.weapons=[...new Set([...FREE_WEAPONS,...s.weapons.filter((id:string)=>WEAPONS.some(w=>w.id===id))])];
  if(!s.weapons.includes(s.weapon)||isMelee(s.weapon))s.weapon="atlas";
  if(!s.weapons.includes(s.secondary)||!isMelee(s.secondary))s.secondary="knife";
@@ -67,7 +70,7 @@ function checkImport(raw:string):SaveData{
  return s;
 }
 function backup(){
- const json=JSON.stringify({format:"RAVEN-4",progress:getSave()});
+ const json=JSON.stringify({format:"RAVEN-XL",progress:getSave()});
  const native=(window as Window&{RavenLocal?:{exportProgress:(s:string)=>void}}).RavenLocal;
  if(native){native.exportProgress(json);return;}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
@@ -82,7 +85,7 @@ export function StormHQ({close}:{close:()=>void}){
  const card=posters[s.skin]||(s.skin==="flamewing"?art.ember:art.glacier);
  const names=fa?["کارت بازیکن","هفتگی","گردونهٔ سلاح","قطعات سلاح","ذخیرهٔ بازی"]:["Identity","Weekly","Weapon wheel","Gunsmith","Local saves"];
  return <div className="s-hq" role="dialog" dir={fa?"rtl":"ltr"} aria-modal="true">
- <header><button onClick={close} aria-label="back"><ArrowRight/></button><CloudLightning/><h2>{t("ستاد فرماندهی","Headquarters")}</h2><span>RAVEN  /  04</span></header>
+ <header><button onClick={close} aria-label="back"><ArrowRight/></button><CloudLightning/><h2>{t("ستاد فرماندهی","Headquarters")}</h2><span>RAVEN  /  05</span></header>
  <nav>{[Shield,Medal,Gift,Settings2,Download].map((G,i)=><button key={i} onClick={()=>{pick(i);say("");}} aria-pressed={i===tab}><G/>{names[i]}</button>)}</nav>
  <section className="s-hqcontent scroll-y">
  {tab===0&&<>

@@ -1,10 +1,12 @@
-import {AfterHub, CHANNELS} from "./AfterHub";
+import {XLBrief} from "./CaspianUI";
+import {DURATION} from "./Caspian";
+import {AfterHub} from "./AfterHub";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
 import {StormHQ,DropMap,modify} from "./StormHQ";
 import { posters,modeArt } from "./StormArt";
 import { NightWeather, MusicToggle, nightState, division } from "./Nightfall";
-import { Radio, PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
+import { PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
 import { art, locationArt, Launch, RavenMark } from "./Skyline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
@@ -17,13 +19,13 @@ import cardSnow from "./assets/card-snow.webp";
 import cardJungle from "./assets/card-jungle.webp";
 import gunBg from "./assets/gun-bg.webp";
 
+import { BUILD_TAG } from "./build";
 import { DevDoor, useDevDoor } from "./DevDoor";
 import { useGlobalChat } from "./globalChat";
-import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, Pick, RarityTag, ScreenFrame, StatTile } from "./common";
+import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
-import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { FINISHES } from "./finishes";
 import { CHARMS, DEFAULT_ATTACH, SCOPES, STICKERS, attachmentsOf, type AttachmentSet } from "./attachments";
 import LayoutEditor from "./LayoutEditor";
@@ -53,12 +55,13 @@ import {
   DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
+import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 import { LOW_END, REDUCED_MOTION } from "./perf";
 import { CreatorBadge, useIsCreator } from "./badges";
 
-export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "board" | "social" | "friends" | "missions" | "wheel" | "pass" | "crate" | "account" | "game";
+export type Screen = "menu" | "play" | "maps" | "characters" | "weapons" | "shop" | "settings" | "online" | "profile" | "board" | "missions" | "wheel" | "pass" | "crate" | "account" | "social" | "friends" | "gift" | "game";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -366,7 +369,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
       {editLayout && <LayoutEditor onClose={() => setEditLayout(false)} />}
       <nav>{groups.map((v,i)=><button key={v.icon} aria-pressed={group===i} onClick={()=>{sfx.click();setGroup(i);setConfirm(false);setResetS(false);}}>
         <Icon name={v.icon} size={19} color={group===i?"#ffbc37":"#a6bdd4"}/>{v.title}
-      </button>)}</nav>
+      </button>)}<small dir="ltr">RAVEN · {BUILD_TAG}</small></nav>
       <div key={g.icon} className="scroll-y rv-preferences"><Group icon={g.icon} color="#ffbc37" title={g.title}>{g.content}</Group></div>
     </div>
   );
@@ -380,21 +383,24 @@ export function SettingsScreen({ back }: { back: () => void }) {
 function Atlas() {
   const lang=useLang(),fa=lang==="fa",save=useSave(),t=useT();
   const [plan,setPlan]=useState(isRoyale(save.mode));
-  const br=isRoyale(save.mode);
+  const br=isRoyale(save.mode),xl=save.mode==="br"&&!save.storm.classicBR;
   useEffect(()=>{setPlan(br)},[br]);
   const selected=useRef<HTMLButtonElement>(null);
   const random=isRandomMap(save.map);
   const sel=locMap(lang,getMap(save.map));
   useEffect(()=>{selected.current?.scrollIntoView({block:"nearest",inline:"nearest"});},[save.map]);
-  return <div className="rv-atlas">
+  return <div className={"rv-atlas"+(xl?" xl-atlas":"")}>
     <div className="rv-atlas-head">
       <h2><MapIcon/>{t("setup.chooseMap")}</h2>
-      <div className="rv-switch">
+      {save.mode==="br"?<div className="rv-switch">
+        <button data-island="xl" aria-pressed={xl} onClick={()=>{modify({classicBR:false});setPlan(true)}}>CASPIAN XL</button>
+        <button data-island="classic" aria-pressed={!xl} onClick={()=>{modify({classicBR:true});setPlan(true)}}>{fa?"کلاسیک":"Classic"}</button>
+      </div>:<div className="rv-switch">
         <button aria-pressed={!plan} onClick={()=>{sfx.click();setPlan(false);}}><ImageIcon/>{fa?"تصویر":"Scene"}</button>
         <button aria-pressed={plan} onClick={()=>{sfx.click();setPlan(true);}}><ScanLine/>{fa?"نمای بالا":"Layout"}</button>
-      </div>
+      </div>}
     </div>
-    {br&&plan?<DropMap/>:<div className="scroll-y rv-atlas-list">
+    {xl?<XLBrief/>:br&&plan?<DropMap/>:<div className="scroll-y rv-atlas-list">
       <div className={br?"rv-maps nf-big-map":"rv-maps"}>
         {(br?["island"]:[RANDOM_MAP_ID,...MAPS.filter(m=>m.id!=="island").map(m=>m.id)]).map(id=>{
           const r=isRandomMap(id),m=locMap(lang,getMap(id)),on=save.map===id;
@@ -453,8 +459,9 @@ export function PlaySetupScreen({ back, start }: { back: () => void; start: () =
           </div>
           <label className="rv-weapon-select"><span><Crosshair/>{fa?"سلاح":"Weapon"}</span>
             {mode.id==="melee"?<b>{gunName(save.secondary,fa)}</b>:skin.gun?<b>{gunName(skin.gun,fa)} · {t("setup.signature")}</b>:
-              <Pick value={save.weapon} onChange={v=>{sfx.click();updateSave({weapon:v});}}
-                options={WEAPONS.filter(w=>!isMelee(w.id)&&save.weapons.includes(w.id)).map(w=>({v:w.id,label:gunName(w.id,fa)}))}/>}
+              <select value={save.weapon} onChange={e=>{sfx.click();updateSave({weapon:e.target.value});}}>
+              {WEAPONS.filter(w=>!isMelee(w.id)&&save.weapons.includes(w.id)).map(w=><option key={w.id} value={w.id}>{gunName(w.id,fa)}</option>)}
+              </select>}
           </label>
         </div>
         <Launch label={t("setup.start")} action={start}/>
@@ -626,13 +633,7 @@ function WeaponCard({
             <IconCheck size={10} />
           </span>
         )}
-        {owned && (
-          <span className="absolute left-1 top-1 grid h-[17px] w-[17px] place-items-center rounded-full text-white" title={fa ? "خریداری شده" : "purchased"}
-            style={{ background: "linear-gradient(180deg,#34d399,#047857)", border: "1.5px solid #a7f3d0", boxShadow: "0 0 9px rgba(52,211,153,.8)" }}>
-            <IconCheck size={10} />
-          </span>
-        )}
-        {!owned && (
+        {!owned && !equipped && (
           <span className="absolute right-1 top-1 grid h-[17px] w-[17px] place-items-center rounded-full bg-black/60" style={{ border: "1px solid rgba(255,255,255,.28)" }}>
             <IconLock size={10} />
           </span>
@@ -651,7 +652,7 @@ function WeaponCard({
             equipped ? (
               <span className="pill pill-green px-1 py-[1px] text-[9px]">{fa ? "مجهز" : "equipped"}</span>
             ) : (
-              <span className="pill pill-green px-1 py-[1px] text-[9px]"><IconCheck size={8} />{fa ? "خریداری‌شده" : "owned"}</span>
+              <span className="pill pill-violet px-1 py-[1px] text-[9px]">{fa ? "خریداری‌شده" : "owned"}</span>
             )
           ) : (
             <span className="pill pill-gold px-1 py-[1px] text-[10px]">
@@ -901,28 +902,20 @@ export function WeaponScreen({ back }: { back: () => void }) {
             )}
             {owned && detail===2 && (
               <div className="mt-1.5">
-                <div className="mb-1 flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-extrabold tracking-wide text-white/45">{t("weapons.finish")}</span>
-                  <span className="text-[9px] font-bold text-white/35">{fa ? "فقط بخش‌های انتخاب‌شده رنگ می‌شوند" : "selected parts only"}</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="mb-1 text-[10px] font-extrabold tracking-wide text-white/45">{t("weapons.finish")}</div>
+                <div className="flex flex-wrap justify-center gap-1">
                   {FINISHES.map((f) => {
                     const gate=f.id==="gold"?25:f.id==="diamond"?75:0,n=save.storm.mastery?.[w.id]||0;
                     const on = (save.finishes?.[w.id] ?? "stock") === f.id;
-                    const locked = n<gate&&!on;
                     return (
                       <button
                         key={f.id}
-                        type="button"
-                        onClick={() => {
-                          if(locked){ sfx.error(); setMsg(`${fa?f.fa:f.name} · ${fa?"با این سلاح ":""}${n}/${gate} ${fa?"کشته":"kills"}`); return; }
-                          sfx.click(); setFinish(w.id, f.id); setMsg(fa?`${f.fa} اعمال شد`:`${f.name} applied`);
-                        }}
-                        className={`relative flex h-[clamp(30px,8vh,42px)] flex-col items-center justify-center rounded-[7px] border px-1 text-[9px] font-extrabold leading-none tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${on ? "border-white ring-2 ring-white/70" : locked ? "border-white/15 opacity-45" : "border-white/25"}`}
-                        style={{ background: `linear-gradient(135deg, ${f.swatch[0]}, ${f.swatch[1]})`, touchAction: "manipulation" }}
+                        onClick={() => { if(n<gate&&!on){setMsg((fa?"حذف با این اسنایپر ":"Kills with rifle ")+n+" / "+gate);return} sfx.click(); setFinish(w.id, f.id);setMsg(""); }}
+                        className={`h-6 rounded-md border px-1.5 text-[9px] font-extrabold uppercase tracking-wide text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] ${on ? "border-white ring-1 ring-white/60" : "border-white/20 opacity-80"}`}
+                        style={{ background: `linear-gradient(135deg, ${f.swatch[0]}, ${f.swatch[1]})` }}
+                        title={fa ? f.fa : f.name}
                       >
-                        <span className="truncate">{fa ? f.fa : f.name}</span>
-                        {on ? <Icon name="check" size={11} stroke={4}/> : locked ? <span className="text-[8px] opacity-90">{n}/{gate}</span> : null}
+                        {fa ? f.fa : f.name}{n<gate&&!on?" · "+gate:""}
                       </button>
                     );
                   })}
@@ -1254,15 +1247,42 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                     </Btn>
                   )}
                 </div>
-                <div className="mt-1.5 flex flex-col gap-1">
+                <div className="mt-1 h-6 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
+              </div>
+            </>
+          )}
+          {!armory && (
+            <>
+              <CharacterPreview
+                key={skin.id + (skin.stamp ?? "")+evolution+"_"+save.cos.hat+save.cos.mask+save.cos.pack}
+                hero weapon={skin.gun||save.weapon} platform={false}
+                skin={skin}
+                cos={save.cos}
+                accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
+                className="relative min-h-0 flex-1"
+                dance={dancePreview}
+              />
+              <div className="relative px-2 pb-2 text-center">
+                <div className="mx-auto mb-1.5 h-[1px] w-[70%]" style={{ background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[skin.rarity]}cc, transparent)` }} />
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className="font-display text-outline text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
+                  <RarityTag rarity={skin.rarity} />
+                  {owned&&skin.rarity==="Mythic"&&<button className="as-evolve" disabled={evolution>=3} onClick={()=>{
+                    if(!spendGems(10*evolution)){setMsg(faName?"الماس کافی نیست":"Not enough gems");return}
+                    modify({evolution:{...save.storm.evolution,[sel]:evolution+1}});sfx.armor();
+                  }}>Lv.{evolution}{evolution<3?" ↑ "+evolution*10+" ◆":" ★"}</button>}
+                  {skin.flag && <img src={flagURL(skin.flag)} alt="" className="h-3 w-5 rounded-[2px] ring-1 ring-white/40" />}
+                </div>
+                {/* worn gear: hat / mask / backpack over the operator */}
+                <div className="mt-1 flex flex-col gap-[3px]">
                   {([
                     { k: "hat" as const, label: faName ? "کلاه" : "HAT", list: HATS, cur: save.cos.hat },
                     { k: "mask" as const, label: faName ? "ماسک" : "MASK", list: MASKS, cur: save.cos.mask },
                     { k: "pack" as const, label: faName ? "کوله" : "PACK", list: PACKS, cur: save.cos.pack },
                   ]).map((row) => (
                     <div key={row.k} className="flex items-center gap-1">
-                      <span className="w-[30px] shrink-0 text-[8px] font-black tracking-wider text-white/40">{row.label}</span>
-                      <div style={{ display: "flex", gap: 3, overflowX: "auto", flex: 1, paddingBottom: 1 }}>
+                      <span className="w-[28px] shrink-0 text-[8px] font-black tracking-wider text-white/40">{row.label}</span>
+                      <div className="flex flex-1 gap-[3px] overflow-x-auto pb-[1px]" style={{ scrollbarWidth: "none" }}>
                         {row.list.map((o) => {
                           const on = row.cur === o.id;
                           return (
@@ -1285,32 +1305,6 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                       </div>
                     </div>
                   ))}
-                </div>
-                <div className="mt-1 h-6 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
-              </div>
-            </>
-          )}
-          {!armory && (
-            <>
-              <CharacterPreview
-                key={skin.id + (skin.stamp ?? "")+evolution}
-                hero weapon={skin.gun||save.weapon} platform={false}
-                skin={skin}
-                cos={save.cos}
-                accent={skin.theme?.[0] ?? RARITY_COLOR[skin.rarity]}
-                className="relative min-h-0 flex-1"
-                dance={dancePreview}
-              />
-              <div className="relative px-2 pb-2 text-center">
-                <div className="mx-auto mb-1.5 h-[1px] w-[70%]" style={{ background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[skin.rarity]}cc, transparent)` }} />
-                <div className="flex items-center justify-center gap-1.5">
-                  <span className="font-display text-outline text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
-                  <RarityTag rarity={skin.rarity} />
-                  {owned&&skin.rarity==="Mythic"&&<button className="as-evolve" disabled={evolution>=3} onClick={()=>{
-                    if(!spendGems(10*evolution)){setMsg(faName?"الماس کافی نیست":"Not enough gems");return}
-                    modify({evolution:{...save.storm.evolution,[sel]:evolution+1}});sfx.armor();
-                  }}>Lv.{evolution}{evolution<3?" ↑ "+evolution*10+" ◆":" ★"}</button>}
-                  {skin.flag && <img src={flagURL(skin.flag)} alt="" className="h-3 w-5 rounded-[2px] ring-1 ring-white/40" />}
                 </div>
                 {(skin.faTag || skin.ability) && (
                   <div className="mt-0.5 text-[10px] font-bold leading-tight text-white/55">
@@ -1613,7 +1607,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const missions = missionList();
   const active = getMode(save.mode) ?? getMode("ffa")!;
   const [groove, setGroove] = useState(false);
-  const chosenMap = isRandomMap(save.map) ? (fa?"تصادفی":"Random") : locMap(lang,getMap(save.map)).name;
+  const chosenMap = save.mode==="br"&&!save.storm.classicBR?(fa?"کاسپین بزرگ":"Caspian XL"):isRandomMap(save.map) ? (fa?"تصادفی":"Random") : locMap(lang,getMap(save.map)).name;
   const dir = fa ? "rtl" : "ltr";
   const nav = (s:Screen) => {sfx.click();go(s);};
   const alert = achReady || missions.some(m=>m.done&&!m.claimed);
@@ -1626,10 +1620,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
     ["characters", fa?"شخصیت‌ها":"Operators", UserRound],
     ["weapons", fa?"اسلحه‌خانه":"Armory", Crosshair],
     ["shop", fa?"فروشگاه":"Store", ShoppingBag],
-    // the creator channels live in the top bar: joining one pays a reward
-    ["channel", fa?"کانال‌ها":"Channels", Radio],
   ] as const;
-  const channelDue = CHANNELS.some(([, , url]) => !save.storm.channels?.[url]);
   const [bay,setBay]=useState("");
   const [hq,showHQ]=useState(false);
   const hideScene = covered || askName||hq;
@@ -1639,14 +1630,13 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         <div className="rv-scene" style={save.storm.lobby?{backgroundImage:"linear-gradient(180deg,#051021ab,transparent 45%,#071427aa 86%,#020810ed),url("+(save.storm.lobby===1?posters.gulfdock:posters.station)+")"}:undefined} />
         {!hideScene&&!REDUCED_MOTION&&<NightWeather light={LOW_END||save.settings.quality==="low"}/>}
         <header className="rv-bar">
-          {/* ten silent seconds on the mark: no ring, no bar, nothing to discover */}
-          <div className="rv-brand rv-door" onClick={door.tap} onContextMenu={e=>e.preventDefault()}>
-            <RavenMark/><b>AFTERSHOCK <span>04</span></b>
+          <div className="rv-brand rv-door" onClick={door.tap} onContextMenu={e=>e.preventDefault()}
+            title={fa?"ده بار روی نشان بزن: پنل توسعه‌دهنده":"tap the logotype ten times: developer panel"}>
+            <RavenMark/><b>CASPIAN <span>XL</span></b>
           </div>
           <nav aria-label={fa?"منوی اصلی":"Main menu"}>
             {tabs.map(([s,label,Glyph])=> <button key={s} data-nav={s} aria-current={s==="menu"?"page":undefined}
-              onClick={()=>{ if(s==="menu")setGroove(false); else if(s==="channel"){sfx.click();setBay("channel");} else nav(s as Screen); }}>
-              <Glyph/><span>{label}</span>{s==="channel"&&channelDue?<i className="rv-ping"/>:null}</button>)}
+              onClick={()=>s==="menu"?setGroove(false):nav(s)}><Glyph/><span>{label}</span></button>)}
           </nav>
           <div className="rv-funds">
             <button title={fa?"ری‌کوین‌ها":"RayCoins"} onClick={()=>nav("shop")}><Coin/><b>{save.coins.toLocaleString("en-US")}</b><Plus/></button>
@@ -1680,7 +1670,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
         <aside className="rv-events">
           <button data-nav="pass" className="rv-promo nf-pass" onClick={()=>nav("pass")}>
             <img src={art.ember} alt=""/><span className="rv-counter"><Medal/>{night.tiers.length} / 100</span>
-            <strong>{fa?"بتل‌پس پس‌لرزه":"Aftershock pass"}</strong><ChevronRight/>
+            <strong>{fa?"بتل‌پس کاسپین":"Caspian pass"}</strong><ChevronRight/>
           </button>
           <button className="rv-promo" data-nav="missions" onClick={()=>nav("missions")}>
             <img src={art.contract} alt="" draggable={false}/><span className="rv-counter"><Target/>{missions.filter(m=>m.done).length} / {missions.length}</span>
@@ -1693,27 +1683,27 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           </button>
         </aside>
         <aside className="rv-match">
-          <button data-nav="storm" className="s-command" onClick={()=>showHQ(true)}><Settings/>{fa?"ستاد فرماندهی":"Headquarters"}<small>04</small><ChevronRight/></button>
+          <button data-nav="storm" className="s-command" onClick={()=>showHQ(true)}><Settings/>{fa?"ستاد فرماندهی":"Headquarters"}<small>05</small><ChevronRight/></button>
           <button data-nav="blades" onClick={()=>setBay("blades")} className="nf-royale as-bay"><img alt="" src={posters.melee}/><span><small>MELEE</small><b>{fa?"سلاح سرد":"Cold steel"}</b></span><ChevronRight/></button>
-          <button data-nav="social" onClick={()=>nav("social")} className="nf-royale as-bay"><img alt="" src={posters.exfil}/><span><small>RANKED</small><b>{fa?"رتبه‌بندی و دوستان":"Ranking & friends"}</b></span><ChevronRight/></button>
+          <button data-nav="social" onClick={()=>{gc.clear();nav("social");}} className="nf-royale as-bay"><img alt="" src={posters.exfil}/><span><small>RANKED</small><b>{fa?"رتبه‌بندی و دوستان":"Ranking & friends"}</b></span>{gc.unread>0&&<i className="rv-count">{gc.unread}</i>}<ChevronRight/></button>
           <div className="rv-sortie">
             <button className="rv-intel" data-nav="play" onClick={()=>nav("play")} title={fa?"تنظیم مسابقه":"Match setup"}>
               <img src={locationArt(save.map)} alt="" draggable={false}/>
-              <span><b dir={dir}>{fa?active.fa:active.name}</b><small><MapPin/><bdi>{chosenMap}</bdi><Clock3/><bdi>{(isRoyale(save.mode)?240:save.duration)/60}{fa?" دقیقه":" min"}</bdi></small></span>
+              <span><b dir={dir}>{fa?active.fa:active.name}</b><small><MapPin/><bdi>{chosenMap}</bdi><Clock3/><bdi>{(save.mode==="br"&&!save.storm.classicBR?DURATION:isRoyale(save.mode)?240:save.duration)/60}{fa?" دقیقه":" min"}</bdi></small></span>
               <span className="rv-edit"><SlidersHorizontal/></span>
             </button>
             <Launch label={fa?"شروع بازی":"Play"} action={()=>nav("play")}/>
           </div>
           <button data-nav="online" onClick={()=>nav("online")} className="rv-multi">
-            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین و وای‌فای":"Online & nearby"}</strong><ChevronRight/>
+            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین":"Online"} <small>{fa?"نمایشی":"Preview"}</small></strong><ChevronRight/>
           </button>
         </aside>
         <footer className="rv-dock" dir="ltr">
           <div className="rv-social">
-            <button dir={dir} data-nav="crate" onClick={()=>nav("crate")}><PackageOpen/><span>{fa?"صندوق":"Crates"}</span>{!!night.crates&&<b>{night.crates}</b>}</button>
-            <button dir={dir} data-nav="social" onClick={()=>nav("social")}><Trophy/><span>{fa?"رتبه‌بندی":"Ranking"}</span></button>
-            <button dir={dir} data-nav="friends" onClick={()=>nav("friends")}><UsersRound/><span>{fa?"دوستان و چت":"Friends & chat"}</span>{gc.unread>0&&<b>{gc.unread>99?"99+":gc.unread}</b>}</button>
-            <button dir={dir} data-nav="profile" onClick={()=>nav("profile")}><ChartNoAxesColumn/><span>{fa?"آمار":"Stats"}</span></button>
+            <button data-nav="crate" onClick={()=>nav("crate")}><PackageOpen/>{fa?"صندوق":"Crates"}{!!night.crates&&<b>{night.crates}</b>}</button>
+            <button data-nav="gift" onClick={()=>nav("gift")}><Gift/>{fa?"کد هدیه":"Gift code"}</button>
+            <button data-nav="board" onClick={()=>nav("board")}><Trophy/>{fa?"رتبه‌بندی":"Ranking"}</button>
+            <button data-nav="profile" onClick={()=>nav("profile")}><ChartNoAxesColumn/>{fa?"آمار":"Stats"}</button>
           </div>
           <div className="rv-identity">
             <button className="rv-icon" aria-pressed={groove} title={fa?"اجرای حرکت":"Play emote"} onClick={()=>{sfx.click(); setGroove(v=>!v);}}><Music2/></button>
@@ -1723,9 +1713,9 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
       </div>
 
       {bay&&<AfterHub start={bay} close={()=>setBay("")}/>}
+      <DevDoor {...door} />
       {hq&&<StormHQ close={()=>showHQ(false)}/>}
       {askName && <NameModal onDone={() => setAskName(false)} />}
-      <DevDoor {...door} />
     </div>
   );
 }

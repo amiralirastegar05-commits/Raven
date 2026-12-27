@@ -507,9 +507,7 @@ function DeathScreen({ info, onRespawn, score, oneLife = false }: { info: DeathI
       </div>
       {oneLife ? (
         <div className="flex flex-col items-center gap-1 anim-slide-up">
-          <div className="rounded-full bg-black/60 px-4 py-1 text-[13px] font-black text-amber-200">
-            {t("game.matchOver")}
-          </div>
+          <div className="rounded-full bg-black/60 px-4 py-1 text-[13px] font-black text-amber-200">{t("game.matchOver")}</div>
           <div className="text-[11px] font-bold text-white/45">{t("game.calculating")}</div>
         </div>
       ) : (
@@ -724,7 +722,6 @@ export default function GameScreen({
           map: getMap(mapIdRef.current),
           duration: netMatch.current?.duration ?? (isRoyale(runMode) ? 240 : s.duration),
           skin: getSkin(s.skin),
-          cos: s.cos,
           name: s.name,
           difficulty: s.difficulty,
           botCount: s.botCount,
@@ -755,7 +752,6 @@ export default function GameScreen({
     }, 680);
     return () => {
       cancelled = true;
-      clearPendingMatch();
       window.clearTimeout(t);
       window.clearTimeout(deathTimer.current);
       timers.current.forEach((id) => window.clearTimeout(id));
@@ -985,13 +981,8 @@ export default function GameScreen({
       {loading&&!error&&<Insertion mapId={map.id}/>}
       {error&&<div className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-[#090f19]">
           <div className="font-display text-2xl text-red-300">{t("game.engineError")}</div>
-              <div className="max-w-[88%] select-text text-center text-[11px] leading-relaxed text-white/60" dir="ltr">{error}</div>
-          <div className="flex gap-2">
-            <Btn variant="dark" className="px-4 py-2 text-[12px]" onClick={() => { void navigator.clipboard?.writeText(error).catch(() => {}); }}>
-              {fa?"کپی خطا":"copy error"}
-            </Btn>
-            <Btn variant="dark" className="px-6 py-2" onClick={onExit}>{fa?"بازگشت":"Back"}</Btn>
-          </div>
+              <div className="max-w-[80%] text-center text-xs text-white/60">{error}</div>
+          <Btn variant="dark" className="px-6 py-2" onClick={onExit}>{fa?"بازگشت":"Back"}</Btn>
       </div>}
     </div>
   );
