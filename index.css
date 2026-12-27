@@ -914,6 +914,44 @@ html.rv-scroll :is(.rv-item, .rv-promo, .rv-item[data-tier]) {
   text-shadow: none;
 }
 html.rv-scroll :is(.rv-promo, .rv-multi, .rv-intel) img { transform: none !important; }
+/* filters and backdrop filters are the two things that make a scroll frame
+   expensive: each one re-reads the pixels behind it. While a finger is moving
+   the page we show the plain gradients and shadows instead. */
+html.rv-scroll .rv-bar,
+html.rv-scroll .rv-head,
+html.rv-scroll .hud-chip,
+html.rv-scroll .nf-bigmap,
+html.rv-scroll .rv-welcome { backdrop-filter: none !important; }
+html.rv-scroll .rv-rig,
+html.rv-scroll .rv-mark,
+html.rv-scroll .rv-mode-grid button,
+html.rv-scroll .rv-frame::before,
+html.rv-scroll .rv-frame::after,
+html.rv-scroll .rv-hero::after { filter: none !important; }
+
+/* the lobby keeps living under every page it opens. Freezing it while it is
+   covered means only the page on top ever causes paint work. */
+.rv-home[data-covered] {
+  visibility: hidden;
+  animation-play-state: paused !important;
+  will-change: auto !important;
+}
+.rv-home[data-covered] * { animation-play-state: paused !important; }
+
+/* ------------------------------------------------------------------ */
+/* lean mode: switched on by App.tsx when a device cannot hold 40 fps   */
+/* ------------------------------------------------------------------ */
+/* nothing decorative is allowed to cost a frame: no blurred backdrops,  */
+/* no endless loops, no soft shadows. Layout and art stay identical.     */
+html.rv-lean :is(.hud-chip, .rv-bar, .rv-head, .nf-bigmap) { backdrop-filter: none !important; }
+html.rv-lean :is(.rv-rig, .rv-mark, .hud-hit, .hud-hit-kill, .rv-latch svg circle + circle),
+html.rv-lean .rv-hero::after,
+html.rv-lean .rv-frame::before { filter: none !important; }
+html.rv-lean :is(.rv-scene, .anim-float, .ring-spin, .ring-spin-rev, .disc-pulse, .nf-rain, .nf-search, .nf-mist, .hud-lowhp, .rv-splash .rv-mark) {
+  animation: none !important;
+}
+html.rv-lean .rv-launch:after { display: none !important; }
+html.rv-lean .rv-page { animation-duration: .01s !important; }
 /* every interactive surface answers immediately: no 300 ms tap delay, no
    double-tap zoom, no grey flash over the artwork */
 button, [role="button"], .rv-dock button, .rv-bar nav button {

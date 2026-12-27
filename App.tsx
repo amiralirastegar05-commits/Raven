@@ -68,7 +68,7 @@ function Stage({ children }: { children: ReactNode }) {
   // publish the geometry before children render so pointer math can use it
   setStageGeometry(forceLandscape, dim.w, dim.h);
 
-  const drag = useRef<{ id: number; x: number; y: number; el: HTMLElement; sl: number; st: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; el: HTMLElement; sl: number; st: number; l: number; t: number; q: boolean } | null>(null);
 
   /** find the nearest scroll container of a touch target */
   const scroller = (target: EventTarget | null): HTMLElement | null => {
@@ -102,7 +102,7 @@ function Stage({ children }: { children: ReactNode }) {
         if (!forceLandscape) return;
         const el = scroller(e.target);
         if (!el) return;
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, el, sl: el.scrollLeft, st: el.scrollTop };
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, el, sl: el.scrollLeft, st: el.scrollTop, l: el.scrollLeft, t: el.scrollTop, q: false };
         // Do not redirect taps on scrollable menu buttons to the stage.
         if (!el.closest(".rv-page")) e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -114,8 +114,21 @@ function Stage({ children }: { children: ReactNode }) {
           if (Math.hypot(dl.x,dl.y)<6) return;
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
         }
-        d.el.scrollLeft = d.sl - dl.x;
-        d.el.scrollTop = d.st - dl.y;
+        /* a finger can report 120–240 moves a second; writing scroll offsets that
+           often queues one layout per event, which is what made the pages inch
+           along instead of following the thumb. Keep only the newest target and
+           flush it once per frame. */
+        d.l = d.sl - dl.x;
+        d.t = d.st - dl.y;
+        if (d.q) return;
+        d.q = true;
+        requestAnimationFrame(() => {
+          const g = drag.current;
+          if (!g || g !== d) return;
+          g.q = false;
+          if (g.el.scrollLeft !== g.l) g.el.scrollLeft = g.l;
+          if (g.el.scrollTop !== g.t) g.el.scrollTop = g.t;
+        });
       }}
       onPointerUp={() => {
         drag.current = null;
@@ -142,10 +155,36 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     let idle = 0;
+    let armed = false;
+    /* One-time self check: if the first real gesture does not hold ~40 fps we
+       stop paying for every blur and endless decorative animation for the rest
+       of the session. Cheap phones then look flat instead of feeling broken. */
+    let probed = root.classList.contains("rv-lean");
+    const probeFrames = () => {
+      if (probed) return;
+      probed = true;
+      let n = 0, spent = 0, prev = 0;
+      const tick = (now: number) => {
+        if (document.visibilityState === "visible" && prev) { spent += now - prev; n++; }
+        prev = now;
+        if (n < 36) { requestAnimationFrame(tick); return; }
+        if (spent / n > 25) root.classList.add("rv-lean");
+      };
+      requestAnimationFrame(tick);
+    };
+    // one class flip per gesture, never one per scroll event: every flip makes
+    // the browser restyle the whole menu tree
     const mark = () => {
-      if (!root.classList.contains("rv-scroll")) root.classList.add("rv-scroll");
+      if (!armed) {
+        armed = true;
+        if (!root.classList.contains("rv-scroll")) root.classList.add("rv-scroll");
+        probeFrames();
+      }
       window.clearTimeout(idle);
-      idle = window.setTimeout(() => root.classList.remove("rv-scroll"), 130);
+      idle = window.setTimeout(() => {
+        armed = false;
+        root.classList.remove("rv-scroll");
+      }, 140);
     };
     window.addEventListener("scroll", mark, { capture: true, passive: true });
     window.addEventListener("touchmove", mark, { passive: true });

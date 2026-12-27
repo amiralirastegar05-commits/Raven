@@ -291,7 +291,7 @@
 .nf-wp b{font:bold 1em Barlow;color:#fff}
 .nf-wp button{display:grid;place-items:center;width:1.15em;height:1.15em;border-radius:50%;background:#ffffff1f;border:0;color:#fff}
 .nf-bigmap{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2cqh;
-  padding:2cqh;background:#02060dd9;backdrop-filter:blur(3px)}
+  padding:2cqh;background:#02060df0}
 .nf-bigmap>header{display:flex;align-items:center;gap:.8em;width:min(96%,1100px);justify-content:space-between;color:#eaf6ff}
 .nf-bigmap>header b{font:900 1.15em Barlow;letter-spacing:.04em;color:#ffd34a}
 .nf-bigmap>header span{font:600 .85em Barlow;color:#c7d9ea99;flex:1;text-align:center}

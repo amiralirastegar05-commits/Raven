@@ -1625,7 +1625,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const [hq,showHQ]=useState(false);
   const hideScene = covered || askName||hq;
   return (
-    <div className="rv-home absolute inset-0" aria-hidden={covered} inert={covered}>
+    <div className="rv-home absolute inset-0" aria-hidden={covered} inert={covered} data-covered={covered || undefined}>
       <div dir="ltr" className="rv-lobby" inert={askName||hq||!!bay} data-scene={save.storm.lobby||0}>
         <div className="rv-scene" style={save.storm.lobby?{backgroundImage:"linear-gradient(180deg,#051021ab,transparent 45%,#071427aa 86%,#020810ed),url("+(save.storm.lobby===1?posters.gulfdock:posters.station)+")"}:undefined} />
         {!hideScene&&!REDUCED_MOTION&&<NightWeather light={LOW_END||save.settings.quality==="low"}/>}
