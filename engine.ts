@@ -1410,11 +1410,23 @@ export class Engine {
   /** "vivid" colour grade – punchy saturation like a stylised poster */
   private vividState: boolean | null = null;
 
+  /** the lowest render ratio the adaptive loop may pick before the picture
+   *  stops looking sharp. This is the fix for "ultra still looks blurry": the
+   *  governor used to slam the ratio to 0.8 for a couple of slow frames and
+   *  leave it there, which on a 2x screen is half resolution. */
+  private dprFloor() {
+    const q = this.cfg.settings.quality;
+    const want = q === "ultra" ? 1.6 : q === "high" ? 1.25 : q === "medium" ? 1.1 : 1;
+    return Math.min(this.baseDpr, want);
+  }
+
   /** render at the sharpest ratio that still fits the frame budget */
   private applyResolution() {
-    let f = this.perfZoomedOut ? 0.66 : 1;
-    if (this.dropQuality) f = Math.min(f, 0.7);
-    const ratio = Math.max(0.55, this.baseDpr * f);
+    let f = 1;
+    if (this.dropQuality) f = this.crowd ? 0.78 : 0.82;
+    else if (this.perfZoomedOut) f = this.crowd ? 0.84 : 0.88;
+    const ratio = Math.max(this.dprFloor(), this.baseDpr * f);
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) < 0.02) return;
     this.renderer.setPixelRatio(ratio);
   }
 
@@ -1465,14 +1477,15 @@ export class Engine {
       this.fps = Math.round(this.fpsFrames / this.fpsAcc);
       this.fpsAcc = 0;
       this.fpsFrames = 0;
-      // adaptive resolution: a phone that cannot hold ~45 fps renders at 1x
-      // no matter what preset was picked, which is the single biggest win
+      /* adaptive resolution: one gentle step down after three slow half-seconds,
+         and an immediate step back up once the frame budget is comfortable
+         again. It never undercuts dprFloor(), so a sharp preset stays sharp. */
       if (this.fps < 45) this.slowRuns=Math.min(14,this.slowRuns+1);
-      else if (this.fps > 56 && this.slowRuns > 0) this.slowRuns--;
-      if (!this.perfZoomedOut && this.slowRuns >= 4) {
+      else if (this.fps > 54 && this.slowRuns > 0) this.slowRuns=Math.max(0,this.slowRuns-2);
+      if (!this.perfZoomedOut && this.slowRuns >= 6) {
         this.perfZoomedOut = true;
-        this.renderer.setPixelRatio(Math.min(this.renderer.getPixelRatio(),this.crowd ? .8 : .95));
-      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 58) {
+        this.applyResolution();
+      } else if (this.perfZoomedOut && this.slowRuns === 0 && this.fps > 56) {
         this.perfZoomedOut = false;
         this.applyResolution();
       }

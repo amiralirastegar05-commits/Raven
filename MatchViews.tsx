@@ -1,4 +1,4 @@
-import chart from "./assets/CaspianXL.png";
+import chart from "./assets/caspianTopo.webp";
 import {BestPlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
