@@ -173,7 +173,12 @@ html[dir] .stage-root .font-display{font-family:var(--font-display);font-weight:
 .rv-welcome .rv-launch{font-size:max(16px,3.6 * var(--u))}
 /* Page shell */
 .rv-frame{isolation:isolate;background:#07111b;animation:rvEnter .21s both}
-.rv-frame::before{background-image:linear-gradient(115deg,#030b14d9,#0a1b2ce8 60%,#101b27c9),var(--rv-deck);filter:blur(.3em);transform:scale(1.015)}
+.rv-frame::before{background-image:linear-gradient(115deg,#030b14d9,#0a1b2ce8 60%,#101b27c9),var(--rv-deck);background-position:center;transform:scale(1.02)}
+/* a full-screen filter:blur() on the page backdrop costs a re-raster every time
+   the stage turns or scrolls; phones get the plain, pre-softened art instead */
+@media (min-width:900px) and (pointer:fine){
+  .rv-frame::before{filter:blur(.3em)}
+}
 .rv-frame::after{content:"";position:absolute;z-index:-1;inset:0;background-image:linear-gradient(transparent,#050d17cb),repeating-linear-gradient(120deg,#aed2fd0a 0 1px,transparent 1px 11px)}
 @keyframes rvEnter{from{opacity:.38;transform:translateY(1.2cqh)}to{opacity:1;transform:none}}
 .rv-head{height:min(12cqh,8.6cqw);flex-shrink:0;padding-inline:var(--gutter);gap:1.15em;background:linear-gradient(100deg,#0f202fe6,#070f1bd9);border-bottom:1px solid #adceea36;box-shadow:0 1cqh 2cqh #01081833}
@@ -487,8 +492,10 @@ html[dir=ltr] [data-screen=wheel] .rv-frame::before{transform:scaleX(-1)}
 /* top bar: gold hairline + deeper glass */
 .rv-bar{background:linear-gradient(105deg,#050d18f7,#0a1a2cec 55%,#050d18f2)!important;
   border-bottom:1px solid #ffd2673d!important;
-  box-shadow:0 .7em 2.6em #0009, inset 0 -1px 0 #ffd2671a!important;
-  backdrop-filter:blur(6px)}
+  box-shadow:0 .7em 2.6em #0009, inset 0 -1px 0 #ffd2671a!important}
+/* the bar used to blur(6px) its backdrop: every frame of scrolling then had to
+   re-run a backdrop filter over the whole width of the screen, which is what
+   made the menu crawl on phones. Its gradient is opaque enough without it. */
 .rv-bar::after{content:"";position:absolute;inset:auto 0 -1px;height:1px;
   background:linear-gradient(90deg,transparent,#ffd267cc 18%,transparent 46%,#7fd4ffb0 82%,transparent);
   opacity:.85}

@@ -2,7 +2,7 @@ import {XLHUD} from "./CaspianUI";
 import {Overlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {useState,type ReactNode} from "react";
-import {Aperture,Flashlight,Backpack,Box,ChevronLeft,ChevronRight,Eye,ScanEye,Car,UsersRound,TriangleAlert,Crosshair,MoreHorizontal,RotateCcw,Plus,CloudRain,Helicopter,Ship,Bike} from "lucide-react";
+import {Aperture,Flashlight,Backpack,Box,ChevronLeft,ChevronRight,Eye,ScanEye,Car,UsersRound,TriangleAlert,Crosshair,RotateCcw,Plus,CloudRain,Helicopter,Ship,Bike} from "lucide-react";
 import type {Engine} from "./engine";
 import {getWeapon,LADDER} from "./weapons";
 import {useLang} from "./i18n";
@@ -31,7 +31,14 @@ export function FieldHUD({e}:{e:Engine}){
  {tip&&<div className="s-tip" data-alert={f.cut||!!boss} dir="ltr">{f.storm&&<CloudRain/>}{tip}</div>}
  {br&&f.squad.length>0&&<div className="s-team">{f.squad.map((a,i)=><div key={i} style={{color:["#49e9ff","#d5fd43","#d987ff"][i]}}>{a.alive?(a.down?"✚ "+Math.round(a.down):"◆"):"×"} {a.name}<i style={{width:Math.max(1,a.health)+"%"}}/></div>)}</div>}
  {!e.dropBusy&&<div className="s-tools" dir="ltr">
- {!f.ride&&btn("more",t("تجهیزات","Gear"),<MoreHorizontal/>,open==="more")}
+ {/* the gear sheet is gone: lean, inspect, grenade and the heal kit are on the
+    strip itself so a switch never costs two taps in the middle of a fight */}
+ {!f.ride&&btn("left",t("خم چپ","Lean L"),<ChevronLeft/>,f.lean===-1)}
+ {!f.ride&&btn("right",t("خم راست","Lean R"),<ChevronRight/>,f.lean===1)}
+ {!f.ride&&btn("inspect",t("بررسی","Inspect"),<Eye/>,f.inspect>0)}
+ {!f.ride&&btn("nade",grenades[f.grenade],f.grenade===0?<Aperture/>:f.grenade===1?<CloudRain/>:<TriangleAlert/>,!!f.grenade)}
+ {m==="range"&&btn("reload",t("بازنشانی","Reset"),<RotateCcw/>)}
+ {!f.ride&&btn("heal","× "+f.kits,<Plus/>)}
  {night&&btn("nv",t("دید در شب","Night vision"),<ScanEye/>,f.nv)}
  {night&&btn("thermal",t("حرارتی","Thermal"),<Eye/>,e.after.thermal)}
  {night&&btn("torch",t("چراغ‌قوه","Light"),<Flashlight/>,f.torch)}
@@ -40,17 +47,8 @@ export function FieldHUD({e}:{e:Engine}){
  {br&&f.squad.length>0&&btn("order",(fa?["همراهم","ایست","حمله"]:["Follow","Hold","Push"])[f.order],<UsersRound/>,f.order!==0)}
  {vehicle&&btn("ride",f.ride?t("پیاده شو","Exit"):({tank:t("تانک","Tank"),armored:t("زرهی","Armored"),boat:t("قایق","Boat"),car:t("خودرو","Car"),bike:t("موتور","Bike"),heli:t("بالگرد","Heli")})[vehicle.kind],vehicle.kind==="boat"?<Ship/>:["armored","tank","car"].includes(vehicle.kind)?<Car/>:vehicle.kind==="bike"?<Bike/>:<Helicopter/>,true)}
  </div>}
- {open&&!e.dropBusy&&<div className="s-pop" dir="ltr">
- {open==="more"?<>
- {btn("left",t("خم به چپ","Lean L"),<ChevronLeft/>,f.lean===-1)}
- {btn("right",t("خم به راست","Lean R"),<ChevronRight/>,f.lean===1)}
- {btn("inspect",t("بررسی","Inspect"),<Eye/>,f.inspect>0)}
- {btn("nade",grenades[f.grenade],f.grenade===0?<Aperture/>:f.grenade===1?<CloudRain/>:<TriangleAlert/>,!!f.grenade)}
- {m==="range"&&btn("reload",t("بازنشانی","Reset"),<RotateCcw/>)}
- </>:<>
- {btn("heal","× "+f.kits,<Plus/>)}
+ {open==="bag"&&!e.dropBusy&&<div className="s-pop" dir="ltr">
  {f.bag.map(id=>btn("bag-"+id,fa?getWeapon(id).fa:getWeapon(id).name,<Crosshair/>,e.weapon.id===id))}
- </>}
  </div>}
  </>}
  </>

@@ -42,7 +42,10 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
       api.current={setSkin:(s)=>{fallback.src=bodyURL(s);}};
       return ()=>{fallback.remove();api.current=null;};
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW_END ? 1 : 1.75));
+    /* a phone screen is already dense; rendering the mannequin at 1.75x costs
+       ~3x the fill rate of 1x for a difference nobody sees at this size */
+    const maxRatio = Math.min(window.devicePixelRatio || 1, LOW_END ? 1 : 1.5);
+    renderer.setPixelRatio(maxRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -158,6 +161,8 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
     // stop drawing while it is scrolled away or the tab is in the background
     let visible = true;
     let lastDraw = 0;
+    let drawn = 0, spent = 0, degraded = maxRatio <= 1;
+    const root = document.documentElement;
     const minStep = LOW_END ? 41 : 30;
     const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; }, { threshold: 0.01 }) : null;
     io?.observe(el);
@@ -165,7 +170,18 @@ export default function CharacterPreview({ skin, className = "", accent = "#38bd
       raf = requestAnimationFrame(loop);
       const now = performance.now();
       if (document.hidden || !visible || pausedRef.current) { last = now; return; }
+      /* while the menu is being dragged we are not the interesting layer */
+      if (!dragging && root.classList.contains("rv-scroll")) { last = now; return; }
       if (now - lastDraw < minStep) return;
+      if (lastDraw) {
+        spent += now - lastDraw; drawn++;
+        /* a frame that keeps arriving later than the cap means the GPU is the
+           bottleneck: drop to 1x once instead of stuttering for the session */
+        if (!degraded && drawn > 30 && spent / drawn > 42) {
+          degraded = true;
+          renderer.setPixelRatio(1); resize();
+        }
+      }
       lastDraw = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
