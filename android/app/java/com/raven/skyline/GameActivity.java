@@ -33,6 +33,10 @@ public final class GameActivity extends Activity {
     // Only an origin for the existing localStorage save. Never navigated or fetched.
     private static final String SAVE_ORIGIN = "https://appassets.androidplatform.net/index.html";
     private static final int PICK_IMAGE = 14;
+    // Myket "rate & review" intent — the page is only opened after the player agrees in the game UI.
+    private static final String MYKET_PACKAGE = "com.webapp.raven";
+    private static final String MYKET_COMMENT = "myket://comment?id=" + MYKET_PACKAGE;
+    private static final String MYKET_WEB = "https://myket.ir/app/" + MYKET_PACKAGE;
     private WebView game;
     private boolean wantsJson;
     private String progressToWrite;
@@ -51,6 +55,25 @@ public final class GameActivity extends Activity {
                 try { startActivityForResult(save, 3729); }
                 catch(ActivityNotFoundException ex) { progressToWrite = null; }
             }});
+        }
+
+        /** The rating page. The web layer only calls this after the player taps "open Myket". */
+        @android.webkit.JavascriptInterface
+        public void rate() {
+            runOnUiThread(new Runnable() { public void run() { openMyketComment(); } });
+        }
+    }
+
+    /** Hands the myket://comment intent to the store; falls back to the web page when Myket is missing. */
+    private void openMyketComment() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(MYKET_COMMENT)));
+        } catch (ActivityNotFoundException noStore) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(MYKET_WEB)));
+            } catch (ActivityNotFoundException noBrowser) {
+                Toast.makeText(this, "Myket is not installed", Toast.LENGTH_LONG).show();
+            }
         }
     }
     private ValueCallback<Uri[]> imageCallback;
@@ -115,7 +138,10 @@ public final class GameActivity extends Activity {
                 return missing();
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                return true;
+                return handleUrl(request.getUrl());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return handleUrl(Uri.parse(url));
             }
         });
         game.setWebChromeClient(new WebChromeClient() {
@@ -145,6 +171,16 @@ public final class GameActivity extends Activity {
             Toast.makeText(this, "Local game file unavailable", Toast.LENGTH_LONG).show();
             finish();
         }
+    }
+
+    /** myket://comment?id=… leaves the WebView; the packaged page never navigates anywhere else. */
+    private boolean handleUrl(Uri url) {
+        if (url != null && "myket".equalsIgnoreCase(url.getScheme())) {
+            String host = url.getHost();
+            if (host == null || "comment".equalsIgnoreCase(host)) openMyketComment();
+            return true;
+        }
+        return true;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {

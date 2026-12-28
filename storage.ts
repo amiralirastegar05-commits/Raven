@@ -184,6 +184,10 @@ export interface StormData {
  channels?: Record<string, number>;
  /** gift codes already redeemed on this device (code -> true) */
  giftCodes?: Record<string, string>;
+ /** when the lobby asked for a Myket rating — the ask happens once, ever */
+ rateAsk?: number;
+ /** the player opened the Myket review page */
+ rated?: number;
  qBump?: number;
 }
 export interface SaveData {
