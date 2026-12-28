@@ -112,10 +112,21 @@ async function rpc<T>(fn: string, args: Record<string, unknown>, timeout = 7000,
   }
 }
 
-/** create or rename this device's player row */
+/** create or rename this device's player row.
+ *
+ *  Nothing is created on a plain launch any more: before release every install
+ *  was writing a row the moment the app opened, which filled the table with
+ *  throwaway "players". A row now only exists for a real account. */
 export async function joinCloud(name: string, avatar: string, token?: string): Promise<void> {
-  await rpc("raven_join", { p_key: playerKey(), p_name: name.slice(0, 20), p_avatar: avatar.slice(0, 32) }, 7000, token);
+  const tok = token || authUser()?.token;
+  if (!tok) return;
+  await rpc("raven_join", { p_key: playerKey(), p_name: name.slice(0, 20), p_avatar: avatar.slice(0, 32) }, 7000, tok);
   markJoined();
+}
+
+/** true when this device has a real account (ranked, chat and online need one) */
+export function accountReady(): boolean {
+  return !!authUser();
 }
 
 export interface RunPayload {
@@ -129,6 +140,8 @@ export interface RunPayload {
 
 /** post a finished match; the server keeps only personal bests */
 export async function submitRun(run: RunPayload, name: string, avatar: string): Promise<boolean> {
+  // a match only reaches the board when it belongs to an account
+  if (!authUser()) return false;
   await joinCloud(name, avatar);
   const out = await rpc<{ ok?: boolean; reason?: string }>("raven_submit", {
     p_key: playerKey(),
@@ -172,6 +185,7 @@ export function formatBoardValue(mode: string, v: number): string {
 }
 
 export async function joinCloudSafe(token?: string): Promise<void> {
+  if (!token && !authUser()) return;
   try {
     const { getSave } = await import("./storage");
     const save = getSave();

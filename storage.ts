@@ -28,7 +28,11 @@ export type ControlId =
   | "leanR"
   | "inspect"
   | "nadeType"
-  | "heal";
+  | "heal"
+  | "gas"
+  | "brake"
+  | "steerL"
+  | "steerR";
 
 /** x/y are the centre of the button as a fraction of the screen (0..1) */
 export interface BtnBox {
@@ -42,6 +46,7 @@ export interface BtnBox {
 export const CONTROL_BASE: Record<ControlId, number> = {
   fire: 92, aim: 62, jump: 72, nade: 62, slide: 58, prone: 58, dance: 54,
   leanL: 54, leanR: 54, inspect: 50, nadeType: 54, heal: 50,
+  gas: 78, brake: 62, steerL: 62, steerR: 62,
 };
 
 export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
@@ -57,11 +62,16 @@ export const CONTROL_LABEL: Record<ControlId, { en: string; fa: string }> = {
   inspect: { en: "Inspect", fa: "بررسی" },
   nadeType: { en: "Grenade type", fa: "نوع نارنجک" },
   heal: { en: "Heal kit", fa: "کیت درمان" },
+  gas: { en: "Gas", fa: "گاز" },
+  brake: { en: "Brake", fa: "ترمز" },
+  steerL: { en: "Steer left", fa: "فرمان چپ" },
+  steerR: { en: "Steer right", fa: "فرمان راست" },
 };
 
 export const CONTROL_IDS: ControlId[] = [
   "fire", "aim", "jump", "nade", "slide", "dance",
   "leanL", "leanR", "inspect", "nadeType", "heal",
+  "gas", "brake", "steerL", "steerR",
 ];
 
 /** right-handed defaults, mirrored for left-handed players */
@@ -82,6 +92,12 @@ function baseLayout(s: Settings): Record<ControlId, BtnBox> {
     inspect: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.45 + (s.padY || 0) / 100, size: 0.48 },
     nadeType: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.525 + (s.padY || 0) / 100, size: 0.52 },
     heal: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.60 + (s.padY || 0) / 100, size: 0.48 },
+    /* the driving pad only shows up behind a wheel, and it has its own corners
+       so a thumb never has to leave the trigger to steer */
+    gas: { x: mirror(0.93) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.72 },
+    brake: { x: mirror(0.93) + (s.padX || 0) / 100, y: 0.67 + (s.padY || 0) / 100, size: 0.62 },
+    steerL: { x: mirror(0.31) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.66 },
+    steerR: { x: mirror(0.45) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.66 },
   };
 }
 
@@ -361,7 +377,8 @@ function load(): SaveData {
 
 let state: SaveData = load();
 setCustomSkin(state.custom);
-if (!state.unlocked.includes(CUSTOM_ID)) state.unlocked = [...state.unlocked, CUSTOM_ID];
+/* the studio is a paid maker now (diamonds only), so it is not handed out for
+   free any more — it is bought once and the studio stays open afterwards */
 const listeners = new Set<() => void>();
 const localListeners = new Set<() => void>();
 
@@ -510,6 +527,21 @@ export function unlockWeapon(id: string, price: number): boolean {
   if (state.weapons.includes(id)) return true;
   if (state.coins < price) return false;
   updateSave({ coins: state.coins - price, weapons: [...state.weapons, id] });
+  return true;
+}
+
+/** the personal skin maker costs diamonds and nothing else */
+export const STUDIO_GEMS = 250;
+
+export function studioOwned(): boolean {
+  return state.unlocked.includes(CUSTOM_ID);
+}
+
+/** buy the skin studio once; diamonds only, never coins */
+export function buyStudio(): boolean {
+  if (state.unlocked.includes(CUSTOM_ID)) return true;
+  if (state.gems < STUDIO_GEMS) return false;
+  updateSave({ gems: state.gems - STUDIO_GEMS, unlocked: [...state.unlocked, CUSTOM_ID] });
   return true;
 }
 

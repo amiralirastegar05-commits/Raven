@@ -1,4 +1,4 @@
-import chart from "./assets/caspianTopo.webp";
+import chart from "./assets/caspianArt.webp";
 import {BestPlay} from "./AfterHUD";
 import {isRoyale} from "./modes";
 import {isMelee} from "./weapons";
@@ -150,7 +150,9 @@ export function Tactical({hud:h,engine}:{hud:HudState;engine?:Engine}){
    <span>{h.spectate}s</span>
    <button type="button" onClick={()=>engine?.skipSpectate()}>{fa?"پایان":"end"}</button>
   </div>}
-  <MapPanel h={h} engine={engine}/>
+  {/* Caspian XL already draws its own map in this corner: rendering the classic
+     panel as well put two mini maps on top of each other */}
+  {!engine?.xl&&<MapPanel h={h} engine={engine}/>}
   {r&&<div className={"nf-zone"+(h.meta.safe?"":" danger")} dir="ltr"><CircleDot/>{h.meta.mine}m <span>{fmtTime(r.countdown)}</span></div>}
   {h.meta.wp&&<div className="nf-wp" dir="ltr">
    <Navigation style={{transform:"rotate("+h.meta.wp.rel+"rad)"}}/>

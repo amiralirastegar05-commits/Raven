@@ -269,6 +269,10 @@ const en = {
   "gear.inspect": "Inspect",
   "gear.nadeType": "Grenade",
   "gear.heal": "Heal",
+  "gear.gas": "Gas",
+  "gear.brake": "Brake",
+  "gear.steerL": "Steer left",
+  "gear.steerR": "Steer right",
 
 
 };
@@ -281,6 +285,10 @@ const fa: Record<StrKey, string> = {
   "gear.inspect": "بررسی",
   "gear.nadeType": "نارنجک",
   "gear.heal": "درمان",
+  "gear.gas": "گاز",
+  "gear.brake": "ترمز",
+  "gear.steerL": "فرمان چپ",
+  "gear.steerR": "فرمان راست",
   "menu.matches": "مسابقه‌ها",
   "prof.rate": "درصد برد",
   "prof.heads": "هدشات",

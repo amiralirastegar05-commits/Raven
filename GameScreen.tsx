@@ -14,7 +14,7 @@ import { sfx } from "./audio";
 import { Avatar, Btn, IconPause, IconSkull, IconUp } from "./common";
 import { SettingsPanel } from "./MenuScreens";
 import { useLang, useT } from "./i18n";
-import { ChevronLeft, ChevronRight, Eye, Bomb, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Bomb, Plus, ArrowUp, ArrowDown } from "lucide-react";
 import { getMode } from "./modes";
 import { getWeapon } from "./weapons";
 import { attachmentsOf } from "./attachments";
@@ -356,6 +356,45 @@ const ActionButtons = memo(function ActionButtons({
                 : id === "inspect" ? <Eye size={size(id) * 0.44} strokeWidth={2.2} />
                 : id === "nadeType" ? <Bomb size={size(id) * 0.44} strokeWidth={2.1} />
                 : <Plus size={size(id) * 0.5} strokeWidth={2.8} />}
+            </div>
+            <div className="font-display text-outline pointer-events-none absolute inset-x-0 -bottom-3.5 text-center text-[9px] text-white/85">{label}</div>
+          </div>
+        );
+      })}
+      {/* DRIVE PAD — gas, brake and lock-to-lock steering. It only exists while
+          a vehicle is under the player, and each key can be moved, resized or
+          hidden from the layout editor like any other control. */}
+      {riding && (["steerL", "steerR", "gas", "brake"] as const).map((id) => {
+        const key = id === "steerL" ? "left" : id === "steerR" ? "right" : id === "gas" ? "gas" : "brake";
+        const label = tt(`gear.${id}` as "gear.gas" | "gear.brake" | "gear.steerL" | "gear.steerR");
+        const set = (v: boolean) => {
+          const eng = engineRef.current;
+          if (!eng) return;
+          (eng.drivePad as Record<string, boolean>)[key] = v;
+        };
+        return (
+          <div
+            key={id}
+            hidden={controlHidden(s, id)}
+            className="nf-action pointer-events-auto absolute z-20 select-none"
+            style={box(id)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              sfx.resume();
+              set(true);
+            }}
+            onPointerUp={() => set(false)}
+            onPointerCancel={() => set(false)}
+            onLostPointerCapture={() => set(false)}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className={`absolute inset-0 border-[3px] ${id === "gas" ? "border-[#ffd272]/80 bg-[#7c4a06]/60" : id === "brake" ? "border-[#ff8f76]/70 bg-[#5e1c12]/55" : "border-white/45 bg-black/45"}`} />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/90">
+              {id === "steerL" ? <ChevronLeft size={size(id) * 0.56} strokeWidth={2.6} />
+                : id === "steerR" ? <ChevronRight size={size(id) * 0.56} strokeWidth={2.6} />
+                : id === "gas" ? <ArrowUp size={size(id) * 0.52} strokeWidth={2.8} />
+                : <ArrowDown size={size(id) * 0.5} strokeWidth={2.8} />}
             </div>
             <div className="font-display text-outline pointer-events-none absolute inset-x-0 -bottom-3.5 text-center text-[9px] text-white/85">{label}</div>
           </div>

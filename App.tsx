@@ -72,6 +72,8 @@ function Stage({ children }: { children: ReactNode }) {
     id: number; x: number; y: number; el: HTMLElement;
     sl: number; st: number; l: number; t: number; q: boolean; x2: number; y2: number;
     kids: HTMLElement[]; rtl: boolean; maxX: number; maxY: number; direct: boolean;
+    /* velocity in stage px per ms, used to keep the list gliding after a flick */
+    vx: number; vy: number; t0: number; fling: number; over: boolean;
   };
   const drag = useRef<Drag | null>(null);
 
@@ -81,28 +83,68 @@ function Stage({ children }: { children: ReactNode }) {
      the menus felt like they were inching along. Instead the drag only *pans* the
      layer with a compositor transform, and the real scroll offset is committed
      once, when the finger lifts. */
-  const pan = (d: Drag, dx: number, dy: number) => {
-    const wantX = d.sl - dx;
-    const wantY = d.st - dy;
-    const tx = d.rtl ? Math.min(0, Math.max(-d.maxX, wantX)) : Math.min(d.maxX, Math.max(0, wantX));
-    const ty = Math.min(d.maxY, Math.max(0, wantY));
+  /** jump straight to an absolute scroll offset; returns true at an edge */
+  const applyPan = (d: Drag, nx: number, ny: number) => {
+    const tx = d.rtl ? Math.min(0, Math.max(-d.maxX, nx)) : Math.min(d.maxX, Math.max(0, nx));
+    const ty = Math.min(d.maxY, Math.max(0, ny));
+    const edge = Math.abs(tx - nx) > 0.5 || Math.abs(ty - ny) > 0.5;
     d.l = tx;
     d.t = ty;
-    if (!d.direct) return;
-    const tf = `translate3d(${d.sl - tx}px,${d.st - ty}px,0)`;
-    for (const k of d.kids) k.style.transform = tf;
+    if (d.direct) {
+      const tf = `translate3d(${d.sl - tx}px,${d.st - ty}px,0)`;
+      for (const k of d.kids) k.style.transform = tf;
+    } else {
+      // too many siblings to promote: write the offsets, one frame at a time
+      if (d.el.scrollLeft !== Math.round(tx)) d.el.scrollLeft = tx;
+      if (d.el.scrollTop !== Math.round(ty)) d.el.scrollTop = ty;
+    }
+    return edge;
   };
 
-  const commit = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d) return;
+  const settle = (d: Drag) => {
     for (const k of d.kids) {
       k.style.transform = "";
       k.style.willChange = "";
     }
-    if (d.el.scrollLeft !== d.l) d.el.scrollLeft = d.l;
-    if (d.el.scrollTop !== d.t) d.el.scrollTop = d.t;
+    if (d.el.scrollLeft !== Math.round(d.l)) d.el.scrollLeft = d.l;
+    if (d.el.scrollTop !== Math.round(d.t)) d.el.scrollTop = d.t;
+    if (drag.current === d) drag.current = null;
+  };
+
+  /* No inertia was the real reason the menus felt like they moved "a tiny bit at
+     a time": every swipe stopped dead the instant the finger lifted, so a 14 000
+     px list needed a dozen separate flicks. A flick now glides on, losing 0.25%
+     of its speed per millisecond, and stops on its own at the end of the list. */
+  const glide = (d: Drag) => {
+    cancelAnimationFrame(d.fling);
+    if (Math.hypot(d.vx, d.vy) < 0.12) {
+      settle(d);
+      return;
+    }
+    let last = performance.now();
+    const step = () => {
+      if (drag.current !== d) return;
+      const now = performance.now();
+      const dt = Math.max(1, Math.min(64, now - last));
+      last = now;
+      const damp = Math.pow(0.9975, dt);
+      d.vx *= damp;
+      d.vy *= damp;
+      const edge = applyPan(d, d.l - d.vx * dt, d.t - d.vy * dt);
+      if (!edge && Math.hypot(d.vx, d.vy) > 0.05) d.fling = requestAnimationFrame(step);
+      else settle(d);
+    };
+    d.fling = requestAnimationFrame(step);
+  };
+
+  const commit = () => {
+    const d = drag.current;
+    // pointerup, pointercancel and lostpointercapture all land here: only the
+    // first one ends the gesture, the rest must not kill the glide
+    if (!d || d.over) return;
+    d.over = true;
+    if (Math.hypot(d.vx, d.vy) >= 0.12) glide(d);
+    else settle(d);
   };
 
   /** find the nearest scroll container of a touch target */
@@ -144,13 +186,19 @@ function Stage({ children }: { children: ReactNode }) {
         const direct = all.length > 0 && all.length <= 8;
         const kids = direct ? all : [];
         for (const k of kids) k.style.willChange = "transform";
+        // a new touch grabs the list: whatever was still gliding stops here
+        const prev = drag.current;
+        if (prev) {
+          cancelAnimationFrame(prev.fling);
+          settle(prev);
+        }
         drag.current = {
           id: e.pointerId, x: e.clientX, y: e.clientY, el,
           sl: el.scrollLeft, st: el.scrollTop, l: el.scrollLeft, t: el.scrollTop, q: false, x2: 0, y2: 0,
           kids, rtl: getComputedStyle(el).direction === "rtl",
           maxX: Math.max(0, el.scrollWidth - el.clientWidth),
           maxY: Math.max(0, el.scrollHeight - el.clientHeight),
-          direct,
+          direct, vx: 0, vy: 0, t0: performance.now(), fling: 0, over: false,
         };
         // Do not redirect taps on scrollable menu buttons to the stage.
         if (!el.closest(".rv-page")) e.currentTarget.setPointerCapture(e.pointerId);
@@ -163,8 +211,16 @@ function Stage({ children }: { children: ReactNode }) {
           if (Math.hypot(dl.x,dl.y)<6) return;
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
         }
-        /* the finger can report 120–240 moves a second: keep the newest delta and
-           paint one transform per frame */
+        /* the finger can report 120–240 moves a second: keep the newest delta,
+           track its speed, and paint one frame per animation tick */
+        const now = performance.now();
+        const ddt = Math.max(1, now - d.t0);
+        d.t0 = now;
+        const pdx = dl.x - d.x2;
+        const pdy = dl.y - d.y2;
+        // smoothed velocity, in stage px per ms
+        d.vx = d.vx * 0.6 + (pdx / ddt) * 0.4;
+        d.vy = d.vy * 0.6 + (pdy / ddt) * 0.4;
         if (d.q) {
           d.x2 = dl.x; d.y2 = dl.y;
           return;
@@ -175,7 +231,7 @@ function Stage({ children }: { children: ReactNode }) {
           const g = drag.current;
           if (!g || g !== d) return;
           g.q = false;
-          pan(g, g.x2, g.y2);
+          applyPan(g, g.sl - g.x2, g.st - g.y2);
         });
       }}
       onPointerUp={commit}

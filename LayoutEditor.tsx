@@ -1,11 +1,11 @@
 import {useState,useRef} from "react";
 import {createPortal} from "react-dom";
-import {Crosshair,Scan,ChevronsUp,RotateCcw,Save,X,Music2,Bomb,ChevronsDown,Move,Minimize2,Maximize2,ChevronLeft,ChevronRight,Eye,Plus,EyeOff} from "lucide-react";
+import {Crosshair,Scan,ChevronsUp,RotateCcw,Save,X,Music2,Bomb,ChevronsDown,Move,Minimize2,Maximize2,ChevronLeft,ChevronRight,Eye,Plus,EyeOff,ArrowUp,ArrowDown,SteeringWheel} from "lucide-react";
 import {CONTROL_BASE,CONTROL_IDS,CONTROL_LABEL,controlHidden,controlLayout,setControlHidden,setLayout,useSave,type ControlId} from "./storage";
 import {stageRect,toStage} from "./stage";
 import {useLang} from "./i18n";
 import {locationArt} from "./Skyline";
-const glyph:Record<ControlId,typeof Crosshair>={fire:Crosshair,aim:Scan,jump:ChevronsUp,nade:Bomb,slide:ChevronsDown,dance:Music2,prone:Move,leanL:ChevronLeft,leanR:ChevronRight,inspect:Eye,nadeType:Bomb,heal:Plus};
+const glyph:Record<ControlId,typeof Crosshair>={fire:Crosshair,aim:Scan,jump:ChevronsUp,nade:Bomb,slide:ChevronsDown,dance:Music2,prone:Move,leanL:ChevronLeft,leanR:ChevronRight,inspect:Eye,nadeType:Bomb,heal:Plus,gas:ArrowUp,brake:ArrowDown,steerL:SteeringWheel,steerR:SteeringWheel};
 const clamp=(x:number,l:number,h:number)=>Math.min(h,Math.max(l,x));
 export default function LayoutEditor({onClose}:{onClose:()=>void}){
  const s=useSave(),fa=useLang()==="fa",cfg=s.settings;
