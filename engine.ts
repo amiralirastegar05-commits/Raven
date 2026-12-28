@@ -368,6 +368,8 @@ export class Engine {
   danceKind = "classic";
   /** 0 = standing, 1 = fully down (smoothed) */
   crouch = 0;
+  /** held crouch from a keyboard/pad button (the thumb pad only has slide + prone) */
+  crouchHeld = false;
   /* ---- mode state ---- */
   /** zombie wave counter */
   wave = 1;
@@ -727,8 +729,8 @@ export class Engine {
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(cfg.container);
-    window.addEventListener("keydown", this.onKeyDown);
-    window.addEventListener("keyup", this.onKeyUp);
+    /* keyboard, pad and mouse all arrive through the shared input layer (input.ts);
+       the engine only keeps the blur guard so nothing stays held when the tab hides */
     window.addEventListener("blur", this.releaseAll);
 
     sfx.resume();
@@ -1211,6 +1213,7 @@ export class Engine {
       this.slideT = 0;
       this.slideCd = 0;
       this.crouch = 0;
+      this.crouchHeld = false;
       this.danceT = -1;
     }
     if (f.char) {
@@ -1245,6 +1248,28 @@ export class Engine {
     this.pendingPitch += dy * k;
   }
   releaseTrigger(){this.fire.held=false;this.fire.pending=false;this.fire.zoomed=false;this.aimHeld=false;this.reloadT=0;this.jumpQueued=0}
+  /** sprint is a held state on every device: thumb pad, pad button or Shift */
+  setSprint(on: boolean) {
+    this.keys.shift = on;
+  }
+  /** crouch: the camera drops and the walk slows, without going flat like prone */
+  setCrouch(on: boolean) {
+    this.crouchHeld = on;
+  }
+  /**
+   * the single "use" command: open a crate, revive a team-mate, take the wheel or
+   * light a torch — exactly what the F key always did, now shared by pad/thumb/key
+   */
+  interact() {
+    if (this.xl?.near && this.canAct) this.xl.open();
+    else if (this.after.prompt()) this.after.action();
+    else if (this.dropBusy) this.jumpFromPlane();
+    else this.field.action(isRoyale(this.mode) ? "ride" : this.mode === "prop" ? "prop" : "torch");
+  }
+  /** the Caspian XL ability that used to sit on C */
+  power() {
+    this.xl?.power();
+  }
   get canAct() {
     return this.phase === "playing" && this.player.alive && !this.paused && !this.dropBusy && !this.player.down && !this.after?.locked;
   }
@@ -1354,44 +1379,9 @@ export class Engine {
     this.fire.held = false;
     this.fire.zoomed = false;
     this.aimHeld = false;
+    this.crouchHeld = false;
     this.joy.x = this.joy.y = 0;
     this.keys = { f: 0, b: 0, l: 0, r: 0, shift: false };
-  };
-
-  private onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-    switch (e.code) {
-      case "KeyW": case "ArrowUp": this.keys.f = 1; break;
-      case "KeyS": case "ArrowDown": this.keys.b = 1; break;
-      case "KeyA": case "ArrowLeft": this.keys.l = 1; break;
-      case "KeyD": case "ArrowRight": this.keys.r = 1; break;
-      case "ShiftLeft": case "ShiftRight": this.keys.shift = true; break;
-      case "Space": if(this.dropBusy)this.jumpFromPlane();else this.jump();break;
-      case "KeyG": this.throwGrenade(); break;
-      case "KeyR": this.reload(); break;
-      case "KeyV": this.toggleThirdPerson(); break;
-      case "KeyC": this.xl?.power();break;
-      case "KeyF": if(this.xl?.near&&this.canAct)this.xl.open();else if(this.after.prompt())this.after.action();else if(this.dropBusy)this.jumpFromPlane();else this.field.action(isRoyale(this.mode)?"ride":this.mode==="prop"?"prop":"torch");break;
-      case "KeyN":this.field.action("nv");break;
-      case "KeyI":this.field.action("inspect");break;
-      case "KeyT":this.field.action("nade");break;
-      case "KeyZ":this.field.action("left");break;
-      case "KeyX":this.field.action("right");break;
-      case "KeyH":this.field.action("heal");break;
-      case "KeyB": this.dance(); break;
-      default: return;
-    }
-    e.preventDefault();
-  };
-  private onKeyUp = (e: KeyboardEvent) => {
-    switch (e.code) {
-      case "KeyW": case "ArrowUp": this.keys.f = 0; break;
-      case "KeyS": case "ArrowDown": this.keys.b = 0; break;
-      case "KeyA": case "ArrowLeft": this.keys.l = 0; break;
-      case "KeyD": case "ArrowRight": this.keys.r = 0; break;
-      case "ShiftLeft": case "ShiftRight": this.keys.shift = false; break;
-      default: return;
-    }
   };
 
   /** weapon handling while a vehicle is being driven */
@@ -1914,10 +1904,11 @@ export class Engine {
         my /= mag;
         mag = 1;
       }
-      const run = mag > 0.8 || (this.keys.shift && mag > 0);
+      const run = (mag > 0.8 || this.keys.shift) && !this.crouchHeld;
       let speed = mag === 0 ? 0 : run ? RUN : WALK * (0.55 + 0.45 * mag);
       if (this.scopeT > 0.2) speed *= 0.5;
       if (this.prone) speed *= 0.42;
+      else if (this.crouchHeld) speed *= 0.56;
       if (this.slideT > 0) speed *= 0.9;
       // carrying the package slows you down: the delivery run needs an escort
       if (this.carrying) speed *= 0.84;
@@ -2001,7 +1992,7 @@ export class Engine {
     this.recoilPitch *= Math.exp(-dt * 8);
     this.slideT = Math.max(0, this.slideT - dt);
     this.slideCd = Math.max(0, this.slideCd - dt);
-    const downWant = this.slideT > 0 ? 0.75 : this.prone ? 0.95 : 0;
+    const downWant = this.slideT > 0 ? 0.75 : this.prone ? 0.95 : this.crouchHeld ? 0.42 : 0;
     this.crouch += (downWant - this.crouch) * Math.min(1, dt * 12);
     let eyeY = p.pos.y + EYE - this.crouch;
     let roll = 0;
@@ -3876,8 +3867,6 @@ export class Engine {
     this.disposed = true;this.after.dispose();this.field.dispose();
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
-    window.removeEventListener("keydown", this.onKeyDown);
-    window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.releaseAll);
     sfx.stopAmbient();
     this.armorPads.forEach((p) => {

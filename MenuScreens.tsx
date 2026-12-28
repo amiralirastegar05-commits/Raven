@@ -58,6 +58,7 @@ import {
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
 import { RatePrompt, RateRow } from "./Rating";
+import { ControlPanel } from "./ControlPanel";
 import { forced, inShell, shouldAsk } from "./rating";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 import { LOW_END, REDUCED_MOTION } from "./perf";
@@ -357,6 +358,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   if (compact) {
     return (
       <div className="flex flex-col gap-1.5">
+        <ControlPanel compact />
         {renderLang}
         {renderAudio}
         {renderControls}
@@ -369,6 +371,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
     {icon:"sound",title:t("set.grpAudio"),content:renderAudio},
     {icon:"chart",title:t("set.grpGraphics"),content:renderGraphics},
     {icon:"target",title:t("set.grpControls"),content:renderControls},
+    {icon:"pad",title:t("ctl.grp"),content:<ControlPanel/>},
     {icon:"warn",title:t("set.grpReset"),content:renderReset}
   ];
   const g=groups[group];

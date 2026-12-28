@@ -133,6 +133,34 @@ export function setControlHidden(id: ControlId, off: boolean) {
 export function controlSize(s: Settings, id: ControlId): number {
   return CONTROL_BASE[id] * controlLayout(s)[id].size * (s.controlScale || 1);
 }
+/* ------------------------------------------------------------------ */
+/* input: one command set, three devices                               */
+/* ------------------------------------------------------------------ */
+/** how the player drives the match; touch is the default and never changes */
+export type ControlMode = "touch" | "gamepad" | "kbm";
+
+/**
+ * Every device — thumb, pad or keyboard — ends up as one of these commands, so the
+ * engine only ever sees a single vocabulary (see input.ts / commands.ts).
+ */
+export type InputAction =
+  | "moveF" | "moveB" | "moveL" | "moveR"
+  | "fire" | "aim" | "jump" | "sprint" | "crouch" | "prone" | "slide"
+  | "reload" | "interact" | "grenade" | "dance" | "inspect" | "heal"
+  | "nadeType" | "nv" | "leanL" | "leanR" | "thirdPerson" | "power" | "swap"
+  | "map" | "pause";
+
+export const INPUT_ACTIONS: InputAction[] = [
+  "moveF", "moveB", "moveL", "moveR",
+  "fire", "aim", "jump", "sprint", "crouch", "prone", "slide",
+  "reload", "interact", "grenade", "dance", "inspect", "heal",
+  "nadeType", "nv", "leanL", "leanR", "thirdPerson", "power", "swap",
+  "map", "pause",
+];
+
+/** the four actions a keyboard can hold as a direction; everything else is a tap or a hold */
+export const MOVE_ACTIONS: InputAction[] = ["moveF", "moveB", "moveL", "moveR"];
+
 export type Difficulty = "easy" | "normal" | "hard" | "nightmare";
 export type Lang = "fa" | "en";
 
@@ -164,6 +192,16 @@ export interface Settings {
   layout: Partial<Record<ControlId, BtnBox>>;
   /** controls switched off in the layout editor */
   hiddenControls?: ControlId[];
+  /** touch / gamepad / keyboard+mouse — "touch" is the factory default */
+  controlMode?: ControlMode;
+  /** keyboard + mouse codes per command (KeyboardEvent.code, or "Mouse0".."Mouse4") */
+  keyBind?: Partial<Record<InputAction, string>>;
+  /** gamepad button index per command (standard mapping) */
+  padBind?: Partial<Record<InputAction, number>>;
+  /** right stick look speed multiplier for the pad */
+  padLook?: number;
+  /** mouse look multiplier on top of the shared sensitivity */
+  mouseSense?: number;
 }
 
 export interface Stats {
@@ -304,6 +342,9 @@ function defaults(): SaveData {
       scopeSens: 1,
       aimToggle: false,
       layout: {},
+      controlMode: "touch",
+      padLook: 1,
+      mouseSense: 1,
     },
     stats: { kills: 0, deaths: 0, matches: 0, wins: 0, bestStreak: 0, headshots: 0 },
     pass: 0,
@@ -341,7 +382,7 @@ function load(): SaveData {
       ...known,
       storm:p.storm||{},
       night:p.night&&Array.isArray(p.night.tiers)?p.night:undefined,
-      settings: { ...d.settings, ...(p.settings || {}) },
+      settings: sanitizeSettings(d.settings, p.settings),
       stats: { ...d.stats, ...(p.stats || {}) },
       records: { ...d.records, ...(p.records || {}) },
       gems: Number.isFinite(p.gems) ? Math.max(0, Math.round(p.gems)) : d.gems,
@@ -426,6 +467,34 @@ export function subscribeLocal(cb: () => void) {
   return () => {
     localListeners.delete(cb);
   };
+}
+
+/** keeps an old save (or a hand-edited one) on a control mode the game knows */
+function sanitizeSettings(base: Settings, saved: Partial<Settings> | undefined): Settings {
+  const out: Settings = { ...base, ...(saved || {}) };
+  if (out.controlMode !== "touch" && out.controlMode !== "gamepad" && out.controlMode !== "kbm") out.controlMode = "touch";
+  out.padLook = clampNum(out.padLook, 0.4, 2.5, 1);
+  out.mouseSense = clampNum(out.mouseSense, 0.3, 3, 1);
+  const key = { ...(out.keyBind || {}) };
+  for (const a of INPUT_ACTIONS) if (typeof key[a] !== "string" || !key[a]) delete key[a];
+  out.keyBind = key;
+  const pad = { ...(out.padBind || {}) };
+  for (const a of INPUT_ACTIONS) {
+    const v = pad[a];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 19) delete pad[a];
+  }
+  out.padBind = pad;
+  return out;
+}
+
+/** hoisted on purpose: load() runs while this module is still being evaluated */
+function clampNum(v: unknown, lo: number, hi: number, fallback: number) {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+}
+
+/** settings-only edit that does not disturb coins, skins or stats */
+export function setControlMode(mode: ControlMode) {
+  updateSettings({ controlMode: mode });
 }
 
 export function updateSettings(patch: Partial<Settings>) {
