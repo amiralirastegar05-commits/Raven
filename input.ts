@@ -30,7 +30,6 @@ const KEY_ALIASES: [string, InputAction][] = [
   ["Digit2", "swap"],
   ["ArrowUp", "moveF"], ["ArrowDown", "moveB"], ["ArrowLeft", "moveL"], ["ArrowRight", "moveR"],
   ["ShiftRight", "sprint"],
-  ["Numpad0", "jump"],
 ];
 
 /** standard gamepad mapping button indices; anything missing has no default */
