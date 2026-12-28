@@ -57,6 +57,8 @@ import {
 } from "./storage";
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
+import { RatePrompt, RateRow } from "./Rating";
+import { forced, inShell, shouldAsk } from "./rating";
 import { locMap, useLang, useT, type Lang } from "./i18n";
 import { LOW_END, REDUCED_MOTION } from "./perf";
 import { CreatorBadge, useIsCreator } from "./badges";
@@ -198,6 +200,12 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
           {t("shop.equip")}
         </button>
       </div>
+    </Row>
+  );
+
+  const renderRate = (
+    <Row label={t("rate.row")} hint={t("rate.rowHint")}>
+      <RateRow/>
     </Row>
   );
 
@@ -357,7 +365,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   }
 
   const groups = [
-    {icon:"user",title:t("set.grpAccount"),content:<>{renderName}{renderLang}</>},
+    {icon:"user",title:t("set.grpAccount"),content:<>{renderName}{renderLang}{renderRate}</>},
     {icon:"sound",title:t("set.grpAudio"),content:renderAudio},
     {icon:"chart",title:t("set.grpGraphics"),content:renderGraphics},
     {icon:"target",title:t("set.grpControls"),content:renderControls},
@@ -1663,6 +1671,13 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const missions = missionList();
   const active = getMode(save.mode) ?? getMode("ffa")!;
   const [groove, setGroove] = useState(false);
+  /* one ask for the Myket rating, after a few matches: the shell routes it straight to the
+     review form, the browser opens the store page in a tab */
+  const [rateDone, setRateDone] = useState(false);
+  const [rateSeen, setRateSeen] = useState(false);
+  const rateAsk = !rateDone && !covered && !askName && (forced() || (inShell() && shouldAsk(save.stats.matches, save.storm)));
+  /* sticky: the thank-you note stays up after the tap even though the save already marked it */
+  useEffect(() => { if (rateAsk) setRateSeen(true); }, [rateAsk]);
   const chosenMap = save.mode==="br"&&!save.storm.classicBR?(fa?"کاسپین بزرگ":"Caspian XL"):isRandomMap(save.map) ? (fa?"تصادفی":"Random") : locMap(lang,getMap(save.map)).name;
   const dir = fa ? "rtl" : "ltr";
   const nav = (s:Screen) => {sfx.click();go(s);};
@@ -1772,6 +1787,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
       <DevDoor {...door} />
       {hq&&<StormHQ close={()=>showHQ(false)}/>}
       {askName && <NameModal onDone={() => setAskName(false)} />}
+      {rateSeen && !rateDone && <RatePrompt onClose={() => { setRateDone(true); setRateSeen(false); }} />}
     </div>
   );
 }

@@ -78,3 +78,40 @@
 .as-testers{display:flex;flex-direction:column;gap:.1em;padding:.35em .55em;border-inline-start:2px solid #ffd27266;background:#0b1a2655}
 .as-testers b{font:800 .72em/1.5 var(--font-body);letter-spacing:.16em;text-transform:uppercase;color:#8fb3c6}
 .as-testers small{font:600 .68em/1.6 var(--font-body);color:#9fbccd99;letter-spacing:.02em}
+
+/* Myket rate & review — the one-shot lobby ask and its permanent home in settings */
+.rv-rate{position:absolute;inset:0;z-index:70;display:grid;place-items:center;
+ background:radial-gradient(circle at 50% 38%,#0b2233e6,#03070dea);backdrop-filter:blur(3px)}
+.rv-rate-card{width:min(48cqw,34em);display:flex;flex-direction:column;align-items:center;text-align:center;gap:.55em;
+ padding:1.5em 1.6em 1.1em;border-radius:.7em;background:linear-gradient(170deg,#12293bf2,#07141ff7);border:1px solid #2b6d8f;
+ box-shadow:0 .6em 2.4em #0008,inset 0 1px 0 #ffffff14}
+.rv-rate-mark{display:grid;place-items:center;width:2.7em;height:2.7em;border-radius:50%;color:#20160a;
+ background:radial-gradient(circle at 35% 25%,#ffd15a,#e08b1e 62%,#a85f10);box-shadow:0 0 1.6em #ffb12e55}
+.rv-rate-mark svg{width:1.35em;height:1.35em}
+.rv-rate-card h3{margin:0;font:900 1.5em/1.3 var(--font-display);color:#ffe6a3}
+.rv-rate-card p{margin:0;font:600 .95em/1.65 var(--font-body);color:#b9d2e3}
+.rv-rate-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5em;margin-top:.4em}
+.rv-rate-actions button{min-width:9.5em;padding:.62em 1.1em;border-radius:.4em;font-weight:800;font-size:.95em}
+.rv-rate-actions .pill{background:#12293a;border:1px solid #2b6d8f;color:#cfeaff}
+.rv-rate-go{background:linear-gradient(180deg,#ffd869,#f0a52a 62%,#c9781a);color:#231705;border:1px solid #ffe6a3;
+ box-shadow:inset 0 2px 0 #fff6d0b3,0 .24em 0 #8a4f0f,0 .55em 1.2em #0009}
+.rv-rate-never{padding:.2em;font-size:.78em;color:#7f9cae;text-decoration:underline}
+.rv-rate-card small{font:700 .66em/1 var(--font-body);letter-spacing:.16em;text-transform:uppercase;color:#5f8299}
+.rv-rate-row{display:flex;align-items:center;gap:.35em;padding:.34em .7em;border-radius:.35em;font-weight:800;font-size:.8em;
+ background:linear-gradient(#ffd15a,#e08b1e);color:#20160a;border:1px solid #ffe6a3}
+.rv-rate-row svg{width:1em;height:1em}
+.rv-rate-confirm{display:flex;gap:.35em}
+.rv-rate-confirm button{min-width:4.8em;padding:.36em .6em;border-radius:.35em;font-size:.8em;font-weight:800;text-align:center;
+ background:#12293a;color:#cfeaff;border:1px solid #2b6d8f}
+.rv-rate-confirm button:first-child{background:linear-gradient(#ffd15a,#e08b1e);color:#20160a;border-color:#ffe6a3}
+.rv-rate-done{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;
+ background:#1d4a33;color:#6ee7a8;border:1px solid #38b57a}
+.rv-rate-done svg{width:1.05em;height:1.05em}
+.rv-rate-cap{font:800 .74em/1 var(--font-body);letter-spacing:.15em;text-transform:uppercase;color:#7fa6bd;margin-top:.15em}
+.rv-rate-reward{display:flex;align-items:center;justify-content:center;gap:.55em}
+.rv-rate-reward span{display:flex;align-items:center;gap:.4em;direction:ltr;padding:.38em .8em;border-radius:.45em;font:800 1.02em/1 var(--font-display);
+ background:linear-gradient(150deg,#1d3a4d,#0b1d2b);border:1px solid #3a7d9e;color:#ffe9b0;
+ box-shadow:inset 0 1px 0 #ffffff1f,0 .18em .5em #0006}
+.rv-rate-reward svg{width:1.15em;height:1.15em;flex:none}
+.rv-rate-reward.is-paid span{background:linear-gradient(150deg,#1b4033,#0a1f19);border-color:#3f9d76;color:#b6ffd5}
+.rv-rate-paid{margin:.1em 0 .15em;color:#8ff0bb!important;letter-spacing:.04em!important;text-transform:none!important;font-size:.82em!important}
