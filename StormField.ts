@@ -23,7 +23,7 @@ export class StormField {
  swim=false;cut=false;nv=false;torch=false;
  lamp=new T.SpotLight("#fff4d3",0,51,.39,.56,1.27);hemi:T.HemisphereLight;
  emissive=new Map<T.MeshStandardMaterial,number>();lastLight="";
- inspect=0;draw=.44;slash=0;lean=0;tilt=0;grenade=0;
+ inspect=0;draw=.44;slash=0;lean=0;leanUntil=0;tilt=0;grenade=0;
  clouds:{mesh:T.Group;life:number}[]=[];
  scores=0;shots=0;targets:T.Mesh[]=[];prop=0;props:T.Mesh[]=[];exposed=0;
  extraction?:T.Group;intro?:T.Group;time=0;
@@ -112,7 +112,9 @@ export class StormField {
  if(id==="torch")this.torch=!this.torch;
  if(id==="nv"){this.nv=!this.nv;e.after.thermal=false}
  if(id==="inspect"){this.inspect=1.92;e.aimUp();}
- if(id==="left"||id==="right"){const sign=id==="left"?-1:1;this.lean=sign===this.lean?0:sign;}
+ // a lean is a peek, not a mode: it holds for a moment and then the body
+ // comes back behind cover on its own (tapping the same side cancels early)
+ if(id==="left"||id==="right"){const sign=id==="left"?-1:1;this.lean=sign===this.lean?0:sign;this.leanUntil=this.time+(this.lean?3.4:0);}
  if(id==="nade"){this.grenade=(this.grenade+1)%3;this.note(["نارنجک انفجاری","نارنجک دودزا","نارنجک نورزا"][this.grenade],["Frag","Smoke","Flash"][this.grenade]);}
  if(id==="prop"){this.prop=(this.prop+1)%(this.props.length+1);e.thirdPerson=this.prop!==0;this.exposed=this.time+.5;}
  if(id==="ride")this.mount();
@@ -192,6 +194,8 @@ export class StormField {
  for(const [i,t] of this.targets.entries()){t.position.x=t.userData.base+Math.sin(i*2+this.time*.89)*1.58;t.scale.setScalar(Math.min(1,t.scale.x+dt*2));}e.giveAmmo(6);
  }
  for(const f of e.fighters){if(f.blind>0)f.blind=Math.max(0,f.blind-dt);if(f.down>0)this.recover(f,dt);}
+ if(this.lean!==0&&this.time>=this.leanUntil)this.lean=0;
+ if(isRoyale(e.mode))this.separate(dt);
  for(const cloud of [...this.clouds]){
  cloud.life-=dt;cloud.mesh.rotation.y+=dt*.29;cloud.mesh.scale.setScalar(Math.min(1,(10-cloud.life)*2,Math.max(0,cloud.life)*.8));
  if(cloud.life<=0){disposeModel(cloud.mesh);this.clouds.splice(this.clouds.indexOf(cloud),1);}}
@@ -263,6 +267,7 @@ export class StormField {
    const q=e.snap(f.pos.x-(i+1)*2,f.pos.z+4)
    if(m.alive){m.pos.set(q.x,q.y+.12,q.z);m.vel.set(0,0,0)}
  }this.aboard.clear()}
+ sfx.engineStop();
  const q=e.snap(f.pos.x+2*Math.cos(f.yaw),f.pos.z-2*Math.sin(f.yaw));
  ride.driver=null;ride.speed=0;this.ride=null;if(ride.kind!=="boat")ride.g.position.set(ride.g.position.x,.04,ride.g.position.z);
  f.pos.set(q.x,q.y+.04,q.z);f.vel.set(0,0,0);f.protectUntil=e.time+.5;
@@ -272,10 +277,38 @@ export class StormField {
  f.pos.copy(this.ride.g.position);e.aimUp();e.fireUp();e.danceT=-1;
  this.note("با جوی‌استیک حرکت کن و با کشیدن صفحه بپیچ","Steer with the stick or drag to turn");}
  }
+ /** keep bodies out of each other: bots used to walk into the same square */
+ separate(dt:number){
+ const e=this.e,list=e.fighters,minR=.82,k=Math.min(1,dt*9);
+ for(let i=0;i<list.length;i++){
+  const a=list[i];
+  if(!a.alive||a.landing||a.down>0)continue;
+  if(a.isPlayer&&this.ride)continue;
+  for(let j=i+1;j<list.length;j++){
+   const b=list[j];
+   if(!b.alive||b.landing||b.down>0)continue;
+   if(b.isPlayer&&this.ride)continue;
+   let dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;
+   let d=Math.hypot(dx,dz);
+   if(d>minR)continue;
+   if(d<.001){const an=(i*7+j*13)*.7;dx=Math.cos(an)*.01;dz=Math.sin(an)*.01;d=.01;}
+   const push=(minR-d),nx=dx/d,nz=dz/d;
+   /* the player leans back against the shove instead of being teleported */
+   const wa=a.isPlayer?.18:1,wb=b.isPlayer?.18:1,w=wa+wb;
+   const ax=a.pos.x-nx*push*(wa/w)*k,az=a.pos.z-nz*push*(wa/w)*k;
+   const bx=b.pos.x+nx*push*(wb/w)*k,bz=b.pos.z+nz*push*(wb/w)*k;
+   if(!a.isPlayer||e.world.isFree(ax,a.pos.y+.3,az,.34,.5)){a.pos.x=ax;a.pos.z=az;}
+   if(!b.isPlayer||e.world.isFree(bx,b.pos.y+.3,bz,.34,.5)){b.pos.x=bx;b.pos.z=bz;}
+  }
+ }
+ }
+
  drive(dt:number){
  const v=this.ride;if(!v)return;
- const e=this.e,p=e.player,cam=e.camera;
- const steer=limit(e.joy.x+e.keys.r-e.keys.l,-1,1),acc=limit(e.joy.y+e.keys.f-e.keys.b,-1,1);
+ const e=this.e,p=e.player,cam=e.camera,pad=e.drivePad;
+ const steer=limit(e.joy.x+e.keys.r-e.keys.l+(pad.right?1:0)-(pad.left?1:0),-1,1);
+ const acc=limit(e.joy.y+e.keys.f-e.keys.b+(pad.gas?1:0)-(pad.brake?1:0),-1,1);
+ sfx.engine(v.kind);
  const flying=v.kind==="heli",bike=v.kind==="bike";
  p.yaw-=dt*steer*(bike?2.52:1.86);
  const x=Math.sin(p.yaw),z=Math.cos(p.yaw);
@@ -292,6 +325,7 @@ export class StormField {
  }else v.speed=0;
  p.vel.set(0,0,0);
  v.g.position.copy(p.pos);v.g.rotation.set(flying?-.08*acc:0,p.yaw,steer*(bike?-.19:-.06),"YXZ");
+ sfx.engineLevel(v.kind,Math.min(1,Math.abs(v.speed)/(flying?34:v.kind==="bike"?29:22)),acc);
  const rise=limit(4-p.pitch*4,2,9),back=flying?13:bike?5:7;
  cam.position.set(p.pos.x+x*back,p.pos.y+rise,p.pos.z+z*back);
  cam.lookAt(p.pos.x-x*4,p.pos.y+.65,p.pos.z-z*4);

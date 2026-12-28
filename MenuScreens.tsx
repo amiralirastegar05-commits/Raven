@@ -52,7 +52,7 @@ import GunPreview from "./GunPreview";
 import WeaponArt from "./WeaponArt";
 import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, WEAPON_MAX_LEVEL, addCoins, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
+  DAILY_AMOUNT, DAILY_COOLDOWN, STUDIO_GEMS, WEAPON_MAX_LEVEL, addCoins, buyStudio, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, studioOwned, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
@@ -979,6 +979,9 @@ function StudioPanel({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   const save = useSave();
   const fa = lang === "fa";
   const [msg, setMsg] = useState("");
+  /* the maker is a diamond purchase: coins are earned in every match, diamonds
+     are not, so a custom skin stays something you decide to spend on */
+  const owned = studioOwned();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const label: Record<(typeof STUDIO_PARTS)[number], string> = {
@@ -1013,6 +1016,45 @@ function StudioPanel({ lang, onBack }: { lang: Lang; onBack: () => void }) {
     };
     reader.readAsDataURL(file);
   };
+
+  if (!owned) {
+    return (
+      <div className="pb-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#7dd3fc]">
+            <Icon name="shirt" size={13} color="#7dd3fc" /> {fa ? "استودیو اسکین" : "skin studio"}
+          </span>
+          <button type="button" onClick={() => { sfx.back(); onBack(); }}
+            className="rounded-lg border border-white/20 bg-white/5 px-2 py-0.5 text-[10px] font-black text-white/70"
+            style={{ touchAction: "manipulation" }}>
+            {fa ? "بازگشت به اسکین‌ها" : "back to skins"}
+          </button>
+        </div>
+        <div className="rounded-xl border border-[#a78bfa]/40 bg-black/40 p-3 text-center">
+          <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full" style={{ background: "linear-gradient(180deg,#a78bfa33,#6d28d966)", boxShadow: "inset 0 0 0 1px #a78bfa88" }}>
+            <Icon name="shirt" size={22} color="#e9d5ff" />
+          </div>
+          <div className="text-[13px] font-black text-white">{fa ? "استودیو ساخت اسکین" : "Skin studio"}</div>
+          <p className="mx-auto mt-1 mb-2 max-w-[30ch] text-[10px] font-bold leading-5 text-white/60">
+            {fa ? "اسکین اختصاصی فقط با الماس ساخته می‌شود. یک‌بار می‌خری و همیشه مال خودت است."
+                : "A custom skin is crafted with diamonds only. Buy it once and it stays yours."}
+          </p>
+          <div className="mb-2 text-[15px] font-black text-[#c4b5fd]" dir="ltr">◆ {STUDIO_GEMS}</div>
+          <button type="button"
+            onClick={() => {
+              if (buyStudio()) { sfx.buy(); setMsg(fa ? "استودیو باز شد" : "studio unlocked"); }
+              else { sfx.error(); setMsg(fa ? "الماس کافی نداری" : "not enough diamonds"); }
+            }}
+            className="w-full rounded-lg px-3 py-2 text-[12px] font-black text-white"
+            style={{ background: "linear-gradient(180deg,#8b5cf6,#6d28d9)", boxShadow: "inset 0 1px 0 #ffffff55, 0 0 14px #8b5cf666", touchAction: "manipulation" }}>
+            {fa ? `ساخت با ${STUDIO_GEMS} الماس` : `craft with ${STUDIO_GEMS} diamonds`}
+          </button>
+          <div className="mt-1.5 text-[9px] font-bold text-white/45" dir="ltr">◆ {save.gems}</div>
+          {msg && <div className="mt-1 text-[10px] font-black text-[#a5f3fc]">{msg}</div>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pb-2">
@@ -1468,7 +1510,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-black text-white">{faName ? "استودیو ساخت اسکین" : "Skin studio"}</span>
-                <span className="block truncate text-[9px] font-bold text-[#a5f3fc]">{faName ? "رنگ‌ها و عکس خودت" : "your colours and your photo"}</span>
+                <span className="block truncate text-[9px] font-bold text-[#a5f3fc]">{studioOwned() ? (faName ? "رنگ‌ها و عکس خودت" : "your colours and your photo") : (faName ? `ساخت با ${STUDIO_GEMS} الماس` : `${STUDIO_GEMS} diamonds`)}</span>
               </span>
               <Icon name="chevron" size={13} color="#a5f3fc" stroke={2.6} />
             </button>

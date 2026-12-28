@@ -24,6 +24,20 @@ const PERIODS: { id: BoardPeriod; fa: string; en: string }[] = [
 
 const MEDAL = ["#fbbf24", "#cbd5e1", "#d97706"];
 
+/** everything social is behind an account: rank, chat and online rooms */
+function AccountGate({ fa, what }: { fa: boolean; what: string }) {
+  return (
+    <div className="rounded-[10px] border border-amber-400/35 bg-amber-400/10 px-3 py-4 text-center">
+      <div className="text-[13px] font-black text-amber-200">{fa ? "اول حساب بساز" : "an account is required"}</div>
+      <p className="mx-auto mt-1 max-w-[34ch] text-[10px] font-bold leading-5 text-amber-100/70">
+        {fa
+          ? `${what} برای هر بازیکن یکتا نگه داشته می‌شود، پس بدون حساب کاربری در دسترس نیست. از بخش «حساب» با ایمیل یکی بساز — روی گوشی خودت همه‌چیز آفلاین کار می‌کند.`
+          : `${what} has to be tied to a real player, so it needs an account. Create one from the account screen — everything else keeps working offline on this device.`}
+      </p>
+    </div>
+  );
+}
+
 /** ranking, friends, persistent 24h lobby chat, and direct invites */
 export default function SocialScreen({ back, start = "board", onRoom }: { back: () => void; start?: Tab; onRoom?: (code: string) => void }) {
   const lang = useLang();
@@ -56,6 +70,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
   useEffect(() => { if (!BOARD_MODES.includes(mode as (typeof BOARD_MODES)[number])) setMode(BOARD_MODES[0]); }, [mode]);
 
   const loadBoard = useCallback(async () => {
+    if (!authUser()) return;
     setBusy(true);
     const rows = await fetchPeriodBoard(mode, period, 25, onlyOnline);
     setBoard(rows);
@@ -73,7 +88,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
     setBusy(false);
   }, []);
 
-  useEffect(() => { if (tab === "board") void loadBoard(); }, [tab, loadBoard]);
+  useEffect(() => { if (tab === "board" && authUser()) void loadBoard(); }, [tab, loadBoard]);
   useEffect(() => { if (tab !== "board") void loadFriends(); }, [tab, loadFriends]);
 
   const with_ = chan === "global" ? null : chan;
@@ -164,7 +179,10 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
         />
 
         <div className="scroll-y mt-2 min-h-0 flex-1 space-y-1.5 text-[12px] text-white/80">
-          {tab === "board" && (
+          {tab === "board" && !authUser() && (
+            <AccountGate fa={fa} what={t("رتبه‌بندی", "the ranking")} />
+          )}
+          {tab === "board" && !!authUser() && (
             <>
               <div className="flex items-center gap-1.5">
                 <Pick value={mode} className="flex-1" onChange={(v) => setMode(v)}
@@ -234,7 +252,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
           {tab === "friends" && (
             !user ? (
               <div className="rounded-[10px] border border-cyan-400/30 bg-cyan-400/10 px-2 py-2 text-[11px] leading-relaxed text-cyan-100">
-                {t("برای دوستان و گفتگو اول از بخش «حساب» با ایمیل وارد شو. رتبه‌بندی بدون حساب هم کار می‌کند.", "sign in from the account screen to use friends and chat. Ranking works without one.")}
+                {t("برای دوستان و گفتگو اول از بخش «حساب» با ایمیل یک حساب بساز. رتبه‌بندی، چت و بازی آنلاین بدون حساب در دسترس نیستند.", "create an account from the account screen first. Ranking, chat and online play all need one.")}
               </div>
             ) : (
               <>
@@ -323,7 +341,8 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
                       ))}
                   <div ref={endRef} />
                 </div>
-                {(chan === "global" || user) && (
+                {!user && chan === "global" && <AccountGate fa={fa} what={t("گفتگوی عمومی", "the public chat")} />}
+                {(chan === "global" || user) && !!user && (
                   <div className="mt-1 flex items-center gap-1">
                     <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
                       maxLength={220} placeholder={t("پیام…", "message…")}

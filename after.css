@@ -69,3 +69,12 @@
 .as-channel>div button.s-gold{background:linear-gradient(#ffd15a,#e08b1e);color:#20160a;border-color:#ffe6a3}
 .as-channel>div button[disabled]{opacity:.62}
 .as-channel svg{width:1.05em;height:1.05em}
+
+/* channels tab: two blocks — the developers' feeds and the game's own — with the
+   playtesters credited in small type under the first one */
+.as-sect{display:flex;flex-direction:column;gap:.4em}
+.as-sect h4{margin:.5em 0 .1em;font:800 .92em/1.4 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:#7fe4ff}
+.as-sect+.as-sect h4{color:#ffd272}
+.as-testers{display:flex;flex-direction:column;gap:.1em;padding:.35em .55em;border-inline-start:2px solid #ffd27266;background:#0b1a2655}
+.as-testers b{font:800 .72em/1.5 var(--font-body);letter-spacing:.16em;text-transform:uppercase;color:#8fb3c6}
+.as-testers small{font:600 .68em/1.6 var(--font-body);color:#9fbccd99;letter-spacing:.02em}

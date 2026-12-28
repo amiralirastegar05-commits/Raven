@@ -448,6 +448,8 @@ export class Engine {
   // input
   joy = { x: 0, y: 0 };
   keys = { f: 0, b: 0, l: 0, r: 0, shift: false };
+  /** the on-screen driving pad: gas / brake / lock-to-lock steering */
+  drivePad = { gas: false, brake: false, left: false, right: false };
   pendingYaw = 0;
   pendingPitch = 0;
   aimHeld = false;

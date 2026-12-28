@@ -16,6 +16,13 @@ export const CHANNELS:[string,string,string][]=[
  ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
  ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
 ];
+/** the game's own channel and group, kept apart from the developers' feeds */
+export const GAME_LINKS:[string,string,string][]=[
+ ["گروه رسمی بازی","Official group","https://eitaa.com/joinchat/1780156284Ce4aeeac5cb"],
+ ["کانال رسمی بازی","Official channel","https://eitaa.com/Raven_Game"],
+];
+/** the people who played this build before anyone else */
+export const TESTERS=["علیرضا داورزنی","امیرعباس پاک دامن","دکتر پلاس","لایت گراف","شبگرد","محمد","رهگذر"];
 export function AfterHub({start,close}:{start:string;close:()=>void}){
  const s=useSave(),st=s.storm,fa=s.lang==="fa",t=(a:string,b:string)=>fa?a:b;
  const [tab,go]=useState(start),[focus,select]=useState(s.secondary),[msg,show]=useState("");
@@ -62,26 +69,34 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <h3>{t("نشان‌های من","Badges")}</h3><div>{tasks.map(([label,score,goal])=><span key={label} data-unlocked={score>=goal}>{label}<br/>{score>=goal?"✓":score+" / "+goal}</span>)}</div>
  <button disabled={level<(prestige+1)*10} onClick={()=>{updateSave({storm:{...st,prestige:prestige+1},gems:s.gems+20});sfx.coin()}}>{t("پرستیژ","Prestige")} {prestige+1} · {t("سطح","Level")} {level}/{(prestige+1)*10} · +20 ◆</button>
  </>:<>
- <h3>{t("کانال‌های سازنده","Creator channels")}</h3>
+ <h3>{t("کانال‌های توسعه‌دهنده‌ها","Developer channels")}</h3>
  <div className="as-join">
   <b>{t("جایزهٔ عضویت","Join reward")}</b>
   <span>{t("هر کانال ۴۰۰ ری‌کوین و ۲ جم، یک‌بار","400 RayCoins + 2 gems per channel, once")}</span>
-  <em>{CHANNELS.filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length} · ◈ {(CHANNELS.filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {CHANNELS.filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
+  <em>{[...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length+GAME_LINKS.length} · ◈ {([...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {[...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
  </div>
- {CHANNELS.map(([faName,enName,url])=>{
-   const joined=!!st.channels?.[url];
-   return <div key={url} className="as-channel">
-     <input readOnly dir="ltr" onClick={e=>e.currentTarget.select()} value={url}/>
-     <b>{fa?faName:enName}</b>
-     <div>
-      <button className={joined?"":"s-gold"} disabled={joined} onClick={()=>claim(url)}>
-        {joined?<><Check/>{t("جایزه گرفته شد","reward claimed")}</>:<><Gift/>{t("عضو شدم · دریافت جایزه","joined · claim reward")}</>}
-      </button>
-      <button aria-label={t("باز کردن","open")} onClick={()=>{try{window.open(url,"_blank","noopener,noreferrer")}catch{}show(t("در مرورگر باز شد","opened in browser"));sfx.click()}}><Radio/></button>
-      <button aria-label={t("کپی","copy")} onClick={()=>void copyText(url)}><Copy/></button>
+ {[[CHANNELS,t("کانال‌های توسعه‌دهنده‌ها","Developer channels")],[GAME_LINKS,t("کانال و گروه خود بازی","Raven channel & group")]].map(([list,title],block)=>
+  <div key={String(block)} className="as-sect">
+   <h4>{title as string}</h4>
+   {(list as [string,string,string][]).map(([faName,enName,url])=>{
+     const joined=!!st.channels?.[url];
+     return <div key={url} className="as-channel">
+       <input readOnly dir="ltr" onClick={e=>e.currentTarget.select()} value={url}/>
+       <b>{fa?faName:enName}</b>
+       <div>
+        <button className={joined?"":"s-gold"} disabled={joined} onClick={()=>claim(url)}>
+          {joined?<><Check/>{t("جایزه گرفته شد","reward claimed")}</>:<><Gift/>{t("عضو شدم · دریافت جایزه","joined · claim reward")}</>}
+        </button>
+        <button aria-label={t("باز کردن","open")} onClick={()=>{try{window.open(url,"_blank","noopener,noreferrer")}catch{}show(t("در مرورگر باز شد","opened in browser"));sfx.click()}}><Radio/></button>
+        <button aria-label={t("کپی","copy")} onClick={()=>void copyText(url)}><Copy/></button>
+       </div>
      </div>
-   </div>
- })}
+   })}
+   {block===0&&<div className="as-testers">
+     <b>{t("تسترهای بازی","Playtesters")}</b>
+     <small>{TESTERS.join(" · ")}</small>
+   </div>}
+  </div>)}
  <p>{t("داخل ایتا عضو کانال شو، بعد این‌جا «عضو شدم» را بزن تا ری‌کوین و جم اضافه شود.","join inside Eitaa, then press «joined» here to collect the RayCoins and gems.")}</p></>}
  </section></div>}
  </section>

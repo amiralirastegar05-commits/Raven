@@ -277,6 +277,84 @@ class Sfx {
   }
 
   /* ---------- ambience ---------- */
+  /* ---------------------------------------------------------------- */
+  /* vehicle engine: one sustained note whose pitch and level follow    */
+  /* the throttle, so a car finally sounds like a car                    */
+  /* ---------------------------------------------------------------- */
+  private eng: { osc: OscillatorNode; osc2: OscillatorNode; sub: OscillatorNode; filt: BiquadFilterNode; gain: GainNode; base: number; kind: string } | null = null;
+
+  engine(kind: string) {
+    if (this.eng) {
+      if (this.eng.kind === kind) return;
+      this.engineStop();
+    }
+    this.init();
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const base = kind === "bike" ? 62 : kind === "boat" ? 46 : kind === "tank" ? 36 : kind === "heli" ? 104 : 52;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(this.master);
+    const filt = ctx.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.value = kind === "heli" ? 1200 : kind === "bike" ? 700 : 520;
+    filt.Q.value = 5;
+    filt.connect(gain);
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = base;
+    const osc2 = ctx.createOscillator();
+    osc2.type = "square";
+    osc2.frequency.value = base * 1.505;
+    const sub = ctx.createOscillator();
+    sub.type = "triangle";
+    sub.frequency.value = base * 0.5;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.45;
+    const g3 = ctx.createGain();
+    g3.gain.value = 0.8;
+    osc.connect(filt);
+    osc2.connect(g2);
+    g2.connect(filt);
+    sub.connect(g3);
+    g3.connect(gain);
+    osc.start();
+    osc2.start();
+    sub.start();
+    gain.gain.setTargetAtTime(0.075, ctx.currentTime, 0.12);
+    this.eng = { osc, osc2, sub, filt, gain, base, kind };
+  }
+
+  /** speed: 0..1 of the top speed, throttle: -1..1 */
+  engineLevel(kind: string, speed: number, throttle = 0) {
+    this.engine(kind);
+    const e = this.eng;
+    const ctx = this.ctx;
+    if (!e || !ctx) return;
+    const t = ctx.currentTime;
+    const f = e.base * (0.72 + speed * 0.95 + Math.max(0, throttle) * 0.12);
+    e.osc.frequency.setTargetAtTime(f, t, 0.06);
+    e.osc2.frequency.setTargetAtTime(f * 1.505, t, 0.06);
+    e.sub.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+    e.filt.frequency.setTargetAtTime((e.kind === "heli" ? 1200 : 480) + speed * 900, t, 0.1);
+    e.gain.gain.setTargetAtTime(0.055 + speed * 0.075, t, 0.12);
+  }
+
+  engineStop() {
+    const e = this.eng;
+    this.eng = null;
+    if (!e || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    e.gain.gain.setTargetAtTime(0.0001, t, 0.1);
+    for (const o of [e.osc, e.osc2, e.sub]) {
+      try {
+        o.stop(t + 0.45);
+      } catch {
+        /* already stopped */
+      }
+    }
+  }
+
   stopAmbient() {
     this.ambientNodes.forEach((n) => {
       try {
