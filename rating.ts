@@ -13,6 +13,9 @@ export const MYKET_WEB = `https://myket.ir/app/${MYKET_PACKAGE}`;
 /** how many finished matches before the lobby asks once */
 export const ASK_AFTER_MATCHES = 5;
 
+/** paid once, the first time the player actually opens the review page */
+export const RATE_REWARD = { coins: 5000, gems: 50 };
+
 type Shell = { rate?: () => void; exportProgress?: (data: string) => void };
 
 function shell(): Shell | undefined {

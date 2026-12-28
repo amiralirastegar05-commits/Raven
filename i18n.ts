@@ -212,7 +212,7 @@ const en = {
   "set.lang.en": "English",
 
   "rate.row": "Rate RAVEN on Myket",
-  "rate.rowHint": "One minute — ratings are what bring new maps",
+  "rate.rowHint": "One minute — RayCoins and gems as a thank-you",
   "rate.title": "Enjoying RAVEN?",
   "rate.body": "A rating on Myket is what brings new players to the island. The store page opens first and you post the review yourself.",
   "rate.bodyWeb": "This opens the RAVEN page on Myket in a new tab. Inside the Myket app it goes straight to the review form.",
@@ -220,6 +220,8 @@ const en = {
   "rate.later": "Later",
   "rate.never": "Never ask again",
   "rate.ok": "OK",
+  "rate.reward": "Thank-you reward",
+  "rate.got": "Reward added to your wallet",
   "rate.thanks": "Thanks! Your rating keeps the island alive.",
 
   "game.paused": "PAUSED",
@@ -505,7 +507,7 @@ const fa: Record<StrKey, string> = {
   "set.lang.en": "English",
 
   "rate.row": "امتیاز به RAVEN در مایکت",
-  "rate.rowHint": "یک دقیقه — امتیازها نقشه‌های تازه را ممکن می‌کنند",
+  "rate.rowHint": "یک دقیقه — ری‌کوین و الماس به‌عنوان جایزه",
   "rate.title": "از RAVEN راضی هستی؟",
   "rate.body": "امتیاز تو در مایکت است که بازیکن‌های تازه را به جزیره می‌آورد. اول صفحهٔ مایکت باز می‌شود و ثبت نظر را خودت انجام می‌دهی.",
   "rate.bodyWeb": "صفحهٔ RAVEN در مایکت در تب تازه باز می‌شود. داخل اپ مایکت مستقیم به فرم ثبت نظر می‌رود.",
@@ -513,6 +515,8 @@ const fa: Record<StrKey, string> = {
   "rate.later": "بعداً",
   "rate.never": "دیگر نپرس",
   "rate.ok": "باشه",
+  "rate.reward": "جایزهٔ تشکر",
+  "rate.got": "جایزه به کیف پول اضافه شد",
   "rate.thanks": "مرسی! امتیازت جزیره را زنده نگه می‌دارد.",
 
   "game.paused": "توقف",
