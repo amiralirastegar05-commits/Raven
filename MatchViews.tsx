@@ -40,6 +40,19 @@ const toPct = (v: number, a: number, b: number) => (b === a ? 50 : ((v - a) / (b
 /** the mini map in the corner: tap it for the full map and drop a marker */
 function MapPanel({ h, engine }: { h: HudState; engine?: Engine }) {
   const [big, setBig] = useState(false);
+  /* Tab on a keyboard or View on a pad opens the same tactical map the button does */
+  useEffect(() => {
+    const toggle = () => {
+      setBig((v) => {
+        const next = !v;
+        if (next && document.pointerLockElement) document.exitPointerLock();
+        return next;
+      });
+      sfx.click();
+    };
+    window.addEventListener("raven:tactical-map", toggle);
+    return () => window.removeEventListener("raven:tactical-map", toggle);
+  }, []);
   const fa = useLang() === "fa";
   const box: Box = h.meta.bounds || { x0: -414, x1: 414, z0: -414, z1: 414 };
   const me = h.meta.me || { x: h.meta.radar?.x ?? 0, z: h.meta.radar?.z ?? 0, heading: h.meta.radar?.heading ?? 0 };

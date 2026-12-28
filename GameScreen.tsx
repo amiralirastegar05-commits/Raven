@@ -22,6 +22,9 @@ import WeaponArt from "./WeaponArt";
 
 import { stageRect, toStage, toStageDelta } from "./stage";
 import { getLens } from "./lens";
+import { InputManager, type InputPhase, type InputStatus } from "./input";
+import { runCommand } from "./commands";
+import type { InputAction } from "./storage";
 import { TEAMS } from "./teams";
 
 type EngineRef = RefObject<Engine | null>;
@@ -848,6 +851,66 @@ export default function GameScreen({
     engineRef.current?.setPaused(paused);
   }, [paused, loading]);
 
+  /* ---------------- shared input layer ---------------- */
+  /* every device answers with the same commands, so the match code below never
+     has to know whether the player is on thumbs, a pad or a keyboard */
+  const [ctl, setCtl] = useState<InputStatus>({ mode: "touch", pad: null, padId: "", locked: false });
+  const inputRef = useRef<InputManager | null>(null);
+  const uiRef = useRef({ playing: false, air: false, paused: false, dead: false, ended: false, gun: "", other: "" });
+  const cmdRef = useRef<(a: InputAction, p: InputPhase) => void>(() => {});
+
+  cmdRef.current = (a, phase) => {
+    /* shell-level commands: they need React state, so they stay here */
+    if (a === "pause") {
+      if (phase !== "down" || uiRef.current.ended || uiRef.current.dead) return;
+      sfx.click();
+      setPaused((p) => {
+        const next = !p;
+        if (!next) requestAnimationFrame(() => inputRef.current?.requestLock());
+        return next;
+      });
+      return;
+    }
+    if (a === "map") {
+      if (phase !== "down" || uiRef.current.paused) return;
+      sfx.click();
+      window.dispatchEvent(new CustomEvent("raven:tactical-map"));
+      return;
+    }
+    if (a === "swap") {
+      if (phase !== "down") return;
+      const e = engineRef.current;
+      if (!e || !uiRef.current.playing || uiRef.current.air || e.after.locked) return;
+      if (activeMode === "gungame" || activeMode === "melee") return;
+      if (activeMode === "infection" && e.player.team === 1) return;
+      const next = uiRef.current.other;
+      if (!next) return;
+      e.setWeapon(next);
+      setGun(e.weapon.id || next);
+      sfx.click();
+      return;
+    }
+    runCommand(engineRef.current, a, phase, getSave().settings);
+  };
+
+  useEffect(() => {
+    const m = new InputManager({
+      settings: () => getSave().settings,
+      target: () => engineRef.current,
+      command: (a, p) => cmdRef.current(a, p),
+      wantLock: () => m.requestLock(),
+      status: (st) => setCtl((prev) => (prev.mode === st.mode && prev.pad === st.pad && prev.locked === st.locked ? prev : st)),
+    });
+    inputRef.current = m;
+    (window as unknown as { __input?: InputManager }).__input = m;
+    m.attach(hostRef.current);
+    m.start();
+    return () => {
+      m.stop();
+      inputRef.current = null;
+    };
+  }, []);
+
   // keep engine settings in sync with live edits (pause menu)
   useEffect(() => {
     const e = engineRef.current;
@@ -860,20 +923,22 @@ export default function GameScreen({
   const air=!!hud&&hud.meta.drop!=="ground";
   useEffect(()=>{if(hud?.weaponId)setGun(hud.weaponId)},[hud?.weaponId]);
   const playing = !!hud && hud.phase !== "ended" && !result;
+  /* thumb controls only exist in the touch method; menus stay live in every mode */
+  const touchMode = (save.settings.controlMode ?? "touch") === "touch";
+  uiRef.current = { playing, air, paused, dead: showDeath, ended: !!result, gun, other: otherGun };
+
+  /* the input layer is live only while the arena is actually playable */
   useEffect(() => {
-    if (!playing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "KeyQ" && e.code !== "Digit2") return;
-      e.preventDefault();
-      if(activeMode==="gungame"||activeMode==="melee"||engineRef.current?.after.locked||air)return;
-      const next=otherGun;
-      engineRef.current?.setWeapon(next);
-      setGun(engineRef.current?.weapon.id||next);
-      
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [playing, gun,air,otherGun]);
+    const live = playing && !paused && !result && !showDeath;
+    inputRef.current?.setActive(live);
+    /* back from a menu with the mouse method: capture the pointer again */
+    if (live && (save.settings.controlMode ?? "touch") === "kbm") inputRef.current?.requestLock();
+  }, [playing, paused, result, showDeath, save.settings.controlMode]);
+
+  /* switching method mid-match takes effect at once: lock is dropped, pad re-read */
+  useEffect(() => {
+    inputRef.current?.refresh();
+  }, [save.settings.controlMode]);
 
 
   return (
@@ -977,9 +1042,9 @@ export default function GameScreen({
       {/* controls */}
       {playing && !showDeath && !engineRef.current?.field.replay && (
         <>
-          <Joystick engineRef={engineRef} scale={scale} />
-          <LookZone engineRef={engineRef} />
-          {!air&&!engineRef.current?.after.locked&&<>
+          {touchMode && <Joystick engineRef={engineRef} scale={scale} />}
+          {touchMode && <LookZone engineRef={engineRef} />}
+          {touchMode && !air && !engineRef.current?.after.locked && <>
           <ActionButtons blade={isMelee(hud?.weaponId??gun)} disguised={!!engineRef.current?.field.prop} engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} mode={activeMode} />
           {/* reload */}
           <button
@@ -1043,6 +1108,18 @@ export default function GameScreen({
         </button>
       )}
 
+      {/* which device is driving, and whether the mouse is captured yet */}
+      {!touchMode && !result && (
+        <div className="rv-ctl-hint" dir={fa ? "rtl" : "ltr"} data-pad={ctl.mode}>
+          <Icon name={ctl.mode === "gamepad" ? "pad" : "keyboard"} size={14} color="#9fd6ff" />
+          <b>{ctl.mode === "gamepad" ? t("ctl.gamepadMode") : t("ctl.kbmMode")}</b>
+          {ctl.mode === "gamepad" ? (
+            <span className={ctl.pad ? "on" : "off"}>{ctl.pad ? t("ctl.padOn") : t("ctl.padOff")}</span>
+          ) : (
+            <span className={ctl.locked ? "on" : "off"}>{ctl.locked ? t("ctl.locked") : t("ctl.click")}</span>
+          )}
+        </div>
+      )}
       {showDeath && death && !result && hud?.phase!=="ended" && hud?.spectate===undefined && (
         <DeathScreen info={death} score={hud?.kills ?? death.kills} oneLife={isLastStand(hud?.mode ?? activeMode)}
           onRespawn={() => engineRef.current?.respawn()} />
