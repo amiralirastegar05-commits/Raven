@@ -11,3 +11,9 @@ declare module "*.jpg" {
   const src: string;
   export default src;
 }
+
+/** recorded samples + still art */
+declare module "*.mp3" {
+  const src: string;
+  export default src;
+}

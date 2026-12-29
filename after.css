@@ -172,3 +172,26 @@
 .rv-ctl-hint b{font-weight:800;color:#e6f6ff}
 .rv-ctl-hint .on{color:#6ef0a8}
 .rv-ctl-hint .off{color:#ffc45a}
+
+/* ------------------------------------------------------------------ */
+/* the game's own channel & group: a small sheet over the lobby        */
+/* ------------------------------------------------------------------ */
+.rv-links-wrap{position:absolute;inset:0;z-index:520;display:grid;place-items:center;padding:4cqh 4cqw}
+.rv-links-scrim{position:absolute;inset:0;background:#02060fcc;backdrop-filter:blur(3px)}
+.rv-links{position:relative;width:min(560px,92cqw);border:1px solid #7fd0ff47;border-radius:.6em;
+ background:linear-gradient(180deg,#0b1c2be6,#061320f2);box-shadow:0 .6em 2em #0000008c;padding:1.1em 1.2em;color:#e6f3ff}
+.rv-links>header{display:flex;align-items:center;justify-content:space-between;gap:.6em;margin-bottom:.5em}
+.rv-links>header b{display:flex;align-items:center;gap:.45em;font:900 1.15em/1 var(--font-body);color:#ffd56c}
+.rv-links>header button{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:.4em;
+ border:1px solid #a4cde63b;background:#12293d;color:#cfe6f6}
+.rv-links>p{margin:0 0 .8em;font:700 .82em/1.6 var(--font-body);color:#9fbdd0}
+.rv-links-row{display:grid;gap:.35em;padding:.7em .8em;margin-bottom:.6em;border-radius:.5em;
+ border:1px solid #a4cde633;background:#08152399}
+.rv-links-row b{font:900 .95em/1.2 var(--font-body);color:#eaf6ff}
+.rv-links-row code{font:700 .74em/1.4 var(--font-body);color:#7fd0ff;word-break:break-all;opacity:.85}
+.rv-links-row>div{display:flex;flex-wrap:wrap;gap:.4em}
+.rv-links-row button{display:inline-flex;align-items:center;gap:.35em;padding:.42em .8em;border-radius:.4em;
+ border:1px solid #a4cde63b;background:#12293d;color:#cfe6f6;font:800 .78em/1 var(--font-body)}
+.rv-links-row button.is-gold{background:linear-gradient(125deg,#ffd56c,#ffac23);color:#1a1b2a;border-color:#ffe48a;font-weight:900}
+.rv-links-row button:disabled{opacity:.6}
+.rv-links-msg{display:block;margin-top:.3em;font:800 .78em/1.4 var(--font-body);color:#8ee6a8}

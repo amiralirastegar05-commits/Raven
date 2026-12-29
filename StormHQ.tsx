@@ -6,6 +6,7 @@ import {posters} from "./StormArt";
 import {art,locationArt} from "./Skyline";
 import {stageRect,toStage} from "./stage";
 import {week} from "./NightProgress";
+import {WHEEL_GAP} from "./progress";
 import {WEAPONS,FREE_WEAPONS,isMelee,getWeapon} from "./weapons";
 import {sfx} from "./audio";
 import {getSkin} from "./skins";
@@ -80,7 +81,7 @@ export function StormHQ({close}:{close:()=>void}){
  const fa=useLang()==="fa",t=(a:string,b:string)=>fa?a:b,s=useSave(),st=s.storm,w=week(),skin=getSkin(s.skin);
  const [tab,pick]=useState(0),[spinning,spin]=useState(false),[turn,rotate]=useState(0),[message,say]=useState(""),[pending,verify]=useState<SaveData|null>(null);
  const file=useRef<HTMLInputElement>(null);
- const today=new Date().toDateString(),ready=st.spin!==today;
+ const today=new Date().toDateString(),ready=st.spin!==today&&Date.now()-(st.spinAt||0)>=WHEEL_GAP;
  const choose=(key:"accessory"|"lobby"|"frame",label:string,opts:string[])=><div className="s-hqrow"><b>{label}</b><div>{opts.map((o,i)=><button key={o} aria-pressed={(st[key]||0)===i} onClick={()=>{modify({[key]:i});sfx.click();}}>{o}</button>)}</div></div>;
  const card=posters[s.skin]||(s.skin==="flamewing"?art.ember:art.glacier);
  const names=fa?["کارت بازیکن","هفتگی","گردونهٔ سلاح","قطعات سلاح","ذخیرهٔ بازی"]:["Identity","Weekly","Weapon wheel","Gunsmith","Local saves"];
@@ -101,10 +102,10 @@ export function StormHQ({close}:{close:()=>void}){
  <button disabled={done||v<goals[i]} onClick={()=>{updateSave({coins:s.coins+reward[i],storm:{...w,claims:[...(w.claims||[]),i]}});sfx.coin();}}>{done?<Check/>:"+"+reward[i]}</button></div>})}</div></>}
  {tab===2&&<>
  <div className="s-wheel"><div style={{transform:"rotate("+turn+"deg)"}}>{prizes.map((id,i)=><span key={id} style={{transform:"rotate("+45*i+"deg)"}}><WeaponArt id={id} className="w-full"/></span>)}</div><i/></div>
- <div className="s-file"><h2>{t("گردونهٔ سلاح","Weapon wheel")}</h2><p>{t("روزی یک چرخش رایگان. سلاح تکراری ۱۲۰۰ ری‌کوین می‌ارزد.","One free spin per day. Duplicates pay 1,200 RayCoins.")}</p>
+ <div className="s-file"><h2>{t("گردونهٔ سلاح","Weapon wheel")}</h2><p>{t("روزی یک بار رایگان بچرخون. سلاح تکراری ۱۲۰۰ ری‌کوین می‌ده.","One free spin per day. Duplicates pay 1,200 RayCoins.")}</p>
  <button className="s-gold" disabled={!ready||spinning} onClick={()=>{
  const n=Math.floor(Math.random()*prizes.length),id=prizes[n],dup=s.weapons.includes(id);
- spin(true);rotate(1800-45*n);updateSave({storm:{...st,spin:today},weapons:dup?s.weapons:[...s.weapons,id],coins:s.coins+(dup?1200:0)});
+ spin(true);rotate(1800-45*n);updateSave({storm:{...st,spin:today,spinAt:Date.now()},weapons:dup?s.weapons:[...s.weapons,id],coins:s.coins+(dup?1200:0)});
  setTimeout(()=>{spin(false);say(dup?" +1200 • "+getWeapon(id).name:fa?getWeapon(id).fa:getWeapon(id).name);sfx.coin();},3000);
  }}>{spinning?"…":ready?t("بچرخان","Spin"):t("فردا دوباره","Back tomorrow")}</button><strong>{message}</strong></div></>}
  {tab===3&&<>
@@ -114,14 +115,14 @@ export function StormHQ({close}:{close:()=>void}){
  {tab===4&&<>
  <div className="s-card"><img src={posters.bomb} alt=""/><small>LOCAL &nbsp; / &nbsp; OFFLINE</small><h1>{s.name}</h1><b>{s.xp} XP • {s.stats.matches} {t("مسابقه","matches")}</b></div>
  <div className="s-file"><h2>{t("ذخیره روی دستگاه","On-device progress")}</h2>
- {pending?<><p>{t("پیشرفت فعلی با این ذخیره جایگزین شود؟","Replace your current progress?")} {pending.name} · {pending.xp} XP</p><button className="s-gold" onClick={()=>{
- try{localStorage.setItem("blockstrike.save.v1",JSON.stringify(pending));updateSave(pending);verify(null);say(t("بازیابی شد","Restored"));}catch{say(t("فضای کافی وجود ندارد","Storage full"));}
+ {pending?<><p>{t("مطمئنی پیشرفت فعلی با این فایل عوض شه؟","Replace your current progress?")} {pending.name} · {pending.xp} XP</p><button className="s-gold" onClick={()=>{
+ try{localStorage.setItem("blockstrike.save.v1",JSON.stringify(pending));updateSave(pending);verify(null);say(t("بازیابی شد","Restored"));}catch{say(t("جای کافی نبود","Storage full"));}
  }}>{t("تأیید بازیابی","Restore")}</button><button onClick={()=>verify(null)}>{t("لغو","Cancel")}</button></>:<>
- <button className="s-gold" onClick={backup}><Download/>{t("دریافت فایل ذخیره","Export save")}</button>
- <button onClick={()=>file.current?.click()}><FolderOpen/>{t("انتخاب فایل برای بازیابی","Open backup")}</button></>}
+ <button className="s-gold" onClick={backup}><Download/>{t("گرفتن فایل ذخیره","Export save")}</button>
+ <button onClick={()=>file.current?.click()}><FolderOpen/>{t("انتخاب فایل برای برگردوندن","Open backup")}</button></>}
  <input hidden ref={file} type="file" accept="application/json,.json" onChange={async ev=>{
  const f=ev.target.files?.[0];ev.target.value="";if(!f)return;
- try{if(f.size>4000000)throw Error();verify(checkImport(await f.text()));say("");}catch{say(t("فایل ذخیره معتبر نیست","Invalid save file"));}}}/>
+ try{if(f.size>4000000)throw Error();verify(checkImport(await f.text()));say("");}catch{say(t("این فایل به درد نمی‌خوره","Invalid save file"));}}}/>
  <strong>{message}</strong></div></>}
  </section>
  </div>

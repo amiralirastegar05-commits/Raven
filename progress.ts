@@ -191,8 +191,13 @@ export const WHEEL: WheelSlot[] = [
   { id: "jackpot", icon: "gem", kind: "gems", amount: 10, weight: 3, color: "#f472b6" },
 ];
 
+/** the wheel is a once-a-day gift; a 20 hour wall backs up the date stamp so a
+    save that lost `wheelDay` (an old merge, a restored backup) cannot be spun
+    over and over */
+export const WHEEL_GAP = 20 * 60 * 60 * 1000;
 export function wheelReady(): boolean {
-  return getSave().wheelDay !== todayKey();
+  const s = getSave();
+  return s.wheelDay !== todayKey() && Date.now() - (s.wheelAt || 0) >= WHEEL_GAP;
 }
 
 export interface SpinResult {
@@ -215,7 +220,7 @@ export function spinWheel(): SpinResult | null {
     }
   }
   const slot = WHEEL[index];
-  updateSave({ wheelDay: todayKey() });
+  updateSave({ wheelDay: todayKey(), wheelAt: Date.now() });
   if (slot.kind === "coins") addCoins(slot.amount);
   else if (slot.kind === "gems") addGems(slot.amount);
   else addXp(slot.amount);

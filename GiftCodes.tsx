@@ -21,7 +21,7 @@ const REASONS: Record<string, [string, string]> = {
   bad_code: ["کد را کامل وارد کن.", "Type the whole code."],
   no_player: ["اتصال حساب برقرار نشد؛ یک بار دیگر تلاش کن.", "Could not reach your account — try again."],
   offline: ["برای دریافت کد هدیه باید آنلاین باشی.", "You need a connection to redeem a gift code."],
-  error: ["ارتباط با سرور برقرار نشد؛ بعداً تلاش کن.", "Could not reach the server — try later."],
+  error: ["به سرور وصل نشدم؛ یه بار دیگه بزن.", "Could not reach the server — try again."],
 };
 
 export default function GiftCodes({ back }: { back: () => void }) {

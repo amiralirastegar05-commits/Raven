@@ -83,7 +83,7 @@ export function DevDoor({ ask, setAsk, open, setOpen }: {
             <div className="mb-2 text-[14px] font-black text-amber-200">{fa ? "بررسی دسترسی توسعه‌دهنده" : "Developer access"}</div>
             <div className="mb-3 text-[12px] leading-relaxed text-white/70">
               {state === "checking"
-                ? (fa ? "در حال بررسی حساب سازنده روی سرور…" : "Verifying creator account on server…")
+                ? (fa ? "دارم حساب سازنده رو چک می‌کنم…" : "Checking the creator account…")
                 : state === "signed_out"
                   ? (fa ? "اول از بخش «حساب» با ایمیل سازنده وارد شو." : "Sign in with a creator account from the Account screen first.")
                   : (fa ? "این حساب دسترسی توسعه‌دهنده ندارد." : "This account does not have developer access.")}

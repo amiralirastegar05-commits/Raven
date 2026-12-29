@@ -823,6 +823,21 @@ html[dir="rtl"] .text-outline {
 .hud-hit { filter: drop-shadow(0 0 7px rgba(255,255,255,0.85)) drop-shadow(0 0 16px rgba(255,120,60,0.5)); }
 .hud-hit-kill { filter: drop-shadow(0 0 9px rgba(255,60,60,0.95)) drop-shadow(0 0 22px rgba(255,0,0,0.6)); }
 
+/* headshot: the tiny skull pops in above the crosshair and is gone again */
+@keyframes hsPop {
+  0%   { transform: translate(-50%, -46%) scale(0.35) rotate(-10deg); opacity: 0; }
+  22%  { transform: translate(-50%, -50%) scale(1) rotate(-2deg); opacity: 1; }
+  62%  { transform: translate(-50%, -52%) scale(1.06) rotate(1deg); opacity: 1; }
+  100% { transform: translate(-50%, -74%) scale(0.9) rotate(3deg); opacity: 0; }
+}
+.rv-hs {
+  position: absolute; left: 50%; top: 36%; z-index: 9;
+  width: min(13vh, 92px); height: auto; pointer-events: none;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.6));
+  animation: hsPop 0.92s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+  will-change: transform, opacity;
+}
+
 /* low-health warning ring, driven by the HUD health value */
 @keyframes hpPulse {
   0%, 100% { opacity: 0.36; }

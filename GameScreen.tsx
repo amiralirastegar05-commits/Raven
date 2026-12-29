@@ -26,6 +26,7 @@ import { InputManager, type InputPhase, type InputStatus } from "./input";
 import { runCommand } from "./commands";
 import type { InputAction } from "./storage";
 import { TEAMS } from "./teams";
+import hsArt from "./assets/hs.webp";
 
 type EngineRef = RefObject<Engine | null>;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -33,7 +34,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /* ================================================================== */
 /* touch controls                                                      */
 /* ================================================================== */
-function Joystick({ engineRef, scale }: { engineRef: EngineRef; scale: number }) {
+function Joystick({ engineRef, scale, opacity = 1 }: { engineRef: EngineRef; scale: number; opacity?: number }) {
   const zone = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
   const st = useRef({ id: -1, cx: 0, cy: 0 });
@@ -97,7 +98,7 @@ function Joystick({ engineRef, scale }: { engineRef: EngineRef; scale: number })
           width: R * 2,
           height: R * 2,
           ...(pos ? { left: pos.x - R, top: pos.y - R } : { left: `max(24px, env(safe-area-inset-left))`, bottom: 22 }),
-          opacity: pos ? 1 : 0.7,
+          opacity: (pos ? 1 : 0.7) * opacity,
         }}
       >
         <div
@@ -193,11 +194,13 @@ const ActionButtons = memo(function ActionButtons({
   // and its own size, both set by the player in the layout editor
   const L = controlLayout(s);
   const size = (id: ControlId) => CONTROL_BASE[id] * L[id].size * (s.controlScale || 1);
+  const alpha = s.hudOpacity ?? 1;
   const box = (id: ControlId, on = false): React.CSSProperties => ({
     left: `${L[id].x * 100}%`,
     top: `${L[id].y * 100}%`,
     width: size(id),
     height: size(id),
+    opacity: alpha,
     touchAction: "none",
     transform: `translate(-50%, -50%) scale(${on ? 0.93 : 1})`,
     transition: "transform 0.08s",
@@ -698,7 +701,7 @@ export default function GameScreen({
   const engineRef = useRef<Engine | null>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const hipRef = useRef<HTMLDivElement>(null);
-  const ids = useRef({ hit: 0, dmg: 0, pop: 0, count: 0 });
+  const ids = useRef({ hit: 0, dmg: 0, pop: 0, count: 0, hs: 0 });
   const deathTimer = useRef<number | undefined>(undefined);
   const timers = useRef(new Set<number>());
   const later = (fn: () => void, ms: number) => {
@@ -716,6 +719,8 @@ export default function GameScreen({
   const [feed, setFeed] = useState<FeedEntry[]>([]);
   const [popups, setPopups] = useState<{ id: number; text: string; kind: string }[]>([]);
   const [hit, setHit] = useState<{ id: number; head: boolean; kill: boolean } | null>(null);
+  /* the tiny skull that flashes up when a shot lands on a head */
+  const [hs, setHs] = useState<number | null>(null);
   const [dmg, setDmg] = useState<{ id: number; angle: number } | null>(null);
   const [count, setCount] = useState<{ id: number; text: string } | null>(null);
   const [death, setDeath] = useState<DeathInfo | null>(null);
@@ -776,6 +781,12 @@ export default function GameScreen({
         }
       },
       onPopup: (text, kind) => {
+        if (kind === "head") {
+          const hsId = ++ids.current.hs;
+          setHs(hsId);
+          later(() => setHs((v) => (v === hsId ? null : v)), 950);
+          return;
+        }
         const id = ++ids.current.pop;
         setPopups((p) => [...p.slice(-2), { id, text, kind }]);
         later(() => setPopups((p) => p.filter((x) => x.id !== id)), 1400);
@@ -984,6 +995,9 @@ export default function GameScreen({
         </div>
       )}
 
+      {/* headshot skull — small, fast, gone */}
+      {hs !== null && <img key={hs} src={hsArt} alt="" className="rv-hs" draggable={false} />}
+
       {/* low-health warning ring */}
       {!!hud && hud.alive && hud.health > 0 && hud.health <= 35 && !result && <div className="hud-lowhp" />}
 
@@ -1042,7 +1056,7 @@ export default function GameScreen({
       {/* controls */}
       {playing && !showDeath && !engineRef.current?.field.replay && (
         <>
-          {touchMode && <Joystick engineRef={engineRef} scale={scale} />}
+          {touchMode && <Joystick engineRef={engineRef} scale={scale} opacity={save.settings.hudOpacity ?? 1} />}
           {touchMode && <LookZone engineRef={engineRef} />}
           {touchMode && !air && !engineRef.current?.after.locked && <>
           <ActionButtons blade={isMelee(hud?.weaponId??gun)} disguised={!!engineRef.current?.field.prop} engineRef={engineRef} cooldown={hud?.cooldown ?? 0} grenades={hud?.grenades ?? 0} mode={activeMode} />

@@ -32,7 +32,7 @@ export default function CloudAccount({ back, onSocial }: { back: () => void; sta
     try {
       const u = kind === "in" ? await signIn(email, pass) : await signUp(email, pass);
       setUser(u);
-      setMsg(t("وارد شدی — ذخیرهٔ ابری وصل است", "signed in — cloud save connected"));
+      setMsg(t("وارد شدی — پیشرفتت ذخیره می‌شه", "signed in — your progress is saved"));
       sfx.buy();
       await syncNow();
     } catch (e) {
@@ -45,13 +45,13 @@ export default function CloudAccount({ back, onSocial }: { back: () => void; sta
   return (
     <div className="c-account absolute inset-0 z-40 flex flex-col p-2" dir={fa ? "rtl" : "ltr"} style={{ background: "linear-gradient(180deg,#0a1224,#05070f)" }}>
       <Panel className="flex min-h-0 flex-1 flex-col p-2">
-        <PanelHead icon="user" color="#38bdf8" title={t("حساب و ابر", "Account & cloud")} right={
+        <PanelHead icon="user" color="#38bdf8" title={t("حساب من", "My account")} right={
           <button type="button" onClick={() => { sfx.back(); back(); }} className="rounded-full border border-white/20 px-2 py-1 text-[11px] font-black text-white/70">
             {t("بازگشت", "back")}
           </button>
         } />
         <div className="mt-1 flex items-center gap-1.5">
-          <span className="pill pill-on px-2 py-[3px] text-[11px] font-black">{t("حساب و ابر", "account & cloud")}</span>
+          <span className="pill pill-on px-2 py-[3px] text-[11px] font-black">{t("حساب من", "my account")}</span>
           {onSocial && (
             <button type="button" onClick={() => { sfx.click(); onSocial(); }}
               className="ms-auto rounded-[8px] border border-amber-300/50 bg-amber-300/10 px-2 py-[3px] text-[11px] font-black text-amber-100">
@@ -65,11 +65,11 @@ export default function CloudAccount({ back, onSocial }: { back: () => void; sta
               <div className={row}><span>{t("ایمیل", "email")}</span><b className="text-white" dir="ltr">{user.email}</b></div>
               <div className={row}><span>{t("همگام‌سازی", "sync")}</span><b className={st === "ok" ? "text-emerald-300" : st === "error" ? "text-red-300" : "text-amber-300"}>{st}</b></div>
               <div className="grid grid-cols-2 gap-1.5">
-                <Btn variant="green" silent onClick={async () => { setBusy(true); const ok = await pushCloud(); setMsg(ok ? t("بکاپ ابری ذخیره شد", "cloud backup saved") : t("ناموفق", "failed")); setBusy(false); }} className="py-1.5 text-[12px]">
-                  {busy ? "…" : t("بکاپ ابری", "cloud backup")}
+                <Btn variant="green" silent onClick={async () => { setBusy(true); const ok = await pushCloud(); setMsg(ok ? t("پیشرفتت ذخیره شد", "progress saved") : t("ناموفق", "failed")); setBusy(false); }} className="py-1.5 text-[12px]">
+                  {busy ? "…" : t("ذخیرهٔ پیشرفت", "save progress")}
                 </Btn>
-                <Btn variant="orange" silent onClick={async () => { setBusy(true); await pullCloud(); setMsg(t("از ابر بازیابی شد", "restored from cloud")); setBusy(false); }} className="py-1.5 text-[12px]">
-                  {t("بازیابی از ابر", "restore")}
+                <Btn variant="orange" silent onClick={async () => { setBusy(true); await pullCloud(); setMsg(t("پیشرفتت برگشت", "progress restored")); setBusy(false); }} className="py-1.5 text-[12px]">
+                  {t("برگردوندن پیشرفت", "restore")}
                 </Btn>
                 <Btn variant="dark" silent onClick={async () => { const g = await claimGrants(); if (g.coins) addCoins(g.coins); if (g.gems) addGems(g.gems); setMsg(`${g.coins} + ${g.gems} ◆`); }} className="py-1.5 text-[12px]">
                   {t("دریافت هدیهٔ ادمین", "claim grants")}
@@ -86,8 +86,8 @@ export default function CloudAccount({ back, onSocial }: { back: () => void; sta
           ) : (
             <>
               <div className="rounded-[9px] border border-cyan-400/30 bg-cyan-400/10 px-2 py-1.5 text-[11px] leading-relaxed text-cyan-100">
-                {t("با حساب، ری‌کوین و اسکین و سطحت روی ابر ذخیره می‌شود و دوستان/چت خصوصی فعال می‌شوند. بدون حساب هم بازی آفلاین و هدایای ادمین کامل کار می‌کنند.",
-                   "with an account your RayCoins, skins and level go to the cloud and friends/DMs unlock. Without one the offline game still works.")}
+                {t("با حساب، ری‌کوین و اسکین و سطحت هر جا همراهته و دوستی و چت خصوصی باز می‌شه. بدون حساب هم بازی آفلاین و هدیه‌ها کامل کار می‌کنن.",
+                   "with an account your RayCoins, skins and level follow you everywhere and friends/DMs unlock. Without one the offline game still works.")}
               </div>
               <input value={email} onChange={(e) => setEmail(e.target.value.trim())} dir="ltr" placeholder="email" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1.5 text-[12px]" />
               <input value={pass} onChange={(e) => setPass(e.target.value)} dir="ltr" type="password" placeholder="password" className="w-full rounded-[8px] border border-white/15 bg-black/40 px-2 py-1.5 text-[12px]" />

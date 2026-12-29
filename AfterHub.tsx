@@ -16,11 +16,6 @@ export const CHANNELS:[string,string,string][]=[
  ["لایت گراف","Light Graph","https://eitaa.com/light_graph_Es"],
  ["پارسانو | هوش مصنوعی","Parsanoo AI","https://eitaa.com/parsanoo_ai"],
 ];
-/** the game's own channel and group, kept apart from the developers' feeds */
-export const GAME_LINKS:[string,string,string][]=[
- ["گروه رسمی بازی","Official group","https://eitaa.com/joinchat/1780156284Ce4aeeac5cb"],
- ["کانال رسمی بازی","Official channel","https://eitaa.com/Raven_Game"],
-];
 /** the people who played this build before anyone else */
 export const TESTERS=["علیرضا داورزنی","امیرعباس پاک دامن","دکتر پلاس","لایت گراف","شبگرد","محمد","رهگذر"];
 export function AfterHub({start,close}:{start:string;close:()=>void}){
@@ -44,7 +39,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  };
  return <section className="s-hq as-hub" dir={fa?"rtl":"ltr"}>
  <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">XL / CASPIAN</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
- <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("کانال‌ها","Channels"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
+ <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("توسعه‌دهندگان","Developers"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
  {tab==="blades"?<div className="as-blades">
  <section className="as-shelf scroll-y">
  {WEAPONS.filter(v=>isMelee(v.id)).sort((a,b)=>a.price-b.price).map(v=><button key={v.id} data-item={v.id} data-tier={v.rarity} onClick={()=>{select(v.id);show("");sfx.click()}} aria-pressed={v===w}>
@@ -72,10 +67,10 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <h3>{t("کانال‌های توسعه‌دهنده‌ها","Developer channels")}</h3>
  <div className="as-join">
   <b>{t("جایزهٔ عضویت","Join reward")}</b>
-  <span>{t("هر کانال ۴۰۰ ری‌کوین و ۲ جم، یک‌بار","400 RayCoins + 2 gems per channel, once")}</span>
-  <em>{[...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length+GAME_LINKS.length} · ◈ {([...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {[...CHANNELS,...GAME_LINKS].filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
+  <span>{t("هر کانال ۴۰۰ ری‌کوین و ۲ الماس، فقط یک بار","400 RayCoins + 2 gems per channel, once")}</span>
+  <em>{CHANNELS.filter(([,,u])=>st.channels?.[u]).length} / {CHANNELS.length} · ◈ {(CHANNELS.filter(([,,u])=>st.channels?.[u]).length*400).toLocaleString()} + {CHANNELS.filter(([,,u])=>st.channels?.[u]).length*2} ◆</em>
  </div>
- {[[CHANNELS,t("کانال‌های توسعه‌دهنده‌ها","Developer channels")],[GAME_LINKS,t("کانال و گروه خود بازی","Raven channel & group")]].map(([list,title],block)=>
+ {[[CHANNELS,t("کانال‌های توسعه‌دهنده‌ها","Developer channels")]].map(([list,title],block)=>
   <div key={String(block)} className="as-sect">
    <h4>{title as string}</h4>
    {(list as [string,string,string][]).map(([faName,enName,url])=>{
@@ -97,7 +92,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
      <small>{TESTERS.join(" · ")}</small>
    </div>}
   </div>)}
- <p>{t("داخل ایتا عضو کانال شو، بعد این‌جا «عضو شدم» را بزن تا ری‌کوین و جم اضافه شود.","join inside Eitaa, then press «joined» here to collect the RayCoins and gems.")}</p></>}
+ <p>{t("توی ایتا عضو شو، بعد این‌جا «عضو شدم» رو بزن تا ری‌کوین و الماس بگیری.","join inside Eitaa, then tap «joined» here to collect the RayCoins and gems.")}</p></>}
  </section></div>}
  </section>
 }

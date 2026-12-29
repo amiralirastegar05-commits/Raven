@@ -55,7 +55,7 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
  const [tab,select]=useState(0),[stage,animate]=useState(0),[reward,reveal]=useState("");
  const timer=useRef(0);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const title={online:t("لابی آنلاین","Online lobby"),pass:t("بتل‌پس کاسپین","Caspian pass"),board:t("رتبه‌بندی شخصی","My division"),crate:t("صندوق تدارکات","Supply cases"),account:t("پروندهٔ بازیکن","Player card")};
+ const title={online:t("بازی گروهی","Squad up"),pass:t("بتل‌پس کاسپین","Caspian pass"),board:t("رتبه‌بندی شخصی","My division"),crate:t("جایزه‌ها","Cases"),account:t("پروندهٔ بازیکن","Player card")};
  const poster={online:[art.squad,art.glacier,art.island][tab],account:art.glacier,board:art.deck,crate:art.cache,pass:posters.serac};
  const nav=(p:Screen)=>{sfx.click();go(p)};
  const modes=[t("تیمی","Squad"),t("دوئل","Duel"),t("بتل رویال","Battle Royale")];
@@ -86,7 +86,7 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
     <h2><WifiOff/>{t("نسخهٔ نمایشی","Offline preview")}</h2>
     <div className="nf-pills">{modes.map((m,i)=>{const Icon=[Shield,Crosshair,Plane][i];return <button key={m} onClick={()=>{sfx.click();select(i)}} aria-pressed={tab===i}><Icon/>{m}</button>})}</div>
     <div className="nf-slots">{[s.name,...Array(tab===0?3:1).fill(t("جای خالی","Vacant"))].map((name,i)=><div key={i}>{!i?<Avatar skinId={s.skin} size={38}/>:<Lock/>}<b>{name}</b><small>{!i?"01":("0"+(i+1))}</small></div>)}</div>
-    <p>{t("لابی نمایشی است. اتصال به سرور غیرفعال است.","Preview only. Server connection disabled.")}</p>
+    <p>{t("این صفحه فعلاً نمایشیه؛ برای بازی، با ربات‌ها تمرین کن.","This page is a preview for now — practice against bots.")}</p>
     <button className="nf-go" onClick={()=>{updateSave({mode:(["tdm","duel","br"] as const)[tab],map:tab===2?"island":s.map==="island"?"milad":s.map});nav("play")}}>{t("تمرین آفلاین با ربات‌ها","Practice offline with bots")}<ChevronRight/></button>
    </>}
    {page==="pass"&&<>
@@ -116,7 +116,7 @@ export function LocalHub({page,back,go}:{page:Page;back:()=>void;go:(s:Screen)=>
     <p>{t("رتبهٔ آفلاین با بازی، حذف حریف، پیروزی و جایگاه در جزیره بالا می‌رود.","Earn local rank points for matches, kills, wins and island placement.")}</p>
     </>:<>
     <div className="nf-data">{stats.map(([key,v])=><div key={key}><b>{v}</b>{key}</div>)}</div>
-    <p>{t("پیشرفت بازی فقط روی همین دستگاه ذخیره می‌شود.","Progress is stored only on this device.")}</p>
+    <p>{t("پیشرفتت فقط روی همین گوشی می‌مونه.","Your progress lives on this phone only.")}</p>
     <div className="nf-pills"><button onClick={()=>nav("profile")}><Target/>{t("آمار و نام","Stats & name")}</button><button onClick={()=>nav("missions")}><Medal/>{t("مأموریت‌ها","Missions")}</button></div>
     <button className="nf-go" onClick={()=>nav("board")}>{title.board}<ChevronRight/></button>
     </>}

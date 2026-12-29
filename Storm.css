@@ -77,6 +77,9 @@
 .s-grid{position:absolute;inset:0;background-image:linear-gradient(90deg,#e9f8ff16 1px,transparent 1px),linear-gradient(#e9f8ff16 1px,transparent 1px);background-size:5% 10%;pointer-events:none}
 .s-layout header{position:absolute;top:3.5cqh;left:50%;transform:translateX(-50%);display:flex;gap:.6em;align-items:center;padding:.74em;border:1px solid #8fa4be7a;border-radius:.47em;background:#071728f2;z-index:4;white-space:nowrap}
 .s-layout header.small{left:4%;top:4%;padding:.18em}
+.s-layout .s-groups{display:flex;gap:.35em;border:1px solid #a4cde63b;border-radius:.29em;padding:.2em}
+.s-layout .s-groups button{min-height:0;padding:.4em .8em;border-color:transparent;background:#0d2233;color:#a9c3d6}
+.s-layout .s-groups button[aria-selected="true"]{background:linear-gradient(125deg,#ffd56c,#ffac23);color:#1a1b2a;font-weight:900;border-color:#ffe48a}
 .s-layout header label{display:flex;flex-direction:column;gap:.4em;text-align:center}
 .s-layout header input{width:18cqw;accent-color:#ffbd36;direction:ltr}
 .s-layout header svg{width:1.43em;height:1.43em}
