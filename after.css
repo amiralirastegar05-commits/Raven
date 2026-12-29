@@ -195,3 +195,48 @@
 .rv-links-row button.is-gold{background:linear-gradient(125deg,#ffd56c,#ffac23);color:#1a1b2a;border-color:#ffe48a;font-weight:900}
 .rv-links-row button:disabled{opacity:.6}
 .rv-links-msg{display:block;margin-top:.3em;font:800 .78em/1.4 var(--font-body);color:#8ee6a8}
+
+/* floating "join the channel" card: small, bottom corner, never blocks play */
+@keyframes nudgeIn {
+  0%   { opacity: 0; transform: translateY(14px) scale(0.96); }
+  70%  { opacity: 1; transform: translateY(-2px) scale(1.01); }
+  100% { opacity: 1; transform: none; }
+}
+.rv-nudge {
+  position: absolute; inset-inline-start: 1.1em; bottom: 5.2em; z-index: 55;
+  display: flex; align-items: flex-start; gap: 0.6em;
+  width: min(31em, 88cqw); padding: 0.75em 0.85em 0.8em;
+  border-radius: 0.6em; border: 1px solid #2f6f92;
+  background: linear-gradient(165deg, #12293bee, #060f18fa);
+  box-shadow: 0 0.7em 2em #000000a6, inset 0 1px 0 #ffffff1a;
+  animation: nudgeIn 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.rv-nudge-mark {
+  display: grid; place-items: center; flex: none;
+  width: 2.3em; height: 2.3em; border-radius: 50%; color: #20160a;
+  background: radial-gradient(circle at 35% 25%, #ffd15a, #e08b1e 62%, #a85f10);
+  box-shadow: 0 0 1.4em #ffb12e4d;
+}
+.rv-nudge-body { display: flex; flex-direction: column; gap: 0.3em; min-width: 0; }
+.rv-nudge-body b { font: 900 0.98em/1.4 var(--font-display); color: #ffe6a3; }
+.rv-nudge-body p { margin: 0; font: 600 0.8em/1.6 var(--font-body); color: #b9d2e3; }
+.rv-nudge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em; margin-top: 0.25em; }
+.rv-nudge-actions button {
+  display: inline-flex; align-items: center; gap: 0.3em;
+  padding: 0.42em 0.85em; border-radius: 0.35em; font: 800 0.78em/1 var(--font-body);
+}
+.rv-nudge-actions .is-gold {
+  background: linear-gradient(180deg, #ffd869, #f0a52a 62%, #c9781a); color: #231705;
+  border: 1px solid #ffe6a3; box-shadow: inset 0 2px 0 #fff6d0b3, 0 0.2em 0 #8a4f0f;
+}
+.rv-nudge-never { padding: 0.42em 0.3em !important; color: #8aa6b8; text-decoration: underline; }
+.rv-nudge-x {
+  position: absolute; inset-block-start: 0.4em; inset-inline-end: 0.45em;
+  display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%;
+  color: #9db6c7; background: #ffffff12;
+}
+@media (max-width: 520px) {
+  .rv-nudge { inset-inline-start: 0.6em; bottom: 4.4em; width: min(23em, 84cqw); padding: 0.6em 0.7em 0.65em; }
+  .rv-nudge-body b { font-size: 0.92em; }
+  .rv-nudge-body p { font-size: 0.76em; }
+}

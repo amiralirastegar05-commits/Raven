@@ -784,7 +784,7 @@ export default function GameScreen({
         if (kind === "head") {
           const hsId = ++ids.current.hs;
           setHs(hsId);
-          later(() => setHs((v) => (v === hsId ? null : v)), 950);
+          later(() => setHs((v) => (v === hsId ? null : v)), 1180);
           return;
         }
         const id = ++ids.current.pop;
@@ -996,7 +996,12 @@ export default function GameScreen({
       )}
 
       {/* headshot skull — small, fast, gone */}
-      {hs !== null && <img key={hs} src={hsArt} alt="" className="rv-hs" draggable={false} />}
+      {hs !== null && (
+        <div key={hs} className="rv-hs" aria-hidden>
+          <img src={hsArt} alt="" draggable={false} />
+          <span className="rv-hs-cap" dir={save.lang === "fa" ? "rtl" : "ltr"}>{save.lang === "fa" ? "هدشات" : "HEADSHOT"}</span>
+        </div>
+      )}
 
       {/* low-health warning ring */}
       {!!hud && hud.alive && hud.health > 0 && hud.health <= 35 && !result && <div className="hud-lowhp" />}

@@ -198,6 +198,22 @@ class Sfx {
 
   /* ---------- game sounds ---------- */
   /* ---------------- recorded takes ---------------- */
+  /** the packed build inlines every take as a data: URI, and the page policy
+      (connect-src 'self' https: wss: blob:) refuses to *fetch* one — so the
+      bytes are unwrapped here instead of going through the network stack */
+  private async bytesOf(src: string): Promise<ArrayBuffer> {
+    const comma = src.indexOf(",");
+    if (src.startsWith("data:") && comma > 0) {
+      const b64 = src.slice(comma + 1).replace(/\s/g, "");
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    }
+    const res = await fetch(src);
+    return await res.arrayBuffer();
+  }
+
   private async loadSamples() {
     const ctx = this.ctx;
     if (!ctx || this.loading) return;
@@ -207,8 +223,7 @@ class Sfx {
         const key = family + ":" + i;
         if (this.buffers.has(key)) continue;
         try {
-          const res = await fetch(list[i]);
-          const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+          const buf = await ctx.decodeAudioData(await this.bytesOf(list[i]));
           this.buffers.set(key, buf);
         } catch {
           /* a missing take simply keeps the synthesised fallback */
