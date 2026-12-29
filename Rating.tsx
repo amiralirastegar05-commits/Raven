@@ -47,16 +47,23 @@ export function RatePrompt({ onClose }: { onClose: () => void }) {
   const busy = useRef(false);
   const fa = lang === "fa";
 
+  const [armed, setArmed] = useState(false);
+  /* first tap opens the review form and says "come back and tap again";
+     only the second tap pays the reward, so a mis-tap cannot collect it */
   const open = () => {
     if (busy.current) return;
-    busy.current = true;
     sfx.click();
+    if (!armed) {
+      setArmed(true);
+      openStore();
+      return;
+    }
+    busy.current = true;
     const reward = payOnce(save.storm);
     if (reward) {
       setPaid(true);
       sfx.buy();
     }
-    openStore();
     setDone(true);
   };
   const skip = () => {
@@ -72,13 +79,14 @@ export function RatePrompt({ onClose }: { onClose: () => void }) {
         <h3>{done ? t("rate.thanks") : t("rate.title")}</h3>
         {!done && <p>{inShell() ? t("rate.body") : t("rate.bodyWeb")}</p>}
         {!done && <span className="rv-rate-cap">{t("rate.reward")}</span>}
+        {!done && armed && <p>{fa ? "حالا برگرد و دوباره بزن تا سکه و الماس بریزه." : "come back and tap again to collect the coins and gems."}</p>}
         {!done ? <Money /> : paid && <Money plus />}
         <div className="rv-rate-actions">
           {done ? (
             <button type="button" className="rv-rate-go" onClick={() => { sfx.click(); onClose(); }}>{t("rate.ok")}</button>
           ) : (
             <>
-              <button type="button" className="rv-rate-go" onClick={open}>{t("rate.open")}</button>
+              <button type="button" className="rv-rate-go" onClick={open}>{armed ? (fa ? "نظرمو ثبت کردم · جایزه" : "reviewed · claim") : t("rate.open")}</button>
               <button type="button" className="pill" onClick={skip}>{t("rate.later")}</button>
             </>
           )}

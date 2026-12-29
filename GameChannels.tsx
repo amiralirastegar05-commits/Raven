@@ -27,10 +27,23 @@ export function GameChannels({ onClose }: { onClose: () => void }) {
   const save = useSave();
   const fa = useLang() === "fa";
   const [msg, setMsg] = useState("");
+  /* two taps: the first one only reminds the player to join inside Eitaa, the
+     second one pays — so a stray tap can never collect the reward */
+  const [armed, setArmed] = useState("");
   const claimed = (url: string) => !!save.storm.channels?.[url];
   const claim = (url: string) => {
     sfx.click();
-    setMsg(claimChannel(url) ? (fa ? "۴۰۰ ری‌کوین و ۲ الماس اضافه شد" : "400 RayCoins + 2 gems added") : "");
+    if (armed !== url) {
+      setArmed(url);
+      setMsg(fa ? "اول توی ایتا عضو شو، بعد دوباره بزن تا جایزه بگیره" : "join inside Eitaa first, then tap again for the reward");
+      return;
+    }
+    setArmed("");
+    const paid = claimChannel(url);
+    if (paid) {
+      sfx.buy();
+      setMsg(fa ? "۴۰۰ ری‌کوین و ۲ الماس اضافه شد" : "400 RayCoins + 2 gems added");
+    } else setMsg("");
   };
   const copy = async (url: string) => {
     const ok = await copyReliable(url);

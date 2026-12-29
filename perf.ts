@@ -23,6 +23,12 @@ function probe(): boolean {
 
 export const LOW_END = probe();
 
+/** a finger is the primary pointer: phones and tablets, not desktops */
+export const TOUCH =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(pointer: coarse)").matches
+    : false;
+
 export const REDUCED_MOTION =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-reduced-motion: reduce)").matches

@@ -1,4 +1,4 @@
-import { clearPendingMatch, peekPendingMatch } from "./RoomsScreen";
+import { peekPendingMatch } from "./RoomsScreen";
 import {BOARD_MODES,isRoyale,isLastStand} from "./modes";
 import {submitRun} from "./cloud";
 import {isMelee} from "./weapons";
@@ -205,7 +205,19 @@ const ActionButtons = memo(function ActionButtons({
     transform: `translate(-50%, -50%) scale(${on ? 0.93 : 1})`,
     transition: "transform 0.08s",
   });
-  const riding = !!engineRef.current?.field.ride;
+  /* the vehicle pad must appear the instant the wheels are under you, not on
+     the next unrelated re-render: the engine is polled here (100 ms, memo-safe)
+     because this component's props ignore the field state */
+  const [riding, setRiding] = useState(false);
+  useEffect(() => {
+    const tick = () => {
+      const now = !!engineRef.current?.field.ride;
+      setRiding((prev) => (prev === now ? prev : now));
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [engineRef]);
   const [firePressed, setFirePressed] = useState(false);
   const [aimPressed, setAimPressed] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
@@ -435,6 +447,32 @@ function Chip({ border, children, className = "" }: { border: string; children: 
   return (
     <div className={`font-display text-outline flex items-center gap-1 rounded-md border-2 bg-black/60 px-1.5 leading-none ${className}`} style={{ borderColor: border, fontSize: "clamp(11px,3.5vh,17px)", height: "clamp(22px,6.4vh,32px)" }}>
       {children}
+    </div>
+  );
+}
+
+/** small live badge for a nearby / online match: peers, and how stale the wire is */
+function PeerChip({ engineRef }: { engineRef: EngineRef }) {
+  const fa = useLang() === "fa";
+  const [st, setSt] = useState({ peers: 0, seen: 0 });
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const s = engineRef.current?.netStatus?.();
+      if (s) setSt((p) => (p.peers === s.peers && p.seen === s.seen ? p : s));
+    }, 700);
+    return () => window.clearInterval(id);
+  }, [engineRef]);
+  const lost = st.peers === 0 || st.seen > 6;
+  return (
+    <div className={`nf-peer${lost ? " is-lost" : ""}`} dir={fa ? "rtl" : "ltr"} role="status">
+      <i />
+      <bdi>
+        {st.peers === 0
+          ? fa ? "بازیکن آنلاین نداری" : "no other player"
+          : lost
+            ? fa ? `اتصال بازیکن قطع شده (${st.seen}s)` : `peer link lost (${st.seen}s)`
+            : fa ? `${st.peers} بازیکن وصل` : `${st.peers} player linked`}
+      </bdi>
     </div>
   );
 }
@@ -834,7 +872,8 @@ export default function GameScreen({
           cb,
         });
         engine.setOverlayEls(scopeRef.current, hipRef.current);
-        clearPendingMatch();
+        /* the room stays reachable until the match is over: a remount must not
+           turn a networked match into an offline one */
         engineRef.current = engine;
         setLoading(false);
       } catch (e) {
@@ -994,6 +1033,10 @@ export default function GameScreen({
           })}
         </div>
       )}
+
+      {/* the wire itself: only shown in a networked match, so a broken Wi-Fi
+          link reads as "link lost", not as "the other player is invisible" */}
+      {!!netMatch.current && <PeerChip engineRef={engineRef} />}
 
       {/* headshot skull — small, fast, gone */}
       {hs !== null && (

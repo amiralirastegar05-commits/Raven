@@ -21,11 +21,22 @@ export interface PendingMatch {
 }
 
 let pending: PendingMatch | null = null;
-export const setPendingMatch = (m: PendingMatch) => { pending = m; };
+/* the room a launch is already using: it has to survive a remount of the game
+   screen (React StrictMode mounts twice, and a re-key would too). Dropping the
+   pending room on the first engine build used to leave the second instance with
+   a plain offline match — everyone else simply never appeared. */
+let active: PendingMatch | null = null;
+export const setPendingMatch = (m: PendingMatch) => { pending = m; active = null; };
 /** peek without consuming: a re-render must still see the room it is joining */
-export const peekPendingMatch = (): PendingMatch | null => pending;
-/** only drop it once the engine has actually taken it */
-export const clearPendingMatch = () => { pending = null; };
+export const peekPendingMatch = (): PendingMatch | null => {
+  if (pending) {
+    active = pending;
+    pending = null;
+  }
+  return active;
+};
+/** only drop it once the match is really over */
+export const clearPendingMatch = () => { pending = null; active = null; };
 export const takePendingMatch = (): PendingMatch | null => {
   const p = pending;
   pending = null;

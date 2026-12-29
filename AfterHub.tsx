@@ -27,8 +27,12 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  const tasks=[[t("دیده‌بان","Spotter"),s.stats.headshots,15],[t("جان‌سخت","Veteran"),s.stats.matches,30],[t("تک‌تیرانداز","Sniper"),s.stats.kills,100],[t("فاتح","Victor"),st.wins||0,5]] as const;
  const buy=(item:string,cost:number)=>{if(!unlockWeapon(item,cost)){show(t("ری‌کوین کافی نیست","Need more RayCoins"));return false}show("");sfx.coin();return true};
  const members=[s.name,"Shadow","Nika","Ramin"];
+ const [armed,setArmed]=useState("");
  const claim=(url:string)=>{
   if(st.channels?.[url])return;
+  // first tap only says "join first"; the reward waits for the second tap
+  if(armed!==url){setArmed(url);sfx.click();show(t("اول توی ایتا عضو شو، بعد دوباره بزن تا جایزه بگیره","join inside Eitaa first, then tap again for the reward"));return}
+  setArmed("");
   addCoins(400);addGems(2);
   updateSave({storm:{...st,channels:{...(st.channels||{}),[url]:1}}});
   sfx.coin();show(t("جایزه اضافه شد: ۴۰۰ ری‌کوین و ۲ جم","reward added: 400 RayCoins + 2 gems"));
@@ -76,14 +80,15 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
    {(list as [string,string,string][]).map(([faName,enName,url])=>{
      const joined=!!st.channels?.[url];
      return <div key={url} className="as-channel">
-       <input readOnly dir="ltr" onClick={e=>e.currentTarget.select()} value={url}/>
        <b>{fa?faName:enName}</b>
        <div>
         <button className={joined?"":"s-gold"} disabled={joined} onClick={()=>claim(url)}>
-          {joined?<><Check/>{t("جایزه گرفته شد","reward claimed")}</>:<><Gift/>{t("عضو شدم · دریافت جایزه","joined · claim reward")}</>}
+          {joined?<><Check/>{t("جایزه گرفته شد","reward claimed")}</>
+            :armed===url?<><Gift/>{t("الان بزن، جایزه بگیر","tap again to collect")}</>
+            :<><Gift/>{t("عضو شدم · دریافت جایزه","joined · claim reward")}</>}
         </button>
         <button aria-label={t("باز کردن","open")} onClick={()=>{try{window.open(url,"_blank","noopener,noreferrer")}catch{}show(t("در مرورگر باز شد","opened in browser"));sfx.click()}}><Radio/></button>
-        <button aria-label={t("کپی","copy")} onClick={()=>void copyText(url)}><Copy/></button>
+        <button aria-label={t("کپی","copy")} title={url} onClick={()=>void copyText(url)}><Copy/></button>
        </div>
      </div>
    })}
