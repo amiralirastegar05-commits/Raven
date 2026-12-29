@@ -29,7 +29,7 @@ import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
 import { CHARMS, DEFAULT_ATTACH, SCOPES, STICKERS, attachmentsOf, type AttachmentSet } from "./attachments";
 import LayoutEditor from "./LayoutEditor";
-import { GameChannels } from "./GameChannels";
+import { GAME_LINKS, GameChannels, JoinNudge, NUDGE_GAP } from "./GameChannels";
 import ModePicker from "./ModePicker";
 import { PASS_PRICE_GEMS, achList, missionList, buyPass, passActive, passDaysLeft, syncDay, wheelReady } from "./progress";
 import { MODES, getMode } from "./modes";
@@ -53,7 +53,7 @@ import GunPreview from "./GunPreview";
 import WeaponArt from "./WeaponArt";
 import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, STUDIO_GEMS, WEAPON_MAX_LEVEL, addCoins, buyStudio, claimDaily, dailyReady, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, studioOwned, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
+  DAILY_AMOUNT, DAILY_COOLDOWN, STUDIO_GEMS, WEAPON_MAX_LEVEL, addCoins, buyStudio, claimDaily, dailyReady, getSave, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, studioOwned, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
@@ -1701,6 +1701,22 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   ] as const;
   const [bay,setBay]=useState("");
   const [links,setLinks]=useState(false);
+  /* the floating "join the channel" card: every 20 hours at most, never once
+     the player says «دیگه نشونم نده», and never after both links are claimed */
+  const [nudge,setNudge]=useState(false);
+  useEffect(()=>{
+    const st=getSave().storm;
+    if(st.joinNudgeOff) return;
+    if(GAME_LINKS.every(([,,url])=>st.channels?.[url])) return;
+    if(Date.now()-(st.joinNudge||0)<NUDGE_GAP) return;
+    const id=setTimeout(()=>{
+      const now=getSave().storm;
+      if(now.joinNudgeOff) return;
+      updateSave({storm:{...now,joinNudge:Date.now()}});
+      setNudge(true);
+    },11000);
+    return ()=>clearTimeout(id);
+  },[]);
   const [hq,showHQ]=useState(false);
   const hideScene = covered || askName||hq||links;
   return (
@@ -1794,6 +1810,12 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
 
       {bay&&<AfterHub start={bay} close={()=>setBay("")}/>}
       {links&&<GameChannels onClose={()=>setLinks(false)}/>}
+      {nudge&&!covered&&!askName&&!links&&!hq&&!bay&&(
+        <JoinNudge
+          onJoin={()=>{setNudge(false);setLinks(true);}}
+          onClose={(never)=>{ if(never){const st=getSave().storm;updateSave({storm:{...st,joinNudgeOff:Date.now()}});} setNudge(false); }}
+        />
+      )}
       <DevDoor {...door} />
       {hq&&<StormHQ close={()=>showHQ(false)}/>}
       {askName && <NameModal onDone={() => setAskName(false)} />}

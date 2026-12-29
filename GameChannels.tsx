@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Gift, Radio, X } from "lucide-react";
 import { addCoins, addGems, getSave, updateSave, useSave } from "./storage";
 import { copyText as copyReliable } from "./common";
@@ -66,5 +66,48 @@ export function GameChannels({ onClose }: { onClose: () => void }) {
         {msg && <strong className="rv-links-msg">{msg}</strong>}
       </section>
     </div>
+  );
+}
+
+/** how often the floating card may come back (the "not now" path) */
+export const NUDGE_GAP = 20 * 60 * 60 * 1000;
+
+/**
+ * The Myket-style floating nudge: every so often the lobby drops a small card
+ * telling the player that gift codes and updates go out on the game's channel
+ * and group first. It never blocks the lobby, and «دیگه نشونم نده» is final.
+ */
+export function JoinNudge({ onJoin, onClose }: { onJoin: () => void; onClose: (never?: boolean) => void }) {
+  const fa = useLang() === "fa";
+  /* never a wall: the card takes itself down if it is ignored */
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const id = setTimeout(() => closeRef.current(), 22000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <aside className="rv-nudge" dir={fa ? "rtl" : "ltr"} role="dialog" aria-label={fa ? "کانال و گروه بازی" : "Game channel & group"}>
+      <button type="button" className="rv-nudge-x" aria-label={fa ? "بستن" : "close"} onClick={() => { sfx.back(); onClose(); }}>
+        <X size={14} />
+      </button>
+      <span className="rv-nudge-mark"><Gift size={18} /></span>
+      <div className="rv-nudge-body">
+        <b>{fa ? "عضو کانال و گروه بازی شو" : "Join the game channel & group"}</b>
+        <p>
+          {fa
+            ? "کدهای هدیه، خبر آپدیت‌ها و جایزه‌ها اول اونجا گذاشته می‌شه؛ اگه عضو نباشی از دستشون می‌دی."
+            : "Gift codes, update news and prizes land there first — don't miss them."}
+        </p>
+        <div className="rv-nudge-actions">
+          <button type="button" className="is-gold" onClick={() => { sfx.coin(); onJoin(); }}>
+            <Radio size={13} />{fa ? "بریم عضو شیم" : "Join now"}
+          </button>
+          <button type="button" className="rv-nudge-never" onClick={() => { sfx.click(); onClose(true); }}>
+            {fa ? "دیگه نشونم نده" : "Don't show again"}
+          </button>
+        </div>
+      </div>
+    </aside>
   );
 }

@@ -226,8 +226,12 @@ export interface StormData {
  giftCodes?: Record<string, string>;
  /** when the lobby asked for a Myket rating — the ask happens once, ever */
  rateAsk?: number;
- /** the player opened the Myket review page */
- rated?: number;
+  /** the player opened the Myket review page */
+  rated?: number;
+  /** last time the floating "join the channel" card popped up */
+  joinNudge?: number;
+  /** the player tapped «دیگه نشونم نده» — the card never comes back */
+  joinNudgeOff?: number;
  qBump?: number;
 }
 export interface SaveData {
