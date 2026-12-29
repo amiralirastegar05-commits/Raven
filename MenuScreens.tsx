@@ -22,7 +22,7 @@ import gunBg from "./assets/gun-bg.webp";
 import { BUILD_TAG } from "./build";
 import { DevDoor, useDevDoor } from "./DevDoor";
 import { useGlobalChat } from "./globalChat";
-import { Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, Pick, RarityTag, ScreenFrame, StatTile } from "./common";
+import { copyText as copyReliable, Avatar, Btn, Coin, Gem, GemChip, IconBag, IconCheck, IconGift, IconLock, Meter, Panel, PanelHead, Pick, RarityTag, ScreenFrame, StatTile } from "./common";
 import { MAPS, RANDOM_MAP_ID, getMap, isRandomMap } from "./maps";
 import { LENSES } from "./lens";
 import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
@@ -211,6 +211,31 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
     </Row>
   );
 
+  /* one line for the humans behind the game: support, feedback and coin top-ups */
+  const SUPPORT_URL = "https://eitaa.com/AARSTGR";
+  const [supportMsg, setSupportMsg] = useState("");
+  const renderSupport = (
+    <Row label={lang === "fa" ? "ارتباط با ما" : "Contact us"}
+      hint={lang === "fa" ? "پشتیبانی، انتقاد و پیشنهاد، خرید سکه" : "support, feedback and coin top-ups"}>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          className="pill px-2 py-[3px] text-[10px] text-white"
+          style={{ touchAction: "manipulation" }}
+          onClick={() => {
+            sfx.click();
+            try { window.open(SUPPORT_URL, "_blank", "noopener,noreferrer"); } catch { /* webview may block it */ }
+            void copyReliable(SUPPORT_URL);
+            setSupportMsg(lang === "fa" ? "ایتا: AARSTGR (کپی شد)" : "Eitaa: AARSTGR (copied)");
+          }}
+        >
+          {lang === "fa" ? "ایتا" : "Eitaa"}
+        </button>
+        <bdi dir="ltr" className="text-[10px] font-bold text-white/70">{supportMsg || "eitaa.com/AARSTGR"}</bdi>
+      </div>
+    </Row>
+  );
+
   const renderLang = (
     <Row label={t("set.language")} hint={t("set.languageHint")}>
       <Seg<Lang>
@@ -371,7 +396,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   }
 
   const groups = [
-    {icon:"user",title:t("set.grpAccount"),content:<>{renderName}{renderLang}{renderRate}</>},
+    {icon:"user",title:t("set.grpAccount"),content:<>{renderName}{renderLang}{renderRate}{renderSupport}</>},
     {icon:"sound",title:t("set.grpAudio"),content:renderAudio},
     {icon:"chart",title:t("set.grpGraphics"),content:renderGraphics},
     {icon:"target",title:t("set.grpControls"),content:renderControls},
@@ -1791,7 +1816,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
             <Launch label={fa?"شروع بازی":"Play"} action={()=>nav("play")}/>
           </div>
           <button data-nav="online" onClick={()=>nav("online")} className="rv-multi">
-            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین":"Online"} <small>{fa?"نمایشی":"Preview"}</small></strong><ChevronRight/>
+            <img src={art.squad} alt="" draggable={false}/><UsersRound/><strong dir={dir}>{fa?"آنلاین":"Online"}</strong><ChevronRight/>
           </button>
         </aside>
         <footer className="rv-dock" dir="ltr">

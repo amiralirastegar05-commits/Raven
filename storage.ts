@@ -94,10 +94,10 @@ function baseLayout(s: Settings): Record<ControlId, BtnBox> {
     heal: { x: mirror(0.062) + (s.padX || 0) / 100, y: 0.60 + (s.padY || 0) / 100, size: 0.48 },
     /* the driving pad only shows up behind a wheel, and it has its own corners
        so a thumb never has to leave the trigger to steer */
-    gas: { x: mirror(0.93) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.72 },
-    brake: { x: mirror(0.93) + (s.padX || 0) / 100, y: 0.67 + (s.padY || 0) / 100, size: 0.62 },
-    steerL: { x: mirror(0.31) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.66 },
-    steerR: { x: mirror(0.45) + (s.padX || 0) / 100, y: 0.87 + (s.padY || 0) / 100, size: 0.66 },
+    gas: { x: mirror(0.90) + (s.padX || 0) / 100, y: 0.60 + (s.padY || 0) / 100, size: 0.72 },
+    brake: { x: mirror(0.74) + (s.padX || 0) / 100, y: 0.68 + (s.padY || 0) / 100, size: 0.62 },
+    steerL: { x: mirror(0.28) + (s.padX || 0) / 100, y: 0.66 + (s.padY || 0) / 100, size: 0.66 },
+    steerR: { x: mirror(0.42) + (s.padX || 0) / 100, y: 0.66 + (s.padY || 0) / 100, size: 0.66 },
   };
 }
 

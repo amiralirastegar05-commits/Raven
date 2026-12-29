@@ -10,6 +10,7 @@ import { Crowd, canopy, cargoDetails, type Landing } from "./Royale";
 import { completeRound } from "./NightProgress";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { TOUCH } from "./perf";
 import { MapBuilder, type BuiltMap } from "./mapBuilder";
 import type { MapDef } from "./maps";
 import { World, rayAABB } from "./world";
@@ -472,6 +473,7 @@ export class Engine {
   private netSend: ((m: import("./net").GameMsg) => void) | null = null;
   private netOff: (() => void) | null = null;
   private netPeers = new Map<string, Fighter>();
+  private shadowTick = 0;
   private remoteTarget = new Map<string, { x: number; y: number; z: number; yaw: number; pitch: number; vx: number; vz: number; at: number }>();
   private remoteWeapon = new Map<string, string>();
   private netT = 0;
@@ -548,13 +550,19 @@ export class Engine {
     const q = cfg.settings.quality;
     const def = cfg.map;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: q !== "low", powerPreference: "high-performance" });
+    /* MSAA is a mobile killer: at a 1.5x ratio the extra samples buy almost
+       nothing on a phone panel, but they cost a lot of fill rate */
+    this.renderer = new THREE.WebGLRenderer({ antialias: q !== "low" && !(TOUCH && q !== "ultra"), powerPreference: "high-performance" });
     const dpr = window.devicePixelRatio || 1;
     /* the sharpest ratio this device can ask for; the governor below trims it
-       whenever a frame budget is missed, so a quality bump never turns into lag */
+       whenever a frame budget is missed, so a quality bump never turns into lag.
+       A phone panel is dense enough that 1.5 already looks sharp — 2.0-2.5 only
+       burns battery and frames. */
+    const phone = TOUCH;
     this.baseDpr = (getSave().storm.scale || 1) * Math.min(dpr,
-      q === "low" ? 1 : isRoyale(this.mode) ? (q === "ultra" ? 2 : q === "medium" ? 1.25 : 1.5)
-        : q === "ultra" ? 2.5 : q === "medium" ? 1.5 : 2);
+      q === "low" ? 1
+        : isRoyale(this.mode) ? (q === "ultra" ? (phone ? 1.5 : 2) : q === "medium" ? 1.15 : phone ? 1.25 : 1.5)
+        : q === "ultra" ? (phone ? 1.75 : 2.5) : q === "medium" ? (phone ? 1.25 : 1.5) : phone ? 1.5 : 2);
     this.renderer.setPixelRatio(this.baseDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -562,6 +570,10 @@ export class Engine {
     const vivid = cfg.settings.vivid !== false;
     this.renderer.shadowMap.enabled = q !== "low"&&getSave().storm.shadows!==false;
     this.renderer.shadowMap.type = q === "low" || q === "medium" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    /* the map is refreshed by the loop at 30 Hz (see shadowTick) instead of
+       being rebuilt on every single frame */
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     const cv = this.renderer.domElement;
     cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;";
     cfg.container.appendChild(cv);
@@ -583,7 +595,7 @@ export class Engine {
     this.sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity * (vivid ? 1.08 : 1));
     this.sun.castShadow = this.renderer.shadowMap.enabled;
     this.sun.position.copy(this.sunDir).multiplyScalar(80);
-    const ms = q==="ultra"?3072:q === "high" ? 2048 : 1024;
+    const ms = q==="ultra"?(TOUCH?2048:3072):q === "high" ? (TOUCH?1024:2048) : 1024;
     this.sun.shadow.mapSize.set(ms, ms);
     const sc = this.sun.shadow.camera;
     sc.left = -34;
@@ -1431,7 +1443,7 @@ export class Engine {
     if (busy === this.dropQuality) return;
     this.dropQuality = busy;
     if (this.renderer.shadowMap.enabled) {
-      this.renderer.shadowMap.autoUpdate = !busy;
+      this.renderer.shadowMap.autoUpdate = false;
       if (!busy) this.renderer.shadowMap.needsUpdate = true;
     }
     this.applyResolution();
@@ -1444,7 +1456,7 @@ export class Engine {
     const cv = this.renderer.domElement;
     // the CSS filter is skipped on the "low" preset to protect the frame rate;
     // tone mapping + the palette boost still give the same look there
-    const cheap = this.cfg.settings.quality === "low";
+    const cheap = this.cfg.settings.quality === "low" || TOUCH;
     cv.style.filter = vivid && !cheap ? "saturate(1.38) contrast(1.07) brightness(1.04)" : "";
     // Neutral tone mapping keeps the punch that ACES washes out
     this.renderer.toneMapping = vivid ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
@@ -1484,6 +1496,12 @@ export class Engine {
       }
     }
     this.syncDropQuality();
+    /* the sun never moves faster than the player: 30 Hz shadows are visually
+       identical and save a whole extra geometry pass on the slow frames */
+    if (this.renderer.shadowMap.enabled && !this.dropQuality) {
+      this.shadowTick = (this.shadowTick + 1) % 2;
+      if (this.shadowTick === 0) this.renderer.shadowMap.needsUpdate = true;
+    }
     if (!this.paused) this.update(dt);
     this.applyGrade();
     if (this.hurtT > 0) this.hurtT = Math.max(0, this.hurtT - dt * 1.9);
@@ -3484,6 +3502,18 @@ export class Engine {
   /* ---------------------------------------------------------------- */
   /* visuals sync                                                     */
   /* ---------------------------------------------------------------- */
+  /** how the other humans are doing: peers on the wire and how stale the last
+   *  packet is. The HUD uses it to tell a lagging link from an invisible player. */
+  netStatus(): { peers: number; seen: number } {
+    if (!this.netSend) return { peers: 0, seen: 0 };
+    let seen = -1;
+    for (const t of this.remoteTarget.values()) {
+      const age = this.time - t.at;
+      if (seen < 0 || age < seen) seen = age;
+    }
+    return { peers: this.netPeers.size, seen: Math.max(0, Math.round(seen)) };
+  }
+
   /** high frequency state out, remote state in */
   private netTick(dt: number) {
     if (!this.netSend) return;

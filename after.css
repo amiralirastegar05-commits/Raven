@@ -53,17 +53,20 @@
 
 
 /* creator channels: one card per channel + the join reward */
-.as-join{display:flex;align-items:center;gap:.4em .6em;flex-wrap:wrap;padding:.55em .75em;border-radius:.5em;
+.as-join{display:flex;align-items:center;gap:.3em .55em;flex-wrap:wrap;padding:.42em .7em;border-radius:.5em;
  background:linear-gradient(120deg,#123044,#0a1c2b);border:1px solid #2b6d8f}
 .as-join b{color:#bff2ff;font-size:1.1em}
 .as-join span{color:#9dbdcd;font-size:.92em}
 .as-join em{margin-inline-start:auto;color:#ffd365;font-style:normal;font-weight:700}
-.as-channel{display:flex;align-items:center;gap:.32em .45em;flex-wrap:wrap;padding:.4em .5em;border-radius:.45em;
+/* every channel card keeps the same, short two-row shape: a long name like
+   «پارسانو | هوش مصنوعی» truncates instead of pushing the whole tab into a scroller */
+.as-channel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.22em .45em;padding:.42em .55em;border-radius:.45em;width:100%;
  background:#051524b8;border:1px solid #1c4a63}
-.as-channel input{order:3;flex:1 0 100%;min-width:0;font-size:.78em;padding:.3em .5em;direction:ltr;text-align:left;background:#04101c;border:1px solid #1d4c66;border-radius:.32em;color:#8fd6ef}
-.as-channel>b{order:1;flex:0 0 auto;display:flex;align-items:center;gap:.42em;color:#d9f3ff;font-size:.93em;letter-spacing:.01em;line-height:1.35}
+.as-channel input{grid-column:1/-1;min-width:0;font-size:.66em;padding:.1em .4em;height:1.55em;direction:ltr;text-align:left;background:#04101c;border:1px solid #1d4c66;border-radius:.32em;color:#8fd6ef}
+.as-channel>b{min-width:0;display:flex;align-items:center;gap:.42em;color:#d9f3ff;font-size:.9em;letter-spacing:.01em;line-height:1.25;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .as-channel>b:before{content:"";width:.36em;height:.36em;border-radius:50%;background:#4be3ff;box-shadow:0 0 .55em #4be3ff}
-.as-channel>div{order:2;display:flex;gap:.4em;flex:0 0 auto;margin-inline-start:auto}
+.as-channel>div{display:flex;gap:.35em;justify-self:end}
 .as-channel>div button{flex:0 0 auto;display:flex;align-items:center;gap:.32em;padding:.34em .58em;border-radius:.4em;
  font-weight:700;font-size:.82em;background:#12293a;color:#cfeaff;border:1px solid #2b6d8f}
 .as-channel>div button.s-gold{background:linear-gradient(#ffd15a,#e08b1e);color:#20160a;border-color:#ffe6a3}
@@ -73,9 +76,9 @@
 /* channels tab: two blocks — the developers' feeds and the game's own — with the
    playtesters credited in small type under the first one */
 .as-sect{display:flex;flex-direction:column;gap:.4em}
-.as-sect h4{margin:.5em 0 .1em;font:800 .92em/1.4 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:#7fe4ff}
+.as-sect h4{margin:.3em 0 .05em;font:800 .92em/1.4 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:#7fe4ff}
 .as-sect+.as-sect h4{color:#ffd272}
-.as-testers{display:flex;flex-direction:column;gap:.1em;padding:.35em .55em;border-inline-start:2px solid #ffd27266;background:#0b1a2655}
+.as-testers{display:flex;flex-direction:column;gap:.05em;padding:.25em .55em;border-inline-start:2px solid #ffd27266;background:#0b1a2655}
 .as-testers b{font:800 .72em/1.5 var(--font-body);letter-spacing:.16em;text-transform:uppercase;color:#8fb3c6}
 .as-testers small{font:600 .68em/1.6 var(--font-body);color:#9fbccd99;letter-spacing:.02em}
 
@@ -239,4 +242,20 @@
   .rv-nudge { inset-inline-start: 0.6em; bottom: 4.4em; width: min(23em, 84cqw); padding: 0.6em 0.7em 0.65em; }
   .rv-nudge-body b { font-size: 0.92em; }
   .rv-nudge-body p { font-size: 0.76em; }
+}
+
+/* short phones: the developer list must fit without a scrollbar, so the helper
+   line under the cards gives way (the tester credits stay, they are required) */
+@media (max-height: 470px) {
+  .as-panel > p { display: none; }
+  .as-join b { font-size: .95em; }
+  .as-join em { font-size: .84em; }
+  .as-join { padding: .26em .5em; }
+  .as-join span { font-size: .84em; }
+  .as-sect { gap: .28em; }
+  .as-channel { padding: .3em .5em; }
+  .as-sect h4 { margin: 0; font-size: .82em; }
+  .as-testers { padding: .18em .5em; }
+  .as-testers b { font-size: .66em; }
+  .as-testers small { line-height: 1.35; }
 }

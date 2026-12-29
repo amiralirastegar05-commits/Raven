@@ -1010,3 +1010,16 @@ button:active, [role="button"]:active { transition-duration: .06s !important; }
 @media (prefers-reduced-motion: reduce) {
   .scroll-y > *, .scroll-x > * { content-visibility: visible; }
 }
+
+/* networked match: a small live badge under the pause button so a dropped
+   Wi-Fi link is never mistaken for an invisible opponent */
+.nf-peer {
+  position: absolute; top: calc(max(2.3cqh, env(safe-area-inset-top)) + 8.4cqh); left: 1.4%;
+  z-index: 9; display: flex; align-items: center; gap: 0.4em;
+  padding: 0.24em 0.6em; border-radius: 99px;
+  background: #071625cc; border: 1px solid #3ad6a266; color: #a7f3d0;
+  font: 800 0.72em/1 var(--font-body); pointer-events: none;
+}
+.nf-peer i { width: 0.55em; height: 0.55em; border-radius: 50%; background: #34d399; box-shadow: 0 0 0.5em #34d399; }
+.nf-peer.is-lost { border-color: #ff8f7666; color: #ffd7c9; background: #2a0f0bcc; }
+.nf-peer.is-lost i { background: #ff6b57; box-shadow: 0 0 0.5em #ff6b57; }

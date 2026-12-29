@@ -6,6 +6,7 @@ import RoomsScreen from "./RoomsScreen";
 import { startCloudSync } from "./sync";
 import { startGlobalChat } from "./globalChat";
 import GameScreen from "./GameScreen";
+import { clearPendingMatch } from "./RoomsScreen";
 import { MainMenu, MapSelectScreen, PlaySetupScreen, ProfileScreen, SettingsScreen, SkinScreen, WeaponScreen, type Screen } from "./MenuScreens";
 import { MissionsScreen, WheelScreen } from "./Extras";
 import GiftCodes from "./GiftCodes";
@@ -417,14 +418,16 @@ export default function App() {
   }, []);
 
   const start = useCallback(() => {
-
+    /* a lobby match is always offline: never inherit the room of a previous
+       networked match */
+    clearPendingMatch();
     spinInto(() => {
       setMatchKey((k) => k + 1);
       setScreen("game");
     });
   }, [spinInto]);
 
-  const exitGame = useCallback(()=>setScreen("menu"),[]);
+  const exitGame = useCallback(()=>{clearPendingMatch();setScreen("menu")},[]);
   const replay = useCallback(()=>setMatchKey(k=>k+1),[]);
 
   return (
