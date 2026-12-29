@@ -5,7 +5,7 @@ import { useLang } from "./i18n";
 import { getSave } from "./storage";
 import { MAPS } from "./maps";
 import { authUser, friendList, inviteFriend, type FriendRow } from "./cloud";
-import { NetSession, probeServer, relayBaseUrl, type GameMsg, type MatchConfig, type NetMsg, type NetPlayerInfo } from "./net";
+import { NetSession, type GameMsg, type MatchConfig, type NetMsg, type NetPlayerInfo } from "./net";
 import { NearbyLobby, createHost, joinHost, nearbyTable, type LanSession, type NearbyPeer } from "./lan";
 
 /** what the game screen picks up when a networked match starts */
@@ -54,7 +54,6 @@ export default function RoomsScreen({
   const [room, setRoom] = useState("");
   const [phase, setPhase] = useState("idle");
   const [role, setRole] = useState<"idle" | "host" | "guest">("idle");
-  const [ping, setPing] = useState(0);
   const [map, setMap] = useState(getSave().map || "island");
   const [mode, setMode] = useState<"ffa" | "tdm" | "duel">("ffa");
   const [friends, setFriends] = useState<FriendRow[]>([]);
@@ -105,7 +104,7 @@ export default function RoomsScreen({
     setRole(s.phase === "idle" ? "idle" : s.role);
     setPlayers(s.players);
     setRoom(s.code);
-    setPing(s.ping);
+
     if (s.error) setMsg(s.error);
   }, []);
 
@@ -424,9 +423,8 @@ export default function RoomsScreen({
                   <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} dir="ltr" placeholder={t("کد اتاق", "room code")} className="w-24 rounded-[8px] border border-white/15 bg-black/40 px-2 py-1 text-[12px]" />
                   <Btn variant="dark" silent onClick={() => void join()} className="px-2 py-1.5 text-[12px]">{t("ورود", "join")}</Btn>
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-white/45">
-                  <span>{t("وضعیت", "state")}: {phase} · {players.length} {t("نفر", "players")} {ping ? `· ${ping}ms` : ""}</span>
-                  <button type="button" className="underline" onClick={async () => { const p = await probeServer(); setMsg(`${p.ok ? "ok" : "mesh"} · ${p.ms}ms · ${p.via}`); }}>{t("تست سرور", "test server")}</button>
+                <div className="text-[10px] text-white/45">
+                  <span>{phase === "idle" ? t("هنوز وصل نشدی", "not connected yet") : t("وصل شدی", "connected")} · {players.length} {t("نفر توی اتاق", "in the room")}</span>
                 </div>
                 {room && (
                   <div className="mt-1 flex items-center gap-1">
@@ -474,11 +472,7 @@ export default function RoomsScreen({
                   </div>
                 ))}
               </div>
-              <div className="text-[10px] leading-relaxed text-white/40">
-                {t("اتاق روی سوکت زندهٔ ابری Supabase وصل می‌شود و اگر در دسترس نباشد، خودکار روی رلهٔ کلادفلر و سپس شبکهٔ MQTT می‌رود. لینک فعلی: ",
-                   "the room runs on the Supabase Realtime socket and falls back to the Cloudflare relay, then the MQTT mesh. link: ")}
-                <span dir="ltr">{sess.current?.transport ?? (relayBaseUrl() ? "relay" : "auto")}</span>
-              </div>
+
             </>
           )}
 

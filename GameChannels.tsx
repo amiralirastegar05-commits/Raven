@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { Check, Copy, ExternalLink, Gift, Radio, X } from "lucide-react";
+import { addCoins, addGems, getSave, updateSave, useSave } from "./storage";
+import { copyText as copyReliable } from "./common";
+import { sfx } from "./audio";
+import { useLang } from "./i18n";
+import "./after.css";
+
+/** the game's own channel and group: reachable from the lobby header */
+export const GAME_LINKS: [string, string, string][] = [
+  ["گروه بازی", "Game group", "https://eitaa.com/joinchat/1780156284Ce4aeeac5cb"],
+  ["کانال بازی", "Game channel", "https://eitaa.com/Raven_Game"],
+];
+
+/** joining pays once per link; the same ledger the developer page used */
+export function claimChannel(url: string): boolean {
+  const s = getSave();
+  if (s.storm.channels?.[url]) return false;
+  addCoins(400);
+  addGems(2);
+  updateSave({ storm: { ...s.storm, channels: { ...(s.storm.channels || {}), [url]: 1 } } });
+  sfx.coin();
+  return true;
+}
+
+export function GameChannels({ onClose }: { onClose: () => void }) {
+  const save = useSave();
+  const fa = useLang() === "fa";
+  const [msg, setMsg] = useState("");
+  const claimed = (url: string) => !!save.storm.channels?.[url];
+  const claim = (url: string) => {
+    sfx.click();
+    setMsg(claimChannel(url) ? (fa ? "۴۰۰ ری‌کوین و ۲ الماس اضافه شد" : "400 RayCoins + 2 gems added") : "");
+  };
+  const copy = async (url: string) => {
+    const ok = await copyReliable(url);
+    setMsg(ok ? (fa ? "کپی شد" : "copied") : fa ? "خودت انتخاب کن و کپی کن" : "select & copy");
+  };
+  return (
+    <div className="rv-links-wrap" role="dialog" aria-modal="true" dir={fa ? "rtl" : "ltr"}>
+      <div className="rv-links-scrim" onClick={onClose} />
+      <section className="rv-links">
+        <header>
+          <b><Radio size={15} />{fa ? "کانال و گروه بازی" : "Game channel & group"}</b>
+          <button type="button" aria-label={fa ? "بستن" : "close"} onClick={onClose}><X size={16} /></button>
+        </header>
+        <p>{fa ? "خبرهای آپدیت، جایزه و مسابقه‌ها این‌جاست. عضو شو و جایزه‌اش را همین‌جا بگیر." : "Updates, prizes and events live here. Join, then collect the reward right here."}</p>
+        {GAME_LINKS.map(([faName, enName, url]) => {
+          const joined = claimed(url);
+          return (
+            <div key={url} className="rv-links-row">
+              <b>{fa ? faName : enName}</b>
+              <code dir="ltr">{url}</code>
+              <div>
+                <button type="button" className="is-gold" disabled={joined} onClick={() => claim(url)}>
+                  {joined ? <><Check size={13} />{fa ? "جایزه گرفتی" : "claimed"}</> : <><Gift size={13} />{fa ? "عضو شدم · جایزه" : "joined · reward"}</>}
+                </button>
+                <button type="button" onClick={() => { try { window.open(url, "_blank", "noopener,noreferrer"); } catch { /* the webview may block it */ } }}>
+                  <ExternalLink size={13} />{fa ? "باز کن" : "open"}
+                </button>
+                <button type="button" aria-label={fa ? "کپی" : "copy"} onClick={() => void copy(url)}><Copy size={13} /></button>
+              </div>
+            </div>
+          );
+        })}
+        {msg && <strong className="rv-links-msg">{msg}</strong>}
+      </section>
+    </div>
+  );
+}

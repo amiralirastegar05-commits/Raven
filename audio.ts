@@ -1,6 +1,24 @@
-/* Procedural sound engine (WebAudio) — no external assets required. */
+/* Procedural sound engine (WebAudio) plus the recorded samples shipped in
+   assets/sfx: a real reload, a dry trigger, the kill confirm and three
+   headshot stingers. Everything else is still synthesised. */
+
+import emptyUrl from "./assets/sfx/empty.mp3";
+import head1 from "./assets/sfx/head1.mp3";
+import head2 from "./assets/sfx/head2.mp3";
+import head3 from "./assets/sfx/head3.mp3";
+import killUrl from "./assets/sfx/kill.mp3";
+import reloadUrl from "./assets/sfx/reload.mp3";
+import reload2Url from "./assets/sfx/reload2.mp3";
 
 type AmbientKind = "wind" | "city" | "industrial" | "cyber" | "desert" | "none";
+
+/** one entry per recorded family; a family may hold several takes */
+const SAMPLES: Record<string, string[]> = {
+  kill: [killUrl],
+  head: [head1, head2, head3],
+  reload: [reloadUrl, reload2Url],
+  empty: [emptyUrl],
+};
 
 class Sfx {
   ctx: AudioContext | null = null;
@@ -14,6 +32,9 @@ class Sfx {
   ambientGain: GainNode | null = null;
   ambientEnabled = true;
   lastStep = 0;
+  /** decoded takes, keyed by "family:index" */
+  private buffers = new Map<string, AudioBuffer>();
+  private loading = false;
 
   init() {
     if (this.ctx) return;
@@ -52,6 +73,7 @@ class Sfx {
       this.reverbSend.gain.value = 0.28;
       this.reverbSend.connect(this.reverb);
       this.reverb.connect(this.master);
+      void this.loadSamples();
     } catch {
       this.ctx = null;
     }
@@ -60,6 +82,11 @@ class Sfx {
   resume() {
     this.init();
     if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+  }
+
+  /** how many recorded takes are decoded (used by the offline check) */
+  get loadedSamples() {
+    return this.buffers.size;
   }
 
   setVolume(v: number) {
@@ -170,6 +197,55 @@ class Sfx {
   }
 
   /* ---------- game sounds ---------- */
+  /* ---------------- recorded takes ---------------- */
+  private async loadSamples() {
+    const ctx = this.ctx;
+    if (!ctx || this.loading) return;
+    this.loading = true;
+    for (const [family, list] of Object.entries(SAMPLES)) {
+      for (let i = 0; i < list.length; i++) {
+        const key = family + ":" + i;
+        if (this.buffers.has(key)) continue;
+        try {
+          const res = await fetch(list[i]);
+          const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+          this.buffers.set(key, buf);
+        } catch {
+          /* a missing take simply keeps the synthesised fallback */
+        }
+      }
+    }
+    this.loading = false;
+  }
+
+  /** plays one take of a family; returns false when nothing is decoded yet */
+  private sample(family: string, opts: { gain?: number; rate?: number; pan?: number } = {}): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !this.fxBus) return false;
+    const list = SAMPLES[family];
+    if (!list) return false;
+    const take = Math.floor(Math.random() * list.length);
+    const buf = this.buffers.get(family + ":" + take) || this.buffers.get(family + ":0");
+    if (!buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = opts.rate ?? 1;
+    const g = ctx.createGain();
+    g.gain.value = opts.gain ?? 0.9;
+    let tail: AudioNode = g;
+    const pan = opts.pan ?? 0;
+    if (pan !== 0 && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p);
+      tail = p;
+    }
+    src.connect(g);
+    tail.connect(this.fxBus);
+    src.start();
+    return true;
+  }
+
   shot(dist = 0, pan = 0, own = false) {
     if (!this.ctx) return;
     const v = own ? 1 : Math.max(0.05, 1 - dist / 70) * 0.75;
@@ -195,9 +271,25 @@ class Sfx {
     if (head) this.tone(2600, 2900, 0.1, "square", 0.18, 0.05);
   }
   kill() {
+    if (this.sample("kill", { gain: 0.85, rate: 0.97 + Math.random() * 0.06 })) return;
     this.tone(660, 660, 0.12, "triangle", 0.4);
     this.tone(990, 990, 0.18, "triangle", 0.4, 0.09);
     this.tone(1320, 1320, 0.3, "triangle", 0.35, 0.18, 0, 0.3);
+  }
+  /** the small skull that pops up after a headshot also gets its own sting */
+  headshot() {
+    if (this.sample("head", { gain: 0.8, rate: 0.98 + Math.random() * 0.05 })) return;
+    this.hitMarker(true);
+  }
+  /** seating a fresh magazine */
+  reloadSound() {
+    if (this.sample("reload", { gain: 0.8 })) return;
+    this.clank();
+  }
+  /** trigger pulled on an empty chamber */
+  empty() {
+    if (this.sample("empty", { gain: 0.75, rate: 0.98 + Math.random() * 0.05 })) return;
+    this.click();
   }
   coin() {
     this.tone(1568, 1568, 0.08, "square", 0.12, 0.2);

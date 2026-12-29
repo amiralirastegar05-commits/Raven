@@ -6,7 +6,7 @@ import {isMelee} from "./weapons";
 import {StormHQ,DropMap,modify} from "./StormHQ";
 import { posters,modeArt } from "./StormArt";
 import { NightWeather, MusicToggle, nightState, division } from "./Nightfall";
-import { PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy } from "lucide-react";
+import { PackageOpen, Medal, Check, Shuffle, Map as MapIcon, Image as ImageIcon, ScanLine, Gauge, ChartNoAxesColumn, ChevronRight, Clock3, Crosshair, Gift, House, Languages, MapPin, Music2, Plus, Rotate3D, Settings, ShoppingBag, SlidersHorizontal, Target, UserRound, UsersRound, Trophy, Radio } from "lucide-react";
 import { art, locationArt, Launch, RavenMark } from "./Skyline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CharacterPreview from "./CharacterPreview";
@@ -29,6 +29,7 @@ import { WEAPONS, getWeapon, weaponStats, type WeaponDef } from "./weapons";
 import { FINISHES } from "./finishes";
 import { CHARMS, DEFAULT_ATTACH, SCOPES, STICKERS, attachmentsOf, type AttachmentSet } from "./attachments";
 import LayoutEditor from "./LayoutEditor";
+import { GameChannels } from "./GameChannels";
 import ModePicker from "./ModePicker";
 import { PASS_PRICE_GEMS, achList, missionList, buyPass, passActive, passDaysLeft, syncDay, wheelReady } from "./progress";
 import { MODES, getMode } from "./modes";
@@ -150,7 +151,7 @@ export function sanitizeName(s: string) {
 /* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
-const NAME_COST = 2000;
+const NAME_COST = 5000;
 
 function Group({ icon, color, title, children }: { icon: string; color: string; title: string; children: ReactNode }) {
   return (
@@ -254,6 +255,9 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
           </Row>
           <Row label={t("set.controlSize")} hint={t("set.controlSizeHint")}>
             <Slider value={s.controlScale} min={0.7} max={1.5} step={0.05} onChange={(v) => updateSettings({ controlScale: v })} />
+          </Row>
+          <Row label={t("set.hudOpacity")} hint={t("set.hudOpacityHint")}>
+            <Slider value={s.hudOpacity ?? 1} min={0.35} max={1} step={0.05} onChange={(v) => updateSettings({ hudOpacity: v })} />
           </Row>
           <Row label={t("set.layout")} hint={t("set.layoutHint")}>
             <div className="flex items-center gap-1.5">
@@ -1696,11 +1700,12 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
     ["shop", fa?"فروشگاه":"Store", ShoppingBag],
   ] as const;
   const [bay,setBay]=useState("");
+  const [links,setLinks]=useState(false);
   const [hq,showHQ]=useState(false);
-  const hideScene = covered || askName||hq;
+  const hideScene = covered || askName||hq||links;
   return (
     <div className="rv-home absolute inset-0" aria-hidden={covered} inert={covered} data-covered={covered || undefined}>
-      <div dir="ltr" className="rv-lobby" inert={askName||hq||!!bay} data-scene={save.storm.lobby||0}>
+      <div dir="ltr" className="rv-lobby" inert={askName||hq||!!bay||links} data-scene={save.storm.lobby||0}>
         <div className="rv-scene" style={save.storm.lobby?{backgroundImage:"linear-gradient(180deg,#051021ab,transparent 45%,#071427aa 86%,#020810ed),url("+(save.storm.lobby===1?posters.gulfdock:posters.station)+")"}:undefined} />
         {!hideScene&&!REDUCED_MOTION&&<NightWeather light={LOW_END||save.settings.quality==="low"}/>}
         <header className="rv-bar">
@@ -1711,6 +1716,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
           <nav aria-label={fa?"منوی اصلی":"Main menu"}>
             {tabs.map(([s,label,Glyph])=> <button key={s} data-nav={s} aria-current={s==="menu"?"page":undefined}
               onClick={()=>s==="menu"?setGroove(false):nav(s)}><Glyph/><span>{label}</span></button>)}
+            <button data-nav="links" aria-pressed={links} onClick={()=>{sfx.click();setLinks(true);}}><Radio/><span>{fa?"کانال‌ها":"Channels"}</span></button>
           </nav>
           <div className="rv-funds">
             <button title={fa?"ری‌کوین‌ها":"RayCoins"} onClick={()=>nav("shop")}><Coin/><b>{save.coins.toLocaleString("en-US")}</b><Plus/></button>
@@ -1787,6 +1793,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
       </div>
 
       {bay&&<AfterHub start={bay} close={()=>setBay("")}/>}
+      {links&&<GameChannels onClose={()=>setLinks(false)}/>}
       <DevDoor {...door} />
       {hq&&<StormHQ close={()=>showHQ(false)}/>}
       {askName && <NameModal onDone={() => setAskName(false)} />}

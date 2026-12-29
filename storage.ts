@@ -192,6 +192,8 @@ export interface Settings {
   layout: Partial<Record<ControlId, BtnBox>>;
   /** controls switched off in the layout editor */
   hiddenControls?: ControlId[];
+  /** opacity of the on-screen touch buttons (0.35 - 1) */
+  hudOpacity?: number;
   /** touch / gamepad / keyboard+mouse — "touch" is the factory default */
   controlMode?: ControlMode;
   /** keyboard + mouse codes per command (KeyboardEvent.code, or "Mouse0".."Mouse4") */
@@ -215,7 +217,7 @@ export interface Stats {
 
 export interface StormData {
  classicBR?:boolean; xlDrop?:{x:number,z:number}|null; xlRole?:number;
- size?:1|2|4; drop?:{x:number,z:number}|null; checkin?:string;days?:number;prestige?:number;clan?:string;accessory?:number;mastery?:Record<string,number>;evolution?:Record<string,number>; lobby?:number; frame?:number; spin?:string;
+ size?:1|2|4; drop?:{x:number,z:number}|null; checkin?:string;days?:number;prestige?:number;clan?:string;accessory?:number;mastery?:Record<string,number>;evolution?:Record<string,number>; lobby?:number; frame?:number; spin?:string; spinAt?:number;
  week?:string; claims?:number[]; wins?:number; kills?:number; runs?:number; blackout?:number;
  scale?:number; shadows?:boolean; shake?:boolean; grip?:boolean; barrel?:boolean; magazine?:boolean;
  /** creator channels already claimed (url -> 1) */
@@ -264,11 +266,13 @@ export interface SaveData {
   langSet: boolean;
   botCount: number;
   lastDaily: number;
+  /** the moment of the last wheel spin: a second gate next to `wheelDay` */
+  wheelAt?: number;
   settings: Settings;
   stats: Stats;
   /** battle-pass card expiry (0 = not owned) */
   pass: number;
-  night?: { tiers:number[]; crates:number; opened:number; music?:boolean; rating:number; lastPoints:number };
+  night?: { tiers:number[]; crates:number; opened:number; music?:boolean; rating:number; lastPoints:number; bonus?:number };
   /** daily missions: the local day they belong to, progress and claimed ids */
   daily: { day: string; progress: Record<string, number>; claimed: string[] };
   /** ids of achievement rewards already claimed */
@@ -342,6 +346,11 @@ function defaults(): SaveData {
       scopeSens: 1,
       aimToggle: false,
       layout: {},
+      /* the lean / inspect / grenade-type / heal column used to sit on top of
+         the weapon switch buttons; it starts hidden and can be brought back
+         from the layout editor */
+      hiddenControls: ["leanL", "leanR", "inspect", "nadeType", "heal"],
+      hudOpacity: 1,
       controlMode: "touch",
       padLook: 1,
       mouseSense: 1,
@@ -351,6 +360,7 @@ function defaults(): SaveData {
     daily: { day: "", progress: {}, claimed: [] },
     achieved: [],
     wheelDay: "",
+    wheelAt: 0,
     records: {},
     cos: { ...DEFAULT_COS },
   };
@@ -390,6 +400,7 @@ function load(): SaveData {
       daily: p.daily && typeof p.daily === "object" ? { day: String(p.daily.day || ""), progress: p.daily.progress || {}, claimed: Array.isArray(p.daily.claimed) ? p.daily.claimed : [] } : d.daily,
       achieved: Array.isArray(p.achieved) ? p.achieved.filter((x: unknown) => typeof x === "string") : d.achieved,
       wheelDay: typeof p.wheelDay === "string" ? p.wheelDay : "",
+      wheelAt: typeof p.wheelAt === "number" && Number.isFinite(p.wheelAt) ? p.wheelAt : 0,
       thirdPerson: p.thirdPerson === true,
       rootApplied: typeof p.rootApplied === "number" && Number.isFinite(p.rootApplied) ? p.rootApplied : undefined,
       rootStamp: typeof p.rootStamp === "number" && Number.isFinite(p.rootStamp) ? p.rootStamp : undefined,
@@ -474,6 +485,10 @@ function sanitizeSettings(base: Settings, saved: Partial<Settings> | undefined):
   const out: Settings = { ...base, ...(saved || {}) };
   if (out.controlMode !== "touch" && out.controlMode !== "gamepad" && out.controlMode !== "kbm") out.controlMode = "touch";
   out.padLook = clampNum(out.padLook, 0.4, 2.5, 1);
+  out.hudOpacity = clampNum(out.hudOpacity, 0.35, 1, 1);
+  out.hiddenControls = (Array.isArray(out.hiddenControls) ? out.hiddenControls : []).filter(
+    (id): id is ControlId => CONTROL_IDS.includes(id as ControlId),
+  );
   out.mouseSense = clampNum(out.mouseSense, 0.3, 3, 1);
   const key = { ...(out.keyBind || {}) };
   for (const a of INPUT_ACTIONS) if (typeof key[a] !== "string" || !key[a]) delete key[a];
@@ -509,7 +524,7 @@ export function resetSettings() {
 /* ---------------- weapon upgrades ---------------- */
 export const WEAPON_MAX_LEVEL = 5;
 /** price of going from level n to n+1 (index 0 = 1 -> 2) */
-export const UPGRADE_COST = [3000, 8000, 20000, 45000];
+export const UPGRADE_COST = [7500, 20000, 50000, 110000];
 
 export function weaponLevel(id: string): number {
   const n = state.weaponLevels?.[id];

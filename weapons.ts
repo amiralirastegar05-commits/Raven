@@ -71,7 +71,7 @@ export const WEAPONS: WeaponDef[] = [
   {"id":"trident","fa":"نیزه‌دریا","name":"Trident","icon":"knife","tagline":"Melee • 3.65m","taglineFa":"برد ضربه 3.65 متر","mag":1,"reserve":0,"cooldown":0.75,"scopeFov":45,"recoil":0,"damage":147,"headDamage":147,"reload":1,"price":11400,"accent":"#4affff","rarity":"Mythic"},
   {"id":"knife","name":"Talon","fa":"چاقوی چنگال","icon":"rifle","tagline":"Melee • 2.7m","taglineFa":"ضربه از نزدیک","cooldown":0.44,"scopeFov":44,"recoil":0.12,"accent":"#82f0ed","price":0,"rarity":"Uncommon","damage":108,"headDamage":160,"mag":1,"reserve":0,"reload":0.2,"pellets":1,"spread":0.017},
   {id:"lynx",name:"Lynx S",fa:"سیاه‌گوش",icon:"rifle",tagline:"Agile scout rifle",taglineFa:"چابک و دقیق",cooldown:.31,scopeFov:20,recoil:.53,accent:"#50d8e8",price:0,rarity:"Rare",damage:58,headDamage:115,mag:12,reserve:60,reload:1.68,spread:.017},
-  {id:"solstice",name:"Solstice",fa:"خورشید",icon:"sniper",tagline:"Precision marksman",taglineFa:"تک‌تیرانداز دوربرد",cooldown:.84,scopeFov:8,recoil:.86,accent:"#ff9a3e",price:6000,rarity:"Legendary",damage:108,headDamage:175,mag:5,reserve:30,reload:2.45,spread:.022},
+  {id:"solstice",name:"Solstice",fa:"خورشید",icon:"sniper",tagline:"Precision marksman",taglineFa:"تک‌تیرانداز دوربرد",cooldown:.84,scopeFov:8,recoil:.86,accent:"#ff9a3e",price: 18000,rarity:"Legendary",damage:108,headDamage:175,mag:5,reserve:30,reload:2.45,spread:.022},
   {
     id: "rail", icon: "rifle", name: "Ion Rail", fa: "یون ریل", tagline: "Fast cycle · deep zoom", taglineFa: "شلیک سریع · زوم عمیق",
     cooldown: 0.5, scopeFov: 10, recoil: 0.65, accent: "#7ef0ff", price: 0, rarity: "Common",
@@ -84,44 +84,44 @@ export const WEAPONS: WeaponDef[] = [
   },
   {
     id: "viper", icon: "sniper", name: "Viper DSR", fa: "وایپر", tagline: "Quick-scope · blazing cycle", taglineFa: "کوچک و تند · برای نبرد نزدیک",
-    cooldown: 0.4, scopeFov: 19, recoil: 1.6, accent: "#34d399", price: 4200, rarity: "Rare",
+    cooldown: 0.4, scopeFov: 19, recoil: 1.6, accent: "#34d399", price: 12600, rarity: "Rare",
     mag: 6, reserve: 30, reload: 2.0,
   },
   {
     id: "nova", icon: "sniper", name: "Nova Lance", fa: "نووا لنس", tagline: "Extreme zoom · feather kick", taglineFa: "زوم بالا · لگد نرم",
-    cooldown: 1.0, scopeFov: 7, recoil: 0.45, accent: "#a78bfa", price: 12000, rarity: "Epic",
+    cooldown: 1.0, scopeFov: 7, recoil: 0.45, accent: "#a78bfa", price: 36000, rarity: "Epic",
     mag: 4, reserve: 16, reload: 2.8,
   },
   {
     id: "titan", icon: "rifle", name: "Titan Breaker", fa: "تایتان", tagline: "Premium all-round powerhouse", taglineFa: "قدرت همه‌کاره · سطح بالا",
-    cooldown: 0.45, scopeFov: 11, recoil: 0.6, accent: "#f59e0b", price: 20000, rarity: "Legendary",
+    cooldown: 0.45, scopeFov: 11, recoil: 0.6, accent: "#f59e0b", price: 60000, rarity: "Legendary",
     mag: 8, reserve: 40, reload: 2.2,
   },
   {
     id: "ghost", icon: "rifle", name: "Ghost S", fa: "گوست", tagline: "Silent marksman · light kick", taglineFa: "تیرانداز بی‌صدا · لگد کم",
-    cooldown: 0.58, scopeFov: 13, recoil: 0.75, accent: "#a3e635", price: 6200, rarity: "Rare",
+    cooldown: 0.58, scopeFov: 13, recoil: 0.75, accent: "#a3e635", price: 18600, rarity: "Rare",
     mag: 10, reserve: 50, reload: 2.1,
   },
 
   /* ---- automatics and the sidearm: they fire while the trigger is held ---- */
   {
     id: "smg", icon: "rifle", name: "Wasp SMG", fa: "زنبور", tagline: "Full auto · close quarters", taglineFa: "رگبار · نبرد نزدیک",
-    cooldown: 0.085, scopeFov: 26, recoil: 0.5, accent: "#3ef5c4", price: 1500, rarity: "Rare",
+    cooldown: 0.085, scopeFov: 26, recoil: 0.5, accent: "#3ef5c4", price: 4500, rarity: "Rare",
     damage: 21, headDamage: 34, mag: 32, reserve: 160, reload: 1.5, spread: 0.026,
   },
   {
     id: "ar", icon: "rifle", name: "Aegis AR", fa: "آیجیس", tagline: "Full auto · all round", taglineFa: "رگبار · همه‌کاره",
-    cooldown: 0.115, scopeFov: 20, recoil: 0.6, accent: "#ffb54a", price: 4800, rarity: "Epic",
+    cooldown: 0.115, scopeFov: 20, recoil: 0.6, accent: "#ffb54a", price: 14400, rarity: "Epic",
     damage: 31, headDamage: 52, mag: 30, reserve: 150, reload: 2.0, spread: 0.02,
   },
   {
     id: "sg", icon: "shotgun", name: "Breaker", fa: "شکافنده", tagline: "Pump · eight pellets", taglineFa: "تک‌شلیک · هشت ساچمه",
-    cooldown: 0.78, scopeFov: 26, recoil: 1.25, accent: "#ff7a3c", price: 2600, rarity: "Rare",
+    cooldown: 0.78, scopeFov: 26, recoil: 1.25, accent: "#ff7a3c", price: 7800, rarity: "Rare",
     damage: 15, headDamage: 22, pellets: 8, spread: 0.085, mag: 6, reserve: 30, reload: 2.5,
   },
   {
     id: "pistol", icon: "rifle", name: "Sidewinder", fa: "سایدوایندر", tagline: "Sidearm · quick draw", taglineFa: "سلاح کمری · سریع",
-    cooldown: 0.19, scopeFov: 30, recoil: 0.42, accent: "#5cf0ff", price: 800, rarity: "Uncommon",
+    cooldown: 0.19, scopeFov: 30, recoil: 0.42, accent: "#5cf0ff", price: 2400, rarity: "Uncommon",
     damage: 36, headDamage: 62, mag: 12, reserve: 72, reload: 1.3, spread: 0.018,
   },
 

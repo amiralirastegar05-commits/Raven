@@ -130,7 +130,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
         setMsg(
           r.reason === "rate_limit"
             ? t("۳ ثانیه صبر کن و دوباره بفرست", "wait 3 seconds between messages")
-            : t("پیام ارسال نشد · اتصال را چک کن", "failed to send · check connection")
+            : t("پیام نرفت · نتت رو چک کن", "failed to send · check connection")
         );
         return;
       }
@@ -215,7 +215,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
                 ))}
               </div>
               {board.length === 0 && (
-                <div className="py-6 text-center text-[11px] text-white/40">{busy ? "…" : t("هنوز رکوردی این دوره ثبت نشده", "no scores in this period yet")}</div>
+                <div className="py-6 text-center text-[11px] text-white/40">{busy ? "…" : t("این دوره هنوز رکوردی نیست", "no scores in this period yet")}</div>
               )}
               {board.map((r) => (
                 <div key={`${r.rank}-${r.name}`} className="flex items-center gap-1.5 rounded-[9px] border px-2 py-[6px]"
@@ -252,7 +252,7 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
           {tab === "friends" && (
             !user ? (
               <div className="rounded-[10px] border border-cyan-400/30 bg-cyan-400/10 px-2 py-2 text-[11px] leading-relaxed text-cyan-100">
-                {t("برای دوستان و گفتگو اول از بخش «حساب» با ایمیل یک حساب بساز. رتبه‌بندی، چت و بازی آنلاین بدون حساب در دسترس نیستند.", "create an account from the account screen first. Ranking, chat and online play all need one.")}
+                {t("برای دوستی و چت، اول از «حساب» با ایمیل ثبت‌نام کن. رتبه‌بندی، چت و بازی آنلاین بدون حساب کار نمی‌کنن.", "sign up with an email from the account screen first. Ranking, chat and online play all need one.")}
               </div>
             ) : (
               <>
@@ -307,9 +307,9 @@ export default function SocialScreen({ back, start = "board", onRoom }: { back: 
               </div>
               <div className="rounded-[10px] border border-white/10 bg-black/40 p-1.5">
                 <div className="mb-1 flex items-center justify-between text-[10px] font-black text-cyan-200">
-                  <span>{chan === "global" ? t("گفتگوی عمومی (۲۴ ساعته)", "lobby chat (24h history)") : chan}</span>
+                  <span>{chan === "global" ? t("چت عمومی (۲۴ ساعت)", "lobby chat (24h history)") : chan}</span>
                   <span className="text-white/35">
-                    {t("پیام‌ها بعد از ۲۴ ساعت پاک می‌شوند", "messages expire after 24h")}
+                    {t("پیام‌ها ۲۴ ساعت بعد پاک می‌شن", "messages expire after 24h")}
                   </span>
                 </div>
                 <div className="scroll-y max-h-[38vh] min-h-[120px] space-y-1">

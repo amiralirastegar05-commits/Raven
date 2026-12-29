@@ -739,6 +739,7 @@ export class Engine {
     sfx.startAmbient(def.ambient);
 
     (window as unknown as { __engine?: Engine }).__engine = this;
+    (window as unknown as { __sfx?: typeof import("./audio").sfx }).__sfx = sfx;
     this.renderer.compile(this.scene, this.camera);
     this.last = performance.now();
     this.loop();
@@ -2421,7 +2422,7 @@ export class Engine {
     }
     const clip = this.ensureAmmo(w.id);
     if (clip.mag <= 0) {
-      sfx.click();
+      sfx.empty();
       this.reload();
       return;
     }
@@ -2627,9 +2628,9 @@ export class Engine {
       addXp(10);
       addStats({ kills: 1, bestStreak: killer.streak, headshots: head ? 1 : 0 });
       sfx.kill();
+      if (head) { sfx.headshot(); this.cb.onPopup("HEADSHOT!", "head"); }
       sfx.coin();
       this.cb.onPopup(`+$${coins}`, "coin");
-      if (head) this.cb.onPopup("HEADSHOT!", "head");
       if (killer.streak >= 3) this.cb.onPopup(`${killer.streak} KILL STREAK!`, "streak");
     }
     this.after.death(victim,killer,head);
@@ -2744,7 +2745,7 @@ export class Engine {
     this.fire.held = false;
     this.fire.zoomed = false;
     this.cb.onPopup(`${this.weapon.name} · RELOAD`, "info");
-    sfx.clank();
+    sfx.reloadSound();
   }
   private finishReload() {
     const spec = ammoSpec(this.weapon);
