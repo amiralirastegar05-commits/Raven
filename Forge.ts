@@ -49,16 +49,55 @@ export function uniform(char:Character,accessory=0,onlyAccessory=false){
 }
 export function evolve(char:Character,lv:number){
  const s=char.skin;if(s.rarity!=="Mythic"||lv<2)return;
- const crest=kit(),scarab=kit();
+ const L=Math.min(10,Math.max(2,Math.round(lv)));
+ const crest=kit(),scarab=kit(),arm=kit(),back=kit(),crown=kit();
  for(const d of [-1,1]){
    for(let j=0;j<4;j++){
     scarab.part(d*(.33+j*.048),.634-j*.044,.102+j*.033,.161,.072,.479,j%2?s.gearColor:"#f8ba50",-.28,-d*.25);
-    if(lv>=3)crest.part(d*(.225+j*.06),.523+j*.054,.18,.082,.231,.094,j===3?"#ffdb79":s.accent,-.78,-.47*d);
+    if(L>=3)crest.part(d*(.225+j*.06),.523+j*.054,.18,.082,.231,.094,j===3?"#ffdb79":s.accent,-.78,-.47*d);
    }
+   // shoulder pauldrons
+   if(L>=4)for(let j=0;j<3;j++)
+    arm.part(d*(.315+j*.05),.702-j*.018,.02,.132-j*.02,.05,.185,j%2?s.accent:s.gearColor,-.34,-d*(.42+j*.1));
+   // chest studs that heat up with the tier
+   if(L>=5)for(let j=0;j<3;j++)
+    scarab.part(d*(.196+j*.028),.562-j*.076,.176,.036,.036,.036,L>=8?"#fff3c6":s.accent,0,0);
+   // swept back fins
+   if(L>=6)for(let j=0;j<3;j++)
+    back.part(d*(.13+j*.07),.6-j*.1,-.185,.05,.155+j*.03,.05,j===2?"#ffd45e":s.accent,.3,-d*.5);
+   // collar spikes
+   if(L>=8)for(let j=0;j<3;j++)
+    crown.part(d*(.10+j*.055),.735-j*.008,.10,.028,.10+j*.024,.028,j===1?"#fff0b8":s.accent,-.5,-d*.6);
  }
- scarab.part(0,.485,-.246,.143,.143,.031,"#df9341",0,.785);scarab.part(0,.486,-.274,.082,.082,.029,s.accent,0,.785);
- char.upper.add(scarab.mesh());if(lv>=3)char.head.add(crest.mesh());
+ scarab.part(0,.485,-.246,.143,.143,.031,"#df9341",0,.785);
+ scarab.part(0,.486,-.274,.082,.082,.029,s.accent,0,.785);
+ const hot=(m:T.Mesh,i:number)=>{const mm=m.material as T.MeshStandardMaterial;if(mm&&mm.emissive){mm.emissive.set(s.accent);mm.emissiveIntensity=i;}return m;};
+ char.upper.add(hot(scarab.mesh(),.05*L));
+ if(L>=3)char.head.add(hot(crest.mesh(),.06*L));
+ if(L>=4)char.upper.add(hot(arm.mesh(),.08*L));
+ if(L>=6)char.upper.add(hot(back.mesh(),.09*L));
+ if(L>=8)char.head.add(hot(crown.mesh(),.1*L));
+ // halo over the head
+ if(L>=7){
+  const halo=new T.Mesh(new T.TorusGeometry(.118,.009,6,30),new T.MeshStandardMaterial({color:"#ffeebb",emissive:"#ffcf4d",emissiveIntensity:.9,metalness:.72,roughness:.24}));
+  halo.rotation.x=Math.PI/2;halo.position.set(0,.868,0);char.head.add(halo);
+ }
+ // a second, wider ring floating round the shoulders
+ if(L>=9){
+  const ring=new T.Mesh(new T.TorusGeometry(.19,.006,6,34),new T.MeshStandardMaterial({color:"#ffffff",emissive:s.accent,emissiveIntensity:1.1,metalness:.6,roughness:.2}));
+  ring.rotation.x=Math.PI/2;ring.position.set(0,.70,0);char.head.add(ring);
+ }
+ // full aura + energy wings
+ if(L>=10){
+  const aura=new T.Mesh(new T.SphereGeometry(.5,16,12),new T.MeshBasicMaterial({color:s.accent,transparent:true,opacity:.10,depthWrite:false}));
+  aura.position.set(0,.32,0);aura.scale.set(1,1.34,.78);char.upper.add(aura);
+  const wing=kit();
+  for(const d of [-1,1])for(let j=0;j<4;j++)
+   wing.part(d*(.33+j*.105),.63+j*.07,-.235,.29-j*.045,.05,.135,j%2?"#ffe9a8":s.accent,.24,-d*(.55+j*.16));
+  char.upper.add(hot(wing.mesh(),.16));
+ }
 }
+
 export function evolveRifle(root:T.Object3D,id:string,lv:number){
  const w=getWeapon(id);if(w.rarity!=="Mythic"||lv<2)return;
  const b=kit();

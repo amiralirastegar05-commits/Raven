@@ -7,6 +7,11 @@ import head1 from "./assets/sfx/head1.mp3";
 import head2 from "./assets/sfx/head2.mp3";
 import head3 from "./assets/sfx/head3.mp3";
 import killUrl from "./assets/sfx/kill.mp3";
+import mgUrl from "./assets/sfx/mg.mp3";
+import pistolUrl from "./assets/sfx/pistol.mp3";
+import shotgunUrl from "./assets/sfx/shotgun.mp3";
+import sniperUrl from "./assets/sfx/sniper.mp3";
+import sniperMythicUrl from "./assets/sfx/sniper_mythic.mp3";
 import reloadUrl from "./assets/sfx/reload.mp3";
 import reload2Url from "./assets/sfx/reload2.mp3";
 
@@ -18,7 +23,22 @@ const SAMPLES: Record<string, string[]> = {
   head: [head1, head2, head3],
   reload: [reloadUrl, reload2Url],
   empty: [emptyUrl],
+  /* the recorded gunshots: one family per gun class */
+  "gun-pistol": [pistolUrl],
+  "gun-mg": [mgUrl],
+  "gun-shotgun": [shotgunUrl],
+  "gun-sniper": [sniperUrl],
+  "gun-mythisniper": [sniperMythicUrl],
 };
+
+/** which recorded take belongs to a weapon id */
+export function gunFamily(id: string, mythic: boolean): string | null {
+  if (id === "pistol") return "gun-pistol";
+  if (id === "smg" || id === "ar") return "gun-mg";
+  if (id === "sg") return "gun-shotgun";
+  if (id === "knife" || id === "karambit") return null;
+  return mythic ? "gun-mythisniper" : "gun-sniper";
+}
 
 class Sfx {
   ctx: AudioContext | null = null;
@@ -261,8 +281,19 @@ class Sfx {
     return true;
   }
 
-  shot(dist = 0, pan = 0, own = false) {
+  /** family: the take recorded for this gun class (null = synthesised only) */
+  shot(dist = 0, pan = 0, own = false, family: string | null = null) {
     if (!this.ctx) return;
+    if (family) {
+      const gain = own ? 0.95 : Math.max(0.06, 1 - dist / 70) * 0.8;
+      if (this.sample(family, { gain, pan, rate: 0.97 + Math.random() * 0.06 })) {
+        if (own) {
+          this.noise(0.05, "bandpass", 2400, 2000, 0.22, 0.38, 0, 0, 4);
+          this.noise(0.06, "bandpass", 1500, 1200, 0.26, 0.52, 0, 0, 4);
+        }
+        return;
+      }
+    }
     const v = own ? 1 : Math.max(0.05, 1 - dist / 70) * 0.75;
     this.noise(0.35, "lowpass", 5200, 260, 0.9 * v, 0, pan, 0.9);
     this.noise(0.08, "highpass", 3000, 1800, 0.7 * v, 0, pan, 0.4);

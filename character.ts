@@ -164,7 +164,10 @@ export class Character {
   private ownedParts:Array<{dispose():void}>=[];
 
 
+  /** the weapon currently in this body's hands (drives the recorded gunshot) */
+  gunId = "";
   equip(id:string) {
+    this.gunId = id;
     disposeBlocks(this.gunPivot);this.gunPivot.clear();
     const gun=buildGun(id);
     this.gunPivot.add(gun.group);

@@ -21,6 +21,7 @@ export const TESTERS=["علیرضا داورزنی","امیرعباس پاک د�
 export function AfterHub({start,close}:{start:string;close:()=>void}){
  const s=useSave(),st=s.storm,fa=s.lang==="fa",t=(a:string,b:string)=>fa?a:b;
  const [tab,go]=useState(start),[focus,select]=useState(s.secondary),[msg,show]=useState("");
+ const [ownOnly,setOwnOnly]=useState(false);
  const w=getWeapon(focus),owned=s.weapons.includes(w.id),level=levelInfo(s.xp).level,prestige=st.prestige||0;
  const today=Math.floor((Date.now()+12600000)/86400000),d=String(today),got=st.checkin===d,streak=(Number(st.checkin)===today-1?(st.days||0)%7:0)+1;
  const deal=getWeapon(MARKSMEN[1+today%14]),off=Math.floor(deal.price*.6);
@@ -45,8 +46,11 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">XL / CASPIAN</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
  <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("توسعه‌دهندگان","Developers"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
  {tab==="blades"?<div className="as-blades">
+ <button type="button" className="rv-owned as-owned" aria-pressed={ownOnly} onClick={()=>{setOwnOnly(v=>!v);sfx.click();}}>
+  <span>{ownOnly&&<Check/>}</span>{fa?"فقط خریداری‌شده":"Owned only"}
+ </button>
  <section className="as-shelf scroll-y">
- {WEAPONS.filter(v=>isMelee(v.id)).sort((a,b)=>a.price-b.price).map(v=><button key={v.id} data-item={v.id} data-tier={v.rarity} onClick={()=>{select(v.id);show("");sfx.click()}} aria-pressed={v===w}>
+ {WEAPONS.filter(v=>isMelee(v.id)&&(!ownOnly||s.weapons.includes(v.id))).sort((a,b)=>a.price-b.price).map(v=><button key={v.id} data-item={v.id} data-tier={v.rarity} onClick={()=>{select(v.id);show("");sfx.click()}} aria-pressed={v===w}>
  <WeaponArt id={v.id} className="as-icon"/><b>{fa?v.fa:v.name}</b><small>{v.id===s.secondary?<Check/>:s.weapons.includes(v.id)?t("خریداری‌شده","Owned"):"◈ "+v.price.toLocaleString()}</small></button>)}</section>
  <div className="as-weapon" data-tier={w.rarity}><div className="as-preview"><GunPreview id={w.id} at={DEFAULT_ATTACH} level={1}/><em>{w.rarity.toUpperCase()}</em></div>
  <strong>{fa?w.fa:w.name}</strong><div className="as-stats">
@@ -93,7 +97,7 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
      </div>
    })}
    {block===0&&<div className="as-testers">
-     <b>{t("تسترهای بازی","Playtesters")}</b>
+     <b>{t("با همکاری","in collaboration with")}</b>
      <small>{TESTERS.join(" · ")}</small>
    </div>}
   </div>)}

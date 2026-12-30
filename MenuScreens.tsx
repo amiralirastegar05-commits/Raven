@@ -53,7 +53,7 @@ import GunPreview from "./GunPreview";
 import WeaponArt from "./WeaponArt";
 import { CUSTOM_DEFAULT, CUSTOM_ID, SKINS, bodyURL, flagURL, getSkin, RARITY_COLOR, type SkinDef } from "./skins";
 import {
-  DAILY_AMOUNT, DAILY_COOLDOWN, STUDIO_GEMS, WEAPON_MAX_LEVEL, addCoins, buyStudio, claimDaily, dailyReady, getSave, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, studioOwned, unlockSkin, unlockWeapon, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
+  DAILY_AMOUNT, DAILY_COOLDOWN, STUDIO_GEMS, WEAPON_MAX_LEVEL, addCoins, buyStudio, EVOLVE_MAX, evolveCharacter, evolutionLevel, evolveCost, claimDaily, dailyReady, getSave, levelInfo, resetLayout, resetSettings, setFinish, spendCoins, spendGems, studioOwned, unlockSkin, unlockSkinGems, unlockWeapon, unlockWeaponGems, updateSave, updateSettings, upgradeCost, upgradeWeapon, useSave, weaponLevel,
   type Difficulty, type Quality,
 } from "./storage";
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
@@ -611,8 +611,15 @@ function SkinCard({ s, selected, owned, equipped, onClick }: { s: SkinDef; selec
             ? <span className="pill pill-green mt-[2px] px-1.5 py-[1px] text-[9px]"><IconCheck size={9} /> {lang === "fa" ? "مجهز" : "equipped"}</span>
             : <span className="pill pill-green mt-[2px] px-1.5 py-[1px] text-[9px]">{lang === "fa" ? "خریداری‌شده" : "owned"}</span>
         ) : (
-          <span className="pill pill-gold mt-[2px] px-1.5 py-[1px] text-[10px]">
-            <Coin size={10} /><span dir="ltr">{s.price.toLocaleString()}</span>
+          <span className="mt-[2px] flex items-center gap-1">
+            <span className="pill pill-gold px-1.5 py-[1px] text-[10px]">
+              <Coin size={10} /><span dir="ltr">{s.price.toLocaleString()}</span>
+            </span>
+            {!!s.gem && (
+              <span className="pill pill-violet px-1.5 py-[1px] text-[10px]">
+                <Gem size={9} /><span dir="ltr">{s.gem.toLocaleString()}</span>
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -699,8 +706,15 @@ function WeaponCard({
               <span className="pill pill-violet px-1 py-[1px] text-[9px]">{fa ? "خریداری‌شده" : "owned"}</span>
             )
           ) : (
-            <span className="pill pill-gold px-1 py-[1px] text-[10px]">
-              <Coin size={9} /><span dir="ltr">{w.price.toLocaleString()}</span>
+            <span className="flex flex-col items-end gap-[2px]">
+              <span className="pill pill-gold px-1 py-[1px] text-[10px]">
+                <Coin size={9} /><span dir="ltr">{w.price.toLocaleString()}</span>
+              </span>
+              {!!w.gem && (
+                <span className="pill pill-violet px-1 py-[1px] text-[9px]">
+                  <Gem size={8} /><span dir="ltr">{w.gem.toLocaleString()}</span>
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -777,6 +791,20 @@ export function WeaponScreen({ back }: { back: () => void }) {
       setMsg(t("shop.unlocked", { name: fa ? w.fa : w.name }));
     }
   };
+  const buyGems = () => {
+    const cost = w.gem ?? 0;
+    if (!cost) return buy();
+    if (save.gems < cost) {
+      sfx.error();
+      setMsg(t("shop.needGems"));
+      return;
+    }
+    if (unlockWeaponGems(w.id, cost)) {
+      sfx.buy();
+      updateSave({ weapon: w.id });
+      setMsg(t("shop.unlocked", { name: fa ? w.fa : w.name }));
+    }
+  };
 
   return (
     <ScreenFrame title={t("nav.weapons")} onBack={back}>
@@ -829,9 +857,18 @@ export function WeaponScreen({ back }: { back: () => void }) {
                   </div>
                 )
               ) : (
-                <Btn variant={save.coins >= w.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
-                  <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {w.price.toLocaleString()}
-                </Btn>
+                <div className="flex w-full items-stretch gap-1.5">
+                  <Btn variant={save.coins >= w.price ? "orange" : "gray"} className="flex flex-1 items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
+                    <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {w.price.toLocaleString()}
+                  </Btn>
+                  {!!w.gem && (
+                    <button type="button" onClick={buyGems}
+                      className="flex shrink-0 items-center justify-center gap-1 rounded-[11px] px-2.5 font-display text-base text-white"
+                      style={{ touchAction: "manipulation", background: save.gems >= w.gem ? "linear-gradient(180deg,#8b5cf6,#6d28d9)" : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.18)" }}>
+                      <Gem size={17} /> <span dir="ltr">{w.gem.toLocaleString()}</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             {owned && (
@@ -1217,6 +1254,7 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
   const save = useSave();
   const [sel, setSel] = useState(save.skin);
   const [mySkins, setMySkins] = useState(false);
+  const [myGuns, setMyGuns] = useState(false);
   const [tier,filter]=useState("");
   const [msg, setMsg] = useState("");
   const [tab, setTab] = useState<"skins" | "dances" | "weapons">("skins");
@@ -1251,7 +1289,8 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
     }
   };
   const skin = getSkin(sel);
-  const evolution=save.storm.evolution?.[sel]||1;
+  const evolution=evolutionLevel(sel);
+  const evoCost=evolveCost(sel);
   const owned = save.unlocked.includes(sel);
   const equipped = save.skin === sel;
   const passOn = passActive();
@@ -1281,6 +1320,20 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
       setMsg(t("shop.unlocked", { name: skin.name }));
     }
   };
+  const buyGems = () => {
+    const cost = skin.gem ?? 0;
+    if (!cost) return buy();
+    if (save.gems < cost) {
+      sfx.error();
+      setMsg(t("shop.needGems"));
+      return;
+    }
+    if (unlockSkinGems(skin.id, cost)) {
+      sfx.buy();
+      updateSave({ skin: skin.id });
+      setMsg(t("shop.unlocked", { name: skin.name }));
+    }
+  };
 
   /* --- armory inside the shop: same stock as the weapons screen --- */
   const wDef = getWeapon(wSel);
@@ -1294,6 +1347,20 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
       return;
     }
     if (unlockWeapon(wDef.id, wDef.price)) {
+      sfx.buy();
+      updateSave({ weapon: wDef.id });
+      setMsg(t("shop.unlocked", { name: faName && wDef.fa ? wDef.fa : wDef.name }));
+    }
+  };
+  const buyWeaponGems = () => {
+    const cost = wDef.gem ?? 0;
+    if (!cost) return buyWeapon();
+    if (save.gems < cost) {
+      sfx.error();
+      setMsg(t("shop.needGems"));
+      return;
+    }
+    if (unlockWeaponGems(wDef.id, cost)) {
       sfx.buy();
       updateSave({ weapon: wDef.id });
       setMsg(t("shop.unlocked", { name: faName && wDef.fa ? wDef.fa : wDef.name }));
@@ -1337,9 +1404,18 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                       </button>
                     )
                   ) : (
-                    <Btn variant={save.coins >= wDef.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-base" onClick={buyWeapon} silent>
-                      <IconBag size={17} /> {t("shop.unlock")} <Coin size={17} /> {wDef.price.toLocaleString()}
-                    </Btn>
+                    <div className="flex items-stretch gap-1.5">
+                      <Btn variant={save.coins >= wDef.price ? "orange" : "gray"} className="flex flex-1 items-center justify-center gap-1.5 py-1.5 text-base" onClick={buyWeapon} silent>
+                        <IconBag size={17} /> {t("shop.unlock")} <Coin size={17} /> {wDef.price.toLocaleString()}
+                      </Btn>
+                      {!!wDef.gem && (
+                        <button type="button" onClick={buyWeaponGems}
+                          className="flex shrink-0 items-center justify-center gap-1 rounded-[11px] px-2.5 font-display text-sm text-white"
+                          style={{ touchAction: "manipulation", background: save.gems >= wDef.gem ? "linear-gradient(180deg,#8b5cf6,#6d28d9)" : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.18)" }}>
+                          <Gem size={16} /> <span dir="ltr">{wDef.gem.toLocaleString()}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <div className="mt-1 h-6 text-[11px] font-bold leading-tight text-[#fde68a]">{msg}</div>
@@ -1362,10 +1438,10 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 <div className="flex items-center justify-center gap-1.5">
                   <span className="font-display text-outline text-lg leading-tight">{faName ? skin.fa ?? skin.name : skin.name}</span>
                   <RarityTag rarity={skin.rarity} />
-                  {owned&&skin.rarity==="Mythic"&&<button className="as-evolve" disabled={evolution>=3} onClick={()=>{
-                    if(!spendGems(10*evolution)){setMsg(faName?"الماس کافی نیست":"Not enough gems");return}
-                    modify({evolution:{...save.storm.evolution,[sel]:evolution+1}});sfx.armor();
-                  }}>Lv.{evolution}{evolution<3?" ↑ "+evolution*10+" ◆":" ★"}</button>}
+                  {owned&&skin.rarity==="Mythic"&&<button className="as-evolve" disabled={evolution>=EVOLVE_MAX} onClick={()=>{
+                    if(!save.gems||save.gems<evoCost){setMsg(faName?"الماس کافی نیست":"Not enough gems");sfx.error();return}
+                    if(evolveCharacter(sel)){sfx.armor();setMsg(faName?`ارتقا به سطح ${evolution+1}`:`Upgraded to Lv.${evolution+1}`)}
+                  }}>{evolution>=EVOLVE_MAX?`Lv.${EVOLVE_MAX} ★`:`Lv.${evolution} ↑ ${evoCost} ◆`}</button>}
                   {skin.flag && <img src={flagURL(skin.flag)} alt="" className="h-3 w-5 rounded-[2px] ring-1 ring-white/40" />}
                 </div>
                 {/* worn gear: hat / mask / backpack over the operator */}
@@ -1423,9 +1499,18 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                       </button>
                     )
                   ) : (
-                    <Btn variant={save.coins >= skin.price ? "orange" : "gray"} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
-                      <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {skin.price.toLocaleString()}
-                    </Btn>
+                    <div className="flex items-stretch gap-1.5">
+                      <Btn variant={save.coins >= skin.price ? "orange" : "gray"} className="flex flex-1 items-center justify-center gap-1.5 py-1.5 text-lg" onClick={buy} silent>
+                        <IconBag size={18} /> {t("shop.unlock")} <Coin size={18} /> {skin.price.toLocaleString()}
+                      </Btn>
+                      {!!skin.gem && (
+                        <button type="button" onClick={buyGems}
+                          className="flex shrink-0 items-center justify-center gap-1 rounded-[11px] px-2.5 font-display text-base text-white"
+                          style={{ touchAction: "manipulation", background: save.gems >= skin.gem ? "linear-gradient(180deg,#8b5cf6,#6d28d9)" : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.18)" }}>
+                          <Gem size={17} /> <span dir="ltr">{skin.gem.toLocaleString()}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <div role="status" className="rv-feedback">{msg}</div>
@@ -1568,10 +1653,13 @@ export function SkinScreen({ mode, back }: { mode: "characters" | "shop"; back: 
                 </span>
                 <span className="shrink-0 text-[11px] font-black tracking-wide text-[#ffe9a8]">{faName ? "زرادخانه" : "armory"}</span>
                 <span className="section-rule flex-1" />
+                <button type="button" className="rv-owned" aria-pressed={myGuns} onClick={()=>{sfx.click();setMyGuns(v=>!v);}}>
+                  <span>{myGuns&&<Check/>}</span>{faName ? "فقط خریداری‌شده" : "Owned only"}
+                </button>
               </div>
               <TierFilter value={tier} onSelect={filter}/>
               <div className="grid grid-cols-2 gap-2 pb-3 sm:grid-cols-3">
-                {WEAPONS.filter(w=>!isMelee(w.id)&&tierHit(w.rarity,save.weapons.includes(w.id),tier)).map((w) => (
+                {WEAPONS.filter(w=>!isMelee(w.id)&&(!myGuns||save.weapons.includes(w.id))&&tierHit(w.rarity,save.weapons.includes(w.id),tier)).map((w) => (
                   <WeaponCard
                     key={w.id}
                     w={w}
@@ -1855,11 +1943,21 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
 export function ProfileScreen({ back }: { back: () => void }) {
   const t = useT();
   const lang = useLang();
+  const fa = lang === "fa";
   const save = useSave();
   const myCreator = useIsCreator(save.name);
   const lv = levelInfo(save.xp);
   const st = save.stats;
   const skin = getSkin(save.skin);
+  const gear = getWeapon(save.weapon);
+  const night = nightState(save);
+  const rank = division(night.rating, fa);
+  const achs = achList();
+  const doneAch = achs.filter((a) => a.done).length;
+  const myGuns = WEAPONS.filter((w) => save.weapons.includes(w.id));
+  const mySkins = SKINS.filter((s) => save.unlocked.includes(s.id));
+  const mythicSkins = mySkins.filter((s) => s.rarity === "Mythic");
+  const [tab, setTab] = useState<"main" | "kit" | "public">("main");
   const kd = st.deaths ? st.kills / st.deaths : st.kills;
   const rate = st.matches ? Math.round((st.wins / st.matches) * 100) : 0;
   const cards: [string, string | number, string][] = [
@@ -1872,6 +1970,55 @@ export function ProfileScreen({ back }: { back: () => void }) {
     [t("prof.heads"), st.headshots, "scope"],
     [t("prof.deaths"), st.deaths, "skull"],
   ];
+  const tabs: ["main" | "kit" | "public", string][] = [
+    ["main", fa ? "نمای کلی" : "Overview"],
+    ["kit", fa ? "تجهیزات و دستاورد" : "Loadout & awards"],
+    ["public", fa ? "نمای عمومی" : "Public card"],
+  ];
+
+  /* the read-only card the rest of the island sees */
+  const publicCard = (
+    <Panel className="relative overflow-hidden" style={{ borderColor: "rgba(34,211,238,.42)" }}>
+      <div className="pointer-events-none absolute inset-0 opacity-30" style={{ background: `radial-gradient(120% 90% at 82% 0%, ${RARITY_COLOR[skin.rarity]}66, transparent 62%)` }} />
+      <div className="relative flex items-center gap-2 p-2">
+        <Avatar skinId={skin.id} size={58} ring={RARITY_COLOR[skin.rarity]} className="rounded-[12px]" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-display text-outline truncate text-[15px]">{save.name}</span>
+            {myCreator && <CreatorBadge />}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <span className="pill pill-gold px-1.5 py-[1px] text-[10px]">{fa ? "سطح" : "Lv"} {lv.level}</span>
+            <span className="pill px-1.5 py-[1px] text-[10px]" style={{ color: "#a5f3fc", borderColor: "rgba(34,211,238,.5)" }}>{rank.name}</span>
+            <span className="pill px-1.5 py-[1px] text-[10px]" style={{ color: RARITY_COLOR[skin.rarity], borderColor: `${RARITY_COLOR[skin.rarity]}88` }}>{fa ? skin.fa ?? skin.name : skin.name}</span>
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-[10px] font-bold text-white/60">
+            <Icon name={gear.icon === "knife" ? "knife" : "sniper"} size={11} color={gear.accent} />
+            <span className="truncate">{fa && gear.fa ? gear.fa : gear.name}</span>
+            <span className="text-white/30">•</span>
+            <span dir="ltr">Lv {weaponLevel(gear.id)}</span>
+          </div>
+        </div>
+      </div>
+      <div className="relative grid grid-cols-4 gap-1 px-2 pb-2">
+        {[
+          [fa ? "برد" : "Wins", st.wins],
+          [fa ? "کشته" : "Kills", st.kills],
+          [fa ? "K/D" : "K/D", kd.toFixed(2)],
+          [fa ? "دستاورد" : "Awards", `${doneAch}/${achs.length}`],
+        ].map(([l, v]) => (
+          <div key={String(l)} className="rounded-[9px] border border-white/10 bg-black/30 px-1 py-1 text-center">
+            <div className="font-display text-[13px] leading-none text-white" dir="ltr">{String(v)}</div>
+            <div className="mt-[2px] text-[9px] font-bold text-white/45">{l}</div>
+          </div>
+        ))}
+      </div>
+      <div className="relative border-t border-white/10 px-2 py-1 text-center text-[9.5px] font-bold leading-tight text-white/45">
+        {fa ? "این کارت را بقیهٔ بازیکن‌ها می‌بینند؛ پروفایل کامل فقط برای خودت است." : "This card is what other players see. The full profile stays with you."}
+      </div>
+    </Panel>
+  );
+
   return (
     <ScreenFrame title={t("prof.title")} onBack={back}>
       <div className="scroll-y flex h-full flex-col gap-2 pe-0.5">
@@ -1900,6 +2047,23 @@ export function ProfileScreen({ back }: { back: () => void }) {
           </div>
         </Panel>
 
+        <div className="flex shrink-0 items-center gap-1">
+          {tabs.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setTab(v)}
+              aria-pressed={tab === v}
+              className={`flex-1 rounded-[9px] px-1 py-[4px] text-[10px] font-black ${tab === v ? "pill-green" : "pill"}`}
+              style={{ touchAction: "manipulation", color: tab === v ? undefined : "rgba(255,255,255,.6)" }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "main" && (
+          <>
         <div className="grid grid-cols-4 gap-1.5">
           {cards.map(([label, value, icon], i) => (
             <StatTile
@@ -1947,8 +2111,108 @@ export function ProfileScreen({ back }: { back: () => void }) {
           })}
         </div>
         <div className="pb-1 text-center text-[10px] font-bold text-white/35">{t("prof.hint")}</div>
+          </>
+        )}
+
+        {tab === "kit" && (
+          <>
+            <Panel className="shrink-0 px-2 py-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: "linear-gradient(180deg,#67e8f9,#0e7490)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.5)" }}>
+                  <Icon name="sniper" size={12} color="#062a33" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#cffafe]">{fa ? "سلاح اصلی" : "Main gun"}</span>
+                <span className="shrink-0 text-[9px] font-bold text-white/45" dir="ltr">Lv {weaponLevel(gear.id)}/{WEAPON_MAX_LEVEL}</span>
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <WeaponArt id={gear.id} level={weaponLevel(gear.id)} className="h-[44px] w-[46%]" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-display truncate text-[13px] text-white">{fa && gear.fa ? gear.fa : gear.name}</span>
+                    <RarityTag rarity={gear.rarity} />
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 text-[9.5px] font-bold text-white/50">
+                    <span>{fa ? "خریداری‌شده" : "Owned"} <b dir="ltr">{myGuns.length}/{WEAPONS.length}</b></span>
+                    <span className="text-white/25">•</span>
+                    <span>{fa ? "اسکین" : "Skins"} <b dir="ltr">{mySkins.length}/{SKINS.length}</b></span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {myGuns.slice(0, 8).map((w) => (
+                      <span key={w.id} className="rounded-[6px] border px-1 py-[1px] text-[8.5px] font-bold" style={{ borderColor: `${w.accent}66`, color: `${w.accent}` }}>
+                        {fa && w.fa ? w.fa : w.name}
+                      </span>
+                    ))}
+                    {myGuns.length > 8 && <span className="text-[8.5px] font-bold text-white/40">+{myGuns.length - 8}</span>}
+                  </div>
+                </div>
+              </div>
+            </Panel>
+
+            <Panel className="shrink-0 px-2 py-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: "linear-gradient(180deg,#c4b5fd,#6d28d9)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.5)" }}>
+                  <Icon name="medal" size={12} color="#f5f3ff" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#ddd6fe]">{fa ? "شخصیت‌های افسانه‌ای" : "Mythic characters"}</span>
+                <span className="shrink-0 text-[9px] font-bold text-white/45" dir="ltr">{mythicSkins.length}</span>
+              </div>
+              {mythicSkins.length === 0 ? (
+                <div className="mt-1 text-[10px] font-bold text-white/40">{fa ? "هنوز شخصیت افسانه‌ای نداری" : "No mythic character yet"}</div>
+              ) : (
+                <div className="mt-1 flex flex-col gap-1">
+                  {mythicSkins.map((s) => {
+                    const el = evolutionLevel(s.id);
+                    return (
+                      <div key={s.id} className="flex items-center gap-1.5">
+                        <Avatar skinId={s.id} size={26} ring={RARITY_COLOR[s.rarity]} className="rounded-[7px]" />
+                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-extrabold text-white/85">{fa ? s.fa ?? s.name : s.name}</span>
+                        <span className="w-[34%] max-w-[120px]"><Meter value={el / EVOLVE_MAX} color="#a78bfa" height={6} /></span>
+                        <span className="shrink-0 text-[9.5px] font-black text-[#ddd6fe]" dir="ltr">Lv.{el}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Panel>
+
+            <div className="mt-0.5 flex items-center gap-2">
+              <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px]" style={{ background: "linear-gradient(180deg,#fde68a,#b45309)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55)" }}>
+                <Icon name="trophy" size={11} color="#3a1800" />
+              </span>
+              <span className="shrink-0 text-[11px] font-black tracking-wide text-[#fde68a]">{fa ? "دستاوردها" : "Achievements"}</span>
+              <span className="shrink-0 text-[9px] font-bold text-white/45" dir="ltr">{doneAch}/{achs.length}</span>
+              <span className="section-rule flex-1" />
+            </div>
+            <div className="flex flex-col gap-1">
+              {achs.map((a) => {
+                const accent = a.claimed ? "#34d399" : a.done ? "#fbbf24" : "#64748b";
+                return (
+                  <div key={a.id} className="flex items-center gap-1.5 rounded-[9px] border px-1.5 py-[3px]" style={{ borderColor: `${accent}44`, background: "rgba(8,13,28,.55)" }}>
+                    <span className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px]" style={{ background: `${accent}26`, border: `1px solid ${accent}88` }}>
+                      <Icon name={a.icon} size={11} color={accent} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[10px] font-extrabold text-white/85">{t(("ach." + a.id) as never, { n: a.goal })}</span>
+                    <span className="w-[26%] max-w-[86px]"><Meter value={a.progress} color={accent} height={5} /></span>
+                    <span className="shrink-0 text-[9px] font-black text-white/45" dir="ltr">{Math.round(a.progress * 100)}%</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="pb-1 text-center text-[10px] font-bold text-white/35">
+              {fa ? `رتبهٔ شبانه: ${rank.name} • اعتبار ${night.rating}` : `Night rank: ${rank.name} • ${night.rating} pts`}
+            </div>
+          </>
+        )}
+
+        {tab === "public" && (
+          <>
+            {publicCard}
+            <div className="pb-1 text-center text-[10px] font-bold text-white/35">
+              {fa ? "نام، سطح، رتبه، شخصیت و آمار عمومی؛ بقیهٔ جزئیات پیش خودت می‌ماند." : "Name, level, rank, character and public stats. Everything else stays private."}
+            </div>
+          </>
+        )}
       </div>
     </ScreenFrame>
   );
 }
-

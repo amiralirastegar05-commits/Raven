@@ -1,6 +1,9 @@
 import {water} from "./Caspian"
 import {isRoyale} from "./modes";
 import * as T from "three";
+
+/** story-based modes that open with a helicopter insert */
+const HELI_INTRO = ["story", "deliver", "rescue", "extraction", "tournament"];
 import type {Engine,Fighter} from "./engine";
 import {getSave} from "./storage";
 import {sfx} from "./audio";
@@ -53,7 +56,9 @@ export class StormField {
  for(let i=0;i<12;i++)this.vehicle((["car","bike","heli"] as VehicleKind[])[i%3],[-82,0,82][Math.floor(i/4)],[-98,-29,33,93][i%4]);
  }
  this.rain=makeRain(e.cfg.settings.quality==="low"?225:620);this.root.add(this.rain);this.rain.visible=false;
- }else if(!e.cfg.map.indoor&&e.mode!=="range"){
+ }else if(!e.cfg.map.indoor&&HELI_INTRO.includes(e.mode)){
+ /* only the modes that are built around a chopper get the fly-in: campaign,
+    team delivery, search & rescue, extraction and the cup */
  this.intro=vehicleModel("heli");this.root.add(this.intro);
  }
  if(e.mode==="range")this.range();
