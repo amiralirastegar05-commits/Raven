@@ -2122,7 +2122,7 @@ export function ProfileScreen({ back }: { back: () => void }) {
                   <Icon name="sniper" size={12} color="#062a33" />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#cffafe]">{fa ? "سلاح اصلی" : "Main gun"}</span>
-                <span className="shrink-0 text-[9px] font-bold text-white/45" dir="ltr">{weaponLevel(gear.id)}/{WEAPON_MAX_LEVEL}</span>
+                <span className="shrink-0 text-[9px] font-bold text-white/45" dir="ltr">Lv {weaponLevel(gear.id)}/{WEAPON_MAX_LEVEL}</span>
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <WeaponArt id={gear.id} level={weaponLevel(gear.id)} className="h-[44px] w-[46%]" />
