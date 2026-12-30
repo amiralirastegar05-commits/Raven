@@ -17,7 +17,7 @@ import { World, rayAABB } from "./world";
 import { Character, createViewmodel, type Viewmodel } from "./character";
 import { FX, Weather, Sky } from "./fx";
 import { SKINS, getSkin, shade, type SkinDef } from "./skins";
-import { sfx } from "./audio";
+import { gunFamily, sfx } from "./audio";
 import { addCoins, addXp, addStats, recordBest, type Settings, type Difficulty } from "./storage";
 
 import { trackDaily } from "./progress";
@@ -2473,7 +2473,7 @@ export class Engine {
     this.vmFlashT = 0.06;
     this.vmRecoil = 1;
     this.recoilPitch += (scoped ? 0.03 : 0.05) * w.recoil * (getSave().storm.grip?.76:1)*getScope(this.attach.scope).steady;
-    sfx.shot(0, 0, true);
+    sfx.shot(0, 0, true, gunFamily(this.weapon.id, this.weapon.rarity === "Mythic"));
     const timbre=MARKSMEN.indexOf(w.id);
     if(timbre>=0){sfx.tone(88+timbre*9,33+timbre,.29+timbre*.013,timbre%2?"triangle":"sine",.47);sfx.tone(1200+timbre*73,360+timbre*7,.045,"square",.052,w.cooldown*.58)}
     if (clip.mag === 0 && clip.reserve > 0) this.reload();
@@ -3490,7 +3490,7 @@ export class Engine {
     this.fx.tracer(ox, oy, oz, ex + dx * res.t, ey + dy * res.t, ez + dz * res.t, "#ffd9a0", 0.05, 0.18);
     f.char?.fire();
     const d = f.pos.distanceTo(this.camera.position);
-    sfx.shot(d, this.panOf(f.pos.x, f.pos.z), false);
+    sfx.shot(d, this.panOf(f.pos.x, f.pos.z), false, gunFamily(f.char?.gunId || this.weapon.id, false));
     if (res.target) {
       this.impactBody(res.target, ex + dx * res.t, ey + dy * res.t, ez + dz * res.t);
       this.damage(res.target, f, res.head ? sk.dmg * 1.6 : sk.dmg, res.head);
@@ -3558,7 +3558,7 @@ export class Engine {
     if (m.t === "sh") {
       this.fx.tracer(m.ox, m.oy, m.oz, m.ex, m.ey, m.ez, "#ffd9a0", 0.05, 0.2);
       const dist = Math.hypot(m.ox - this.camera.position.x, m.oy - this.camera.position.y, m.oz - this.camera.position.z);
-      sfx.shot(dist, this.panOf(m.ox, m.oz), false);
+      sfx.shot(dist, this.panOf(m.ox, m.oz), false, gunFamily(this.remoteWeapon.get(from) || this.weapon.id, false));
       f.char?.fire();
       return;
     }

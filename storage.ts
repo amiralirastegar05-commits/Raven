@@ -553,6 +553,32 @@ export function upgradeWeapon(id: string): boolean {
   return true;
 }
 
+/* ---------------- mythic character evolution (diamonds) ---------------- */
+/** top tier a mythic character can be pushed to */
+export const EVOLVE_MAX = 10;
+/** price of lv n -> n+1 in diamonds (index 0 = 2 -> 3) */
+export const EVOLVE_GEMS = [20, 40, 50, 60, 70, 80, 90, 100, 150];
+
+export function evolutionLevel(id: string): number {
+  const n = state.storm?.evolution?.[id];
+  return Math.max(1, Math.min(EVOLVE_MAX, Number.isFinite(n) ? (n as number) : 1));
+}
+
+/** 0 once the character is fully evolved */
+export function evolveCost(id: string): number {
+  const lv = evolutionLevel(id);
+  return lv >= EVOLVE_MAX ? 0 : EVOLVE_GEMS[lv - 1];
+}
+
+/** diamonds only; returns true when the character went up a tier */
+export function evolveCharacter(id: string): boolean {
+  const lv = evolutionLevel(id);
+  const cost = evolveCost(id);
+  if (!cost || !spendGems(cost)) return false;
+  updateSave({ storm: { ...state.storm, evolution: { ...(state.storm?.evolution || {}), [id]: lv + 1 } } });
+  return true;
+}
+
 /** save a hand-placed button layout (see LayoutEditor) */
 export function setLayout(layout: Partial<Record<ControlId, BtnBox>>) {
   updateSettings({ layout });
@@ -622,6 +648,14 @@ export function unlockWeapon(id: string, price: number): boolean {
   return true;
 }
 
+/** same gun, paid with diamonds instead of coins */
+export function unlockWeaponGems(id: string, gem: number): boolean {
+  if (state.weapons.includes(id)) return true;
+  if (!spendGems(gem)) return false;
+  updateSave({ weapons: [...state.weapons, id] });
+  return true;
+}
+
 /** the personal skin maker costs diamonds and nothing else */
 export const STUDIO_GEMS = 250;
 
@@ -641,6 +675,14 @@ export function unlockSkin(id: string, price: number): boolean {
   if (state.unlocked.includes(id)) return true;
   if (state.coins < price) return false;
   updateSave({ coins: state.coins - price, unlocked: [...state.unlocked, id] });
+  return true;
+}
+
+/** the same skin paid with diamonds */
+export function unlockSkinGems(id: string, gem: number): boolean {
+  if (state.unlocked.includes(id)) return true;
+  if (!spendGems(gem)) return false;
+  updateSave({ unlocked: [...state.unlocked, id] });
   return true;
 }
 
