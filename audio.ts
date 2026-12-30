@@ -285,16 +285,17 @@ class Sfx {
   shot(dist = 0, pan = 0, own = false, family: string | null = null) {
     if (!this.ctx) return;
     if (family) {
-      const gain = own ? 0.95 : Math.max(0.06, 1 - dist / 70) * 0.8;
+      // the recorded takes are hot, so everything is trimmed to sit under the HUD
+      const gain = own ? 0.46 : Math.max(0.04, 1 - dist / 70) * 0.4;
       if (this.sample(family, { gain, pan, rate: 0.97 + Math.random() * 0.06 })) {
         if (own) {
-          this.noise(0.05, "bandpass", 2400, 2000, 0.22, 0.38, 0, 0, 4);
-          this.noise(0.06, "bandpass", 1500, 1200, 0.26, 0.52, 0, 0, 4);
+          this.noise(0.05, "bandpass", 2400, 2000, 0.09, 0.38, 0, 0, 4);
+          this.noise(0.06, "bandpass", 1500, 1200, 0.11, 0.52, 0, 0, 4);
         }
         return;
       }
     }
-    const v = own ? 1 : Math.max(0.05, 1 - dist / 70) * 0.75;
+    const v = own ? 0.5 : Math.max(0.04, 1 - dist / 70) * 0.38;
     this.noise(0.35, "lowpass", 5200, 260, 0.9 * v, 0, pan, 0.9);
     this.noise(0.08, "highpass", 3000, 1800, 0.7 * v, 0, pan, 0.4);
     this.tone(170, 38, 0.32, "sine", 0.95 * v, 0, pan, 0.7);

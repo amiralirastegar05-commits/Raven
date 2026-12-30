@@ -25,7 +25,7 @@ export function Insertion({mapId}:{mapId:string}){
   <img src={xl?chart:locationArt(mapId)} alt=""/><RavenMark/>
   <section dir={fa?"rtl":"ltr"}>
    <small>05 &nbsp; / &nbsp; {mode?.name.toUpperCase()} &nbsp; • &nbsp; OFFLINE</small>
-   <h2>{xl?(fa?"کاسپین بزرگ":"Caspian XL"):map.name}</h2>
+   <h2>{xl?(fa?"جزیره بزرگ ایزولیتد":"Isolated Island"):map.name}</h2>
    <p>{xl?(fa?"نقشه را بزن و مقصد را نشانه بگذار. با تیمت به مقصد می‌پری. خط‌چین سفید زون بعدی را نشان می‌دهد.":"Mark the map to jump with your squad. The dashed circle shows the next safe zone."):isRoyale(s.mode)?(fa?"وقتی به محل فرود رسیدی بپر. چتر را خودت باز کن یا منتظر باز شدن خودکار آن بمان.":"Jump over your landing spot. Open the chute early or let it deploy automatically."):(fa?mode?.faDesc:mode?.desc)}</p>
    <div><i/></div>
   </section>
@@ -196,7 +196,7 @@ export function Results({r,mapId,onReplay,onExit}:{r:MatchResult;mapId:string;on
    {r.replay?<button className="as-watch" onClick={()=>open(true)}>▶ {fa?"بازپخش تاکتیکی بهترین حذف":"BEST PLAY"} · {Math.round(r.replay.distance)}m</button>:<small>RAVEN &nbsp; / &nbsp; AFTER ACTION &nbsp; 05</small>}
    {play&&r.replay&&<BestPlay r={r.replay} close={()=>open(false)}/>}
    <h1>{title}</h1>
-   <p>{fa?md?.fa:md?.name} &nbsp;·&nbsp; {xl?(fa?"کاسپین بزرگ":"Caspian XL"):locMap(lang,getMap(mapId)).name}</p>
+   <p>{fa?md?.fa:md?.name} &nbsp;·&nbsp; {xl?(fa?"جزیره بزرگ ایزولیتد":"Isolated Island"):locMap(lang,getMap(mapId)).name}</p>
    <div className="nf-place" dir="ltr"><Trophy/><strong>#{r.rank}</strong><b>/ {r.rows.length}</b><span>{r.mode==="range"?r.meta.obj+" "+(fa?"اصابت":"hits"):meta}</span></div>
    <div className="nf-stats">{[[t("menu.kills"),r.kills],[fa?"هدشات":"Headshots",r.headshots],[t("game.deaths"),r.deaths],[t("game.bestStreak"),r.bestStreak]].map(([key,v])=><div key={key}><strong>{v}</strong>{key}</div>)}</div>
    <div className="nf-awards" dir="ltr"><span><Coin size={18}/>+{r.coins}</span><span>+{r.xp} XP</span><span>+{n.lastPoints} RP</span><b>{rank.name}</b></div>
