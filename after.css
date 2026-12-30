@@ -2,6 +2,10 @@
 .as-hub header strong{color:#ffd365;font-size:1.28em}
 .as-hub nav{padding:2.05cqh 0}
 .as-blades{display:grid;grid-template-columns:55% 1fr;gap:2.4cqw;min-height:0;flex:1}
+/* the owned-only switch rides on top of the shelf, never over the weapon preview */
+.as-shelfwrap{display:flex;flex-direction:column;gap:.9cqh;min-height:0;min-width:0}
+.as-hub .as-owned{align-self:flex-start;font-size:.8em;padding-block:.1em;padding-inline:.7em;line-height:1.5;gap:.4em}
+.as-hub .as-owned span{width:.95em;height:.95em;display:grid;place-items:center}
 .as-shelf{display:grid;grid-template-columns:repeat(3,1fr);align-content:start;gap:1.2cqh;padding-inline-end:.8em}
 .as-hub .as-shelf button{flex-direction:column;background:linear-gradient(155deg,#111f31,#091424);position:relative;min-height:21cqh;gap:.22em;border-bottom:2px solid var(--r);overflow:hidden}
 .as-hub .as-shelf button[aria-pressed=true]{border:2px solid #ffc45a;background:radial-gradient(#3a3427,#181f26);color:#ffe19b}

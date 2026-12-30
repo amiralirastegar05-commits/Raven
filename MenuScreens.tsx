@@ -58,6 +58,7 @@ import {
 } from "./storage";
 import { HATS, MASKS, PACKS, type Cosmetics } from "./cosmetics";
 import { sfx } from "./audio";
+import { clearDeviceMusic, musicSnapshot, pickDeviceMusic, subscribeMusic } from "./music";
 import { RatePrompt, RateRow } from "./Rating";
 import { ControlPanel } from "./ControlPanel";
 import { forced, inShell, shouldAsk } from "./rating";
@@ -80,6 +81,57 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
     </button>
+  );
+}
+
+/** the player's own music: any audio file on the device drives the menus */
+function DeviceMusicRow() {
+  const fa = useLang() === "fa";
+  const [snap, setSnap] = useState(musicSnapshot());
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => subscribeMusic(() => setSnap(musicSnapshot())), []);
+  return (
+    <Row
+      label={fa ? "موزیک از گوشی من" : "Music from my device"}
+      hint={fa ? "هر فایل صوتی گوشی یا حافظه را انتخاب کن؛ تا وقتی برنامه باز است پخش می‌شود" : "pick any audio file on this device; it plays while the app stays open"}
+    >
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          className="pill px-2 py-[3px] text-[10px] text-white"
+          style={{ touchAction: "manipulation" }}
+          onClick={() => { sfx.click(); fileRef.current?.click(); }}
+        >
+          {fa ? "انتخاب فایل" : "choose file"}
+        </button>
+        {snap.source === "device" ? (
+          <>
+            <bdi className="max-w-[92px] truncate text-[10px] font-bold text-[#a5f3fc]" dir="auto">{snap.name}</bdi>
+            <button
+              type="button"
+              className="pill px-2 py-[3px] text-[10px] text-white/70"
+              style={{ touchAction: "manipulation" }}
+              onClick={() => { sfx.click(); clearDeviceMusic(); }}
+            >
+              {fa ? "پیش‌فرض" : "default"}
+            </button>
+          </>
+        ) : (
+          <bdi className="text-[10px] font-bold text-white/50" dir="ltr">{fa ? "آهنگ خودِ بازی" : "built-in track"}</bdi>
+        )}
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac,.opus"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) { if (pickDeviceMusic(f)) sfx.click(); else sfx.error(); }
+          e.currentTarget.value = "";
+        }}
+      />
+    </Row>
   );
 }
 
@@ -212,7 +264,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
   );
 
   /* one line for the humans behind the game: support, feedback and coin top-ups */
-  const SUPPORT_URL = "https://eitaa.com/AARSTGR";
+  const SUPPORT_URL = "https://eitaa.com/Raven_Support";
   const [supportMsg, setSupportMsg] = useState("");
   const renderSupport = (
     <Row label={lang === "fa" ? "ارتباط با ما" : "Contact us"}
@@ -226,12 +278,12 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
             sfx.click();
             try { window.open(SUPPORT_URL, "_blank", "noopener,noreferrer"); } catch { /* webview may block it */ }
             void copyReliable(SUPPORT_URL);
-            setSupportMsg(lang === "fa" ? "ایتا: AARSTGR (کپی شد)" : "Eitaa: AARSTGR (copied)");
+            setSupportMsg(lang === "fa" ? "ایتا: Raven_Support (کپی شد)" : "Eitaa: Raven_Support (copied)");
           }}
         >
           {lang === "fa" ? "ایتا" : "Eitaa"}
         </button>
-        <bdi dir="ltr" className="text-[10px] font-bold text-white/70">{supportMsg || "eitaa.com/AARSTGR"}</bdi>
+        <bdi dir="ltr" className="text-[10px] font-bold text-white/70">{supportMsg || "eitaa.com/Raven_Support"}</bdi>
       </div>
     </Row>
   );
@@ -256,6 +308,7 @@ export function SettingsPanel({ compact = false, onVolume }: { compact?: boolean
           <Toggle on={s.ambient} onChange={(v) => { updateSettings({ ambient: v }); sfx.ambientEnabled = v; }} />
         </Row>
       )}
+      {!compact && <DeviceMusicRow />}
     </>
   );
 
@@ -1798,7 +1851,7 @@ export function MainMenu({ go, covered = false }: { go: (s: Screen) => void; cov
   const rateAsk = !rateDone && !covered && !askName && (forced() || (inShell() && shouldAsk(save.stats.matches, save.storm)));
   /* sticky: the thank-you note stays up after the tap even though the save already marked it */
   useEffect(() => { if (rateAsk) setRateSeen(true); }, [rateAsk]);
-  const chosenMap = save.mode==="br"&&!save.storm.classicBR?(fa?"کاسپین بزرگ":"Caspian XL"):isRandomMap(save.map) ? (fa?"تصادفی":"Random") : locMap(lang,getMap(save.map)).name;
+  const chosenMap = save.mode==="br"&&!save.storm.classicBR?(fa?"جزیره بزرگ ایزولیتد":"Isolated Island"):isRandomMap(save.map) ? (fa?"تصادفی":"Random") : locMap(lang,getMap(save.map)).name;
   const dir = fa ? "rtl" : "ltr";
   const nav = (s:Screen) => {sfx.click();go(s);};
   const alert = achReady || missions.some(m=>m.done&&!m.claimed);

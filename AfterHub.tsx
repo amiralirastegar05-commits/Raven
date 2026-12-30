@@ -46,12 +46,14 @@ export function AfterHub({start,close}:{start:string;close:()=>void}){
  <header><button aria-label="back" onClick={close}><ArrowRight/></button><h2>{t("پایگاه غراب","Raven base")}</h2><span dir="ltr">XL / CASPIAN</span><strong>◈ {s.coins.toLocaleString()}</strong></header>
  <nav>{[["blades",t("سلاح سرد","Melee"),<Swords/>],["club",t("باشگاه","Club"),<Shield/>],["rewards",t("فروشگاه روز","Daily"),<BadgeCheck/>],["channel",t("توسعه‌دهندگان","Developers"),<Radio/>]].map(([k,l,ic])=><button key={String(k)} data-tab={k} aria-pressed={tab===k} onClick={()=>{go(String(k));show("");sfx.click()}}>{ic}{l}</button>)}</nav>
  {tab==="blades"?<div className="as-blades">
+ <div className="as-shelfwrap">
  <button type="button" className="rv-owned as-owned" aria-pressed={ownOnly} onClick={()=>{setOwnOnly(v=>!v);sfx.click();}}>
   <span>{ownOnly&&<Check/>}</span>{fa?"فقط خریداری‌شده":"Owned only"}
  </button>
  <section className="as-shelf scroll-y">
  {WEAPONS.filter(v=>isMelee(v.id)&&(!ownOnly||s.weapons.includes(v.id))).sort((a,b)=>a.price-b.price).map(v=><button key={v.id} data-item={v.id} data-tier={v.rarity} onClick={()=>{select(v.id);show("");sfx.click()}} aria-pressed={v===w}>
  <WeaponArt id={v.id} className="as-icon"/><b>{fa?v.fa:v.name}</b><small>{v.id===s.secondary?<Check/>:s.weapons.includes(v.id)?t("خریداری‌شده","Owned"):"◈ "+v.price.toLocaleString()}</small></button>)}</section>
+ </div>
  <div className="as-weapon" data-tier={w.rarity}><div className="as-preview"><GunPreview id={w.id} at={DEFAULT_ATTACH} level={1}/><em>{w.rarity.toUpperCase()}</em></div>
  <strong>{fa?w.fa:w.name}</strong><div className="as-stats">
  <span>{t("برد","Range")} <bdi>{REACH[w.id]} m</bdi></span><span>{t("قدرت","Damage")} {w.damage||108}</span><span>{t("فاصله ضربه","Cycle")} <bdi>{w.cooldown}s</bdi></span></div>

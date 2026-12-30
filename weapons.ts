@@ -39,11 +39,11 @@ export interface WeaponDef {
 
 export const WEAPONS: WeaponDef[] = [
   {
-    id: "awm", icon: "sniper", name: "AWM-S", fa: "ای‌دبلیوام", tagline: "Balanced bolt-action", taglineFa: "بالانس‌شده",
+    id: "awm", icon: "sniper", name: "DL", fa: "دی ال", tagline: "Balanced bolt-action", taglineFa: "بالانس‌شده",
     cooldown: 0.7, scopeFov: 14, recoil: 1, accent: "#6ad0ff", price: 0, gem: 0, rarity: "Common",
     mag: 5, reserve: 25, reload: 2.4,
   },
-  {"id":"falcon","name":"Falcon S","fa":"شاهین","icon":"sniper","tagline":"Precision marksman","taglineFa":"تیرانداز دقیق","cooldown":0.355,"scopeFov":16,"recoil":0.7,"accent":"#9bdd67","price":550,"gem":80,"rarity":"Uncommon","damage":68,"headDamage":126,"mag":10,"reserve":60,"reload":1.96,"pellets":1,"spread":0.017},
+  {"id":"falcon","name":"Zylat","fa":"زیلات","icon":"sniper","tagline":"Precision marksman","taglineFa":"تیرانداز دقیق","cooldown":0.355,"scopeFov":16,"recoil":0.7,"accent":"#9bdd67","price":550,"gem":80,"rarity":"Uncommon","damage":68,"headDamage":126,"mag":10,"reserve":60,"reload":1.96,"pellets":1,"spread":0.017},
   {"id":"tundra","name":"Tundra X","fa":"توندرا","icon":"sniper","tagline":"Deep zoom","taglineFa":"تک‌تیر دوربرد","cooldown":1.05,"scopeFov":6,"recoil":1.6,"accent":"#83cfff","price":530000,"gem":680,"rarity":"Legendary","damage":138,"headDamage":204,"mag":4,"reserve":24,"reload":2.8,"pellets":1,"spread":0.017},
   {"id":"drake","name":"Drake","fa":"اژدها","icon":"sniper","tagline":"Crimson rail","taglineFa":"شلیک آتشین","cooldown":0.48,"scopeFov":12,"recoil":0.92,"accent":"#ff485d","price":620000,"gem":780,"rarity":"Mythic","damage":92,"headDamage":184,"mag":8,"reserve":48,"reload":2.24,"pellets":1,"spread":0.017},
   {"id":"atlas","fa":"اطلس","name":"Atlas • 70","icon":"sniper","tagline":"Precision • 11°","taglineFa":"وزن متعادل","mag":5,"reserve":25,"cooldown":0.79,"scopeFov":11,"recoil":0.88,"damage":112,"headDamage":235,"reload":2.29,"price":0,"gem":0,"accent":"#c6edfa","rarity":"Rare"},
@@ -75,7 +75,7 @@ export const WEAPONS: WeaponDef[] = [
   {id:"lynx",name:"Lynx S",fa:"سیاه‌گوش",icon:"rifle",tagline:"Agile scout rifle",taglineFa:"چابک و دقیق",cooldown:.31,scopeFov:20,recoil:.53,accent:"#50d8e8",price:0,rarity:"Rare",damage:58,headDamage:115,mag:12,reserve:60,reload:1.68,spread:.017},
   {id:"solstice",name:"Solstice",fa:"خورشید",icon:"sniper",tagline:"Precision marksman",taglineFa:"تک‌تیرانداز دوربرد",cooldown:.84,scopeFov:8,recoil:.86,accent:"#ff9a3e",price: 18000,rarity:"Legendary",damage:108,headDamage:175,mag:5,reserve:30,reload:2.45,spread:.022},
   {
-    id: "rail", icon: "rifle", name: "Ion Rail", fa: "یون ریل", tagline: "Fast cycle · deep zoom", taglineFa: "شلیک سریع · زوم عمیق",
+    id: "rail", icon: "rifle", name: "Lucas", fa: "لوکاس", tagline: "Fast cycle · deep zoom", taglineFa: "شلیک سریع · زوم عمیق",
     cooldown: 0.5, scopeFov: 10, recoil: 0.65, accent: "#7ef0ff", price: 0, gem: 0, rarity: "Common",
     mag: 4, reserve: 20, reload: 2.2,
   },
@@ -107,7 +107,7 @@ export const WEAPONS: WeaponDef[] = [
 
   /* ---- automatics and the sidearm: they fire while the trigger is held ---- */
   {
-    id: "smg", icon: "rifle", name: "Wasp SMG", fa: "زنبور", tagline: "Full auto · close quarters", taglineFa: "رگبار · نبرد نزدیک",
+    id: "smg", icon: "rifle", name: "Kalashnikov", fa: "کلاشینکف", tagline: "Full auto · close quarters", taglineFa: "رگبار · نبرد نزدیک",
     cooldown: 0.085, scopeFov: 26, recoil: 0.5, accent: "#3ef5c4", price: 1200, gem: 110, rarity: "Rare",
     damage: 21, headDamage: 34, mag: 32, reserve: 160, reload: 1.5, spread: 0.026,
   },
@@ -117,12 +117,12 @@ export const WEAPONS: WeaponDef[] = [
     damage: 31, headDamage: 52, mag: 30, reserve: 150, reload: 2.0, spread: 0.02,
   },
   {
-    id: "sg", icon: "shotgun", name: "Breaker", fa: "شکافنده", tagline: "Pump · eight pellets", taglineFa: "تک‌شلیک · هشت ساچمه",
+    id: "sg", icon: "shotgun", name: "Karim", fa: "کریم", tagline: "Pump · eight pellets", taglineFa: "تک‌شلیک · هشت ساچمه",
     cooldown: 0.78, scopeFov: 26, recoil: 1.25, accent: "#ff7a3c", price: 31000, gem: 150, rarity: "Rare",
     damage: 15, headDamage: 22, pellets: 8, spread: 0.085, mag: 6, reserve: 30, reload: 2.5,
   },
   {
-    id: "pistol", icon: "rifle", name: "Sidewinder", fa: "سایدوایندر", tagline: "Sidearm · quick draw", taglineFa: "سلاح کمری · سریع",
+    id: "pistol", icon: "rifle", name: "Desert", fa: "دیزرت", tagline: "Sidearm · quick draw", taglineFa: "سلاح کمری · سریع",
     cooldown: 0.19, scopeFov: 30, recoil: 0.42, accent: "#5cf0ff", price: 550, gem: 80, rarity: "Uncommon",
     damage: 36, headDamage: 62, mag: 12, reserve: 72, reload: 1.3, spread: 0.018,
   },

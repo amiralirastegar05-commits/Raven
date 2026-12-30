@@ -745,7 +745,7 @@ export const MAP_LOCALE: Record<string, { name: string; tagline: string; desc: s
     desc: "سنگر زیرزمینی با دو اتاق بمب. هر راهرو یک گلوگاه است.",
     difficulty: "داخل سالن",
   },
-  island:{name:"جزیرهٔ کاسپین",tagline:"از بندر تا فرودگاه",desc:"از هواپیما بپر، غنیمت جمع کن و توی حلقهٔ امن بمون.",difficulty:"وسیع"},
+  island:{name:"جزیره بزرگ ایزولیتد",tagline:"از بندر تا فرودگاه",desc:"از هواپیما بپر، غنیمت جمع کن و توی حلقهٔ امن بمون.",difficulty:"وسیع"},
   circuit: {
     name: "پیست",
     tagline: "لپ استادیوم و سکو",

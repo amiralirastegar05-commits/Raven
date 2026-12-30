@@ -6,6 +6,7 @@ import {Avatar, ScreenFrame} from "./common";
 import {getSave,updateSave,useSave} from "./storage";
 import {art} from "./Skyline";
 import {sfx} from "./audio";
+import {menuMusic, menuTrackPlaying} from "./music";
 import type {Screen} from "./MenuScreens";
 import {passActive} from "./progress";
 import {division,nightState,claim,prize,levels,openCase,ranks} from "./NightProgress";
@@ -21,12 +22,15 @@ export function MusicToggle(){
  const n=nightState(useSave()),fa=useLang()==="fa";
  return <button className="rv-icon nf-music" aria-pressed={n.music} title={fa?"موسیقی لابی":"Lobby music"} onClick={()=>{sfx.resume();sfx.click();updateSave({night:{...n,music:!n.music}})}}>{n.music?<Music/>:<VolumeX/>}</button>
 }
-// Soft, locally synthesized D minor ostinato. Suspend it completely outside the menu.
+// The shipped menu track (or the player's own file) sits at low volume under the
+// menus and stops dead in a match. The old oscillator ostinato stays as the
+// fallback for a device where the audio element refuses to start.
 export function MenuSound({active}:{active:boolean}){
  const on=nightState(useSave()).music;
+ useEffect(()=>{menuMusic(active,!!on)},[active,on]);
  useEffect(()=>{
   if(!active||!on)return;
-  let step=0,bus:GainNode|undefined;
+  let bus:GainNode|undefined,poll=0,stop=false,timer=0;
   const play=()=>{
    const c=sfx.ctx; if(!c||!sfx.master||document.hidden||c.state!=="running")return;
    if(!bus){bus=c.createGain();bus.gain.value=.58;bus.connect(sfx.master)}
@@ -43,9 +47,15 @@ export function MenuSound({active}:{active:boolean}){
    if(note)tone(root*note,1.45,.038,"sine");
    step++;
   };
+  let step=0;
+  // the real track owns the menus; the ostinato only steps in when it fails to start
+  timer=window.setTimeout(()=>{
+   if(stop||menuTrackPlaying())return;
+   poll=window.setInterval(play,365);
+  },1800);
   const resume=()=>sfx.resume();
-  const poll=window.setInterval(play,365);window.addEventListener("pointerdown",resume);
-  return ()=>{window.removeEventListener("pointerdown",resume);clearInterval(poll);bus?.disconnect()};
+  window.addEventListener("pointerdown",resume);
+  return ()=>{stop=true;clearTimeout(timer);clearInterval(poll);window.removeEventListener("pointerdown",resume);bus?.disconnect()}
  },[active,on]);
  return null;
 }
